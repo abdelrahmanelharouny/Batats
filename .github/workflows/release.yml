@@ -2,8 +2,8 @@ name: Build and publish BATATS VSIX
 
 on:
   push:
-    branches:
-      - main
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -51,9 +51,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
+          tag_name: ${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: BATATS v1.0.0
+          name: BATATS ${{ github.ref_name }}
           generate_release_notes: true
           draft: false
           prerelease: false
