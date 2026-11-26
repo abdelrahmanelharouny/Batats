@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1115">
+  <meta name="description" content="BATATS is a local-first AI-assisted security workbench for Python in Visual Studio Code.">
+  <title>BATATS — Detect. Explain. Fix. Verify.</title>
+  <link rel="icon" href="/assets/batats-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="#top"><span class="mark">B</span><span>BATATS<span class="dot">.</span></span></a>
+    <button class="menu" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <nav id="nav"><a href="#workflow">Workflow</a><a href="#coverage">Coverage</a><a href="#trust">Trust</a><a href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noreferrer">GitHub ↗</a></nav>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> SECURITY WORKBENCH FOR VISUAL STUDIO CODE <b>V1.0</b></p>
+        <h1>Ship code.<br><em>Not vulnerabilities.</em></h1>
+        <p class="lead">Detect Python security issues locally, understand the risk with AI, review a proposed fix, and verify the change with Semgrep — all inside your coding workflow.</p>
+        <div class="actions">
+          <a class="btn primary" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Download for VS Code <span>↓</span></a>
+          <a class="btn secondary" href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noreferrer">Explore source ↗</a>
+        </div>
+        <p class="meta"><i></i> VS Code extension <b>·</b> Python-focused <b>·</b> Local Semgrep engine</p>
+      </div>
+      <div class="terminal">
+        <div class="terminal-head"><span>BATATS / SECURITY FINDINGS</span><span>● ● ●</span></div>
+        <div class="finding"><span class="error">!</span><div><strong>SQL Injection</strong><small>examples / users.py : 08</small></div><b class="tag red">ERROR</b></div>
+        <div class="finding"><span class="warn">⌁</span><div><strong>Command Injection</strong><small>src / runner.py : 42</small></div><b class="tag amber">WARNING</b></div>
+        <p class="divider">AI-ASSISTED FIX <span></span></p>
+        <div class="code minus">− cursor.execute(f"SELECT ... {user}")</div>
+        <div class="code plus">+ cursor.execute("SELECT ... ?", (user,))</div>
+        <div class="verified"><b>✓</b><div><strong>Rescan complete</strong><small>Target finding no longer detected</small></div><strong class="count">1 → 0</strong></div>
+        <div class="steps"><span>DETECT</span><span>EXPLAIN</span><span>REVIEW</span><span>VERIFY</span></div>
+      </div>
+    </section>
+
+    <section class="metrics wrap">
+      <div><strong>7</strong><span>Python security categories</span></div>
+      <div><strong>15/15</strong><span>Extension-host tests</span></div>
+      <div><strong>2</strong><span>Live-tested AI providers</span></div>
+      <div><strong>12 / 0</strong><span>Vulnerable / secure corpus findings</span></div>
+    </section>
+
+    <section class="section wrap" id="workflow">
+      <div class="section-title"><div><p class="eyebrow">THE WORKFLOW</p><h2>From first finding<br>to verified change.</h2></div><p>Semgrep detects. AI explains and proposes. The developer stays in control of every external request and every code change.</p></div>
+      <div class="cards">
+        <article><small>01</small><div class="symbol redtext">⌕</div><h3>Detect</h3><p>Run local Semgrep rules against a Python file or workspace. Findings appear in the VS Code explorer.</p><label>LOCAL ANALYSIS</label></article>
+        <article><small>02</small><div class="symbol cyan">◎</div><h3>Explain</h3><p>Ask Groq or OpenRouter to explain root cause, impact, attack conditions, and mitigation.</p><label>CONSENT REQUIRED</label></article>
+        <article><small>03</small><div class="symbol ambertext">⌘</div><h3>Review & fix</h3><p>Generate a structured proposal, inspect the VS Code diff, and approve the exact patch yourself.</p><label>HUMAN APPROVAL</label></article>
+        <article><small>04</small><div class="symbol green">✓</div><h3>Verify</h3><p>Rescan the changed file and compare findings. Scanner failures never count as successful remediation.</p><label>POST-FIX EVIDENCE</label></article>
+      </div>
+    </section>
+
+    <section class="coverage">
+      <div class="wrap">
+        <div class="section-title"><div><p class="eyebrow">DETECTION COVERAGE</p><h2>Seven focused rule families.</h2></div><p>BATATS v1.0 focuses on Python. Coverage reflects the current Semgrep ruleset — not every possible vulnerability or framework behavior.</p></div>
+        <div class="coverage-grid">
+          <div><code>CWE-89</code><b>SQL Injection</b><small>Untrusted data reaching SQL execution</small></div>
+          <div><code>CWE-78</code><b>OS Command Injection</b><small>Untrusted input reaching command sinks</small></div>
+          <div><code>CWE-95</code><b>Dynamic Code Execution</b><small>Unsafe input reaching eval / exec</small></div>
+          <div><code>CWE-22</code><b>Path Traversal</b><small>Untrusted paths reaching file access</small></div>
+          <div><code>CWE-502</code><b>Unsafe Deserialization</b><small>Unsafe pickle / YAML loading</small></div>
+          <div><code>CWE-295</code><b>Disabled TLS Verification</b><small>Certificate verification disabled</small></div>
+          <div><code>CWE-328</code><b>Weak Cryptographic Hashes</b><small>Weak hashes in sensitive use</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="trust">
+      <div class="section-title"><div><p class="eyebrow">AI PROVIDERS & TRUST</p><h2>Flexible models.<br>Clear boundaries.</h2></div><p>Provider adapters share a validated response contract. API keys stay in VS Code SecretStorage. Source context is sent only after explicit consent.</p></div>
+      <div class="providers">
+        <article><div class="provider-icon">G</div><div><small>PRIMARY PROVIDER</small><h3>Groq</h3><p>GPT-OSS 120B</p></div><b>LIVE TESTED</b></article>
+        <article><div class="provider-icon alt">O</div><div><small>ALTERNATIVE PROVIDER</small><h3>OpenRouter</h3><p>ERNIE 5.5 Flash Preview · Free</p></div><b>LIVE TESTED</b></article>
+      </div>
+      <div class="trust-grid">
+        <div><code>01</code><b>Explicit source consent</b><small>No silent workspace uploads.</small></div>
+        <div><code>02</code><b>Manual provider switching</b><small>No automatic failover.</small></div>
+        <div><code>03</code><b>Developer-approved patches</b><small>No AI patch is applied without approval.</small></div>
+        <div><code>04</code><b>Local verification</b><small>Semgrep rescans after the change.</small></div>
+      </div>
+    </section>
+
+    <section class="release">
+      <div class="wrap release-inner"><div><p class="eyebrow">BATATS V1.0.0</p><h2>Make security part<br>of the coding loop.</h2><p>Install the extension and run your first local scan.</p></div><div><a class="btn dark" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Download BATATS.vsix <span>↓</span></a><a class="release-link" href="https://github.com/abdelrahmanelharouny/Batats/releases" target="_blank" rel="noreferrer">View all releases ↗</a><small>VS Code → Extensions → Install from VSIX…</small></div></div>
+    </section>
+  </main>
+  <footer class="wrap footer"><a class="brand" href="#top"><span class="mark">B</span><span>BATATS<span class="dot">.</span></span></a><span>Detect. Explain. Fix. Verify.</span><span>Python-focused · VS Code · v1.0.0</span></footer>
+  <script src="/site-config.js"></script><script src="/script.js"></script>
+</body>
+</html>
