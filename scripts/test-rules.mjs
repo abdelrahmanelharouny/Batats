@@ -1,0 +1,61 @@
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const executable = process.env.BATATS_SEMGREP_PATH || 'semgrep';
+const rulesPath = path.join(root, 'rules', 'python-security.yml');
+const vulnerablePath = path.join(root, 'examples', 'vulnerable');
+const securePath = path.join(root, 'examples', 'secure');
+
+const expectedFindings = [
+	['sql_injection.py', 'batats.python.sql-injection', 'ERROR', 'CWE-89'],
+	['os_command_injection.py', 'batats.python.os-command-injection', 'ERROR', 'CWE-78'],
+	['dynamic_code_execution.py', 'batats.python.dynamic-code-execution', 'ERROR', 'CWE-95'],
+	['path_traversal.py', 'batats.python.path-traversal', 'ERROR', 'CWE-22'],
+	['unsafe_deserialization.py', 'batats.python.unsafe-deserialization', 'ERROR', 'CWE-502'],
+	['insecure_tls_verification.py', 'batats.python.insecure-tls-verification', 'WARNING', 'CWE-295'],
+	['weak_cryptographic_hash.py', 'batats.python.weak-cryptographic-hash', 'WARNING', 'CWE-328'],
+];
+
+function runSemgrep(target) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(executable, ['--config', rulesPath, '--json', '--no-git-ignore', target], { windowsHide: true });
+		let stdout = '';
+		let stderr = '';
+		child.stdout.on('data', (chunk) => { stdout += chunk; });
+		child.stderr.on('data', (chunk) => { stderr += chunk; });
+		child.on('error', (error) => reject(new Error(`Could not run Semgrep executable "${executable}": ${error.message}`)));
+		child.on('close', (code) => {
+			try {
+				const result = JSON.parse(stdout);
+				if (Array.isArray(result.errors) && result.errors.length > 0) {
+					reject(new Error(`Semgrep reported rule errors: ${JSON.stringify(result.errors)}`));
+					return;
+				}
+				resolve({ code, result });
+			} catch {
+				reject(new Error(`Semgrep did not return JSON (exit ${code ?? 'unknown'}): ${stderr || stdout}`));
+			}
+		});
+	});
+}
+
+const vulnerable = await runSemgrep(vulnerablePath);
+const missingFindings = expectedFindings.filter(([file, rule, severity, cwe]) => !vulnerable.result.results.some((finding) =>
+	path.basename(finding.path) === file
+	&& finding.check_id.endsWith(rule)
+	&& finding.extra?.severity === severity
+	&& finding.extra?.metadata?.cwe === cwe,
+));
+if (missingFindings.length > 0) {
+	throw new Error(`Vulnerable corpus did not produce expected rule, severity, and CWE metadata: ${missingFindings.map(([file, rule]) => `${file} (${rule})`).join(', ')}`);
+}
+
+const secure = await runSemgrep(securePath);
+if (secure.result.results.length > 0) {
+	const findings = secure.result.results.map((finding) => `${finding.check_id} in ${finding.path}`).join(', ');
+	throw new Error(`Secure corpus produced unexpected finding(s): ${findings}`);
+}
+
+console.log(`Rule validation passed: ${vulnerable.result.results.length} vulnerable findings, 0 secure findings.`);

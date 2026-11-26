@@ -1,0 +1,116 @@
+rules:
+  - id: batats.python.sql-injection
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches a SQL execution sink. Use parameterized queries.
+    metadata:
+      category: security
+      cwe: CWE-89
+      confidence: HIGH
+      remediation: Pass values as query parameters instead of interpolating them into SQL.
+    pattern-sources:
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: $DB.execute($QUERY)
+
+  - id: batats.python.os-command-injection
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches a shell command execution sink. Avoid shell execution or strictly validate input.
+    metadata:
+      category: security
+      cwe: CWE-78
+      confidence: HIGH
+      remediation: Use an argument list with shell=False and avoid constructing shell command strings.
+    pattern-sources:
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: os.system($COMMAND)
+      - pattern: subprocess.run($COMMAND, shell=True, ...)
+      - pattern: subprocess.call($COMMAND, shell=True, ...)
+      - pattern: subprocess.Popen($COMMAND, shell=True, ...)
+
+  - id: batats.python.dynamic-code-execution
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches dynamic code execution. Do not evaluate user-controlled code.
+    metadata:
+      category: security
+      cwe: CWE-95
+      confidence: HIGH
+      remediation: Parse untrusted data with a non-executing format parser instead of eval or exec.
+    pattern-sources:
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: eval($CODE)
+      - pattern: exec($CODE)
+
+  - id: batats.python.path-traversal
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches a filesystem access path and may allow path traversal.
+    metadata:
+      category: security
+      cwe: CWE-22
+      confidence: MEDIUM
+      remediation: Resolve untrusted paths against an allowlisted base directory and reject paths that escape it.
+    pattern-sources:
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: open($PATH, ...)
+      - pattern: pathlib.Path($PATH).read_text(...)
+      - pattern: pathlib.Path($PATH).write_text(...)
+
+  - id: batats.python.unsafe-deserialization
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches an unsafe deserialization operation.
+    metadata:
+      category: security
+      cwe: CWE-502
+      confidence: HIGH
+      remediation: Use safe data formats and safe loaders; never unpickle data from an untrusted source.
+    pattern-sources:
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: pickle.load($DATA)
+      - pattern: pickle.loads($DATA)
+      - pattern: yaml.load($DATA)
+      - pattern: yaml.load($DATA, Loader=$LOADER)
+
+  - id: batats.python.insecure-tls-verification
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is disabled. This permits man-in-the-middle attacks.
+    metadata:
+      category: security
+      cwe: CWE-295
+      confidence: HIGH
+      remediation: Remove verify=False or configure verification with a trusted CA bundle.
+      technology: requests
+    patterns:
+      - pattern-either:
+          - pattern: requests.get(..., verify=False, ...)
+          - pattern: requests.post(..., verify=False, ...)
+          - pattern: requests.put(..., verify=False, ...)
+          - pattern: requests.delete(..., verify=False, ...)
+          - pattern: requests.request(..., verify=False, ...)
+
+  - id: batats.python.weak-cryptographic-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5 and SHA-1 are weak for security-sensitive cryptographic use.
+    metadata:
+      category: security
+      cwe: CWE-328
+      confidence: MEDIUM
+      remediation: Use a modern hash such as SHA-256 or a purpose-built password hashing algorithm.
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
