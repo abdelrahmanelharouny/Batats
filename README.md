@@ -2,6 +2,10 @@
 
 BATATS is a local-first VS Code security assistant for Python. Semgrep makes deterministic findings; optional AI features explain an existing finding or propose a narrowly scoped fix. BATATS never scans with AI automatically and does not upload workspace files during normal scans.
 
+## Product website
+
+[Visit the BATATS website](https://batats-site.vercel.app)
+
 ## Features
 
 - Scan the active Python file or the workspace using local Semgrep rules.
