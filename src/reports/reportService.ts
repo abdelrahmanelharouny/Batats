@@ -2,10 +2,57 @@ import * as vscode from 'vscode';
 import { FindingsStore } from '../findings/findingsStore';
 
 export function createReport(store: FindingsStore, scope: string): { json: string; markdown: string } {
-	const findings = store.all().map((finding) => ({ ruleId: finding.ruleId, severity: finding.severity, category: finding.category, cwe: finding.cwe, confidence: finding.confidence, file: finding.uri.fsPath, line: finding.start.line, message: finding.message }));
-	const counts = store.counts();
-	const report = { batatsVersion: '1.0.0', generatedAt: new Date().toISOString(), scope, lastScan: store.lastScan, counts, findings, limitations: 'Findings are produced by the enabled local Semgrep rules and do not prove the absence of vulnerabilities.' };
-	const markdown = `# BATATS Security Report\n\nGenerated: ${report.generatedAt}\n\nScope: ${scope}\n\n## Findings\n\n- Errors: ${counts.ERROR}\n- Warnings: ${counts.WARNING}\n- Information: ${counts.INFO}\n\n${findings.length ? findings.map((f) => `- **${f.severity}** ${f.ruleId}${f.cwe ? ` (${f.cwe})` : ''} — ${f.file}:${f.line} — ${f.message}`).join('\n') : 'No findings are currently recorded.'}\n\n## Limitations\n\n${report.limitations}\n`;
+	// Reports intentionally ignore interactive Explorer filters so exported results are complete.
+	const findings = store.rawAll().map((finding) => ({
+		ruleId: finding.ruleId,
+		severity: finding.severity,
+		category: finding.category,
+		cwe: finding.cwe,
+		confidence: finding.confidence,
+		file: finding.uri.fsPath,
+		line: finding.start.line,
+		message: finding.message,
+	}));
+	const counts = { ERROR: 0, WARNING: 0, INFO: 0 };
+	for (const finding of findings) { counts[finding.severity]++; }
+	const report = {
+		batatsVersion: '1.0.0',
+		generatedAt: new Date().toISOString(),
+		scope,
+		lastScan: store.lastScan,
+		recentScans: store.recentScans,
+		baselineDelta: store.lastDelta,
+		counts,
+		findings,
+		limitations: 'Findings are produced by the enabled local Semgrep rules and do not prove the absence of vulnerabilities. Suppressed findings remain included and must be reviewed separately.',
+	};
+	const findingLines = findings.length
+		? findings.map((finding) => '- **' + finding.severity + '** ' + finding.ruleId
+			+ (finding.cwe ? ' (' + finding.cwe + ')' : '')
+			+ ' — ' + finding.file + ':' + finding.line + ' — ' + finding.message)
+		: ['No findings are currently recorded.'];
+	const markdown = [
+		'# BATATS Security Report',
+		'',
+		'Generated: ' + report.generatedAt,
+		'',
+		'Scope: ' + scope,
+		'',
+		'## Findings',
+		'',
+		'- Errors: ' + counts.ERROR,
+		'- Warnings: ' + counts.WARNING,
+		'- Information: ' + counts.INFO,
+		'- New since baseline: ' + store.lastDelta.added,
+		'- Resolved since baseline: ' + store.lastDelta.resolved,
+		'',
+		...findingLines,
+		'',
+		'## Limitations',
+		'',
+		report.limitations,
+		'',
+	].join('\n');
 	return { json: JSON.stringify(report, null, 2), markdown };
 }
 
