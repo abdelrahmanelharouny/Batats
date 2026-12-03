@@ -6,6 +6,29 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-04
+
+### Added
+- Shipped 40 local Semgrep SAST rules across Python (20), JavaScript/TypeScript (6), Java (7) and Go (7), with separate packs and vulnerable/secure regression corpora.
+- Added local best-effort Secret Detection, opt-in exact-pinned PyPI/npm SCA through OSV, and local Dockerfile, Terraform, Kubernetes and GitHub Actions infrastructure checks.
+- Added the native BATATS Security Dashboard and Findings Explorer, scan profiles, changed-file rescans, local baselines, report history, suppression notes, and JSON, Markdown, self-contained HTML and SARIF 2.1.0 exports.
+- Added Copilot Agent Mode tools for multi-language current-file/workspace scans, finding inventory, security coverage and separately confirmed, bounded source-context review.
+- Added the multi-language AI Fix Engine with language-aware prompts, syntax-only validators, explicit diff approval, matching post-fix SAST, regression detection and guarded rollback.
+- Expanded GitHub Actions CI and the BATATS Security Gate across the shipped rule packs, SARIF policy and release-readiness checks.
+- Refreshed the product website for the V2 scope, privacy boundaries, four-language support and versioned VSIX distribution.
+
+### Security and privacy
+- Local SAST, secret and infrastructure analysis do not upload workspace source code.
+- OSV checks disclose supported package coordinates and exact versions only after a separate user confirmation.
+- Optional AI analysis and source excerpts require explicit per-request consent; provider keys stay in VS Code SecretStorage.
+- AI-generated patches are never executed and cannot be applied without developer review. Syntax validation is not type checking or proof of security.
+- Security scores, rule matches and regression fixtures are bounded signals, not security certification.
+
+### Validation
+- CI runs compile, lint, extension-host tests, language-pack regression tests, SARIF policy tests, website acceptance checks and release-readiness validation.
+- The release workflow packages the VSIX only after the acceptance gates pass.
+
+
 ### Phase 12 — Multi-Language AI Fix Engine
 - Replaced the Python-only patch parser with a language adapter registry for Python, JavaScript, TypeScript, Java and Go.
 - Added isolated Python AST, bundled TypeScript parser, JDK compiler front-end parse-only, and Go gofmt syntax validators; missing tools, unsupported languages, parser errors, timeouts and oversized candidate files fail closed.
@@ -25,7 +48,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Strengthened JavaScript/TypeScript, Java and Go regression validation for unique IDs, severity, CWE, confidence, category, remediation and taint source/sink metadata; vulnerable fixtures assert severity/CWE and secure fixtures remain finding-free.
 - Added a release-readiness validator for package metadata, tag/version consistency, the 40-rule inventory, documentation, CI gates and VSIX packaging boundaries.
 - Updated CI and tagged release automation so all language regression suites, SARIF policy and release-readiness checks pass before VSIX packaging.
-- Documented V2 acceptance evidence and the remaining Python-only patch lifecycle. Website refresh and v2.0.0 publication remain in Phase 11.
+- Documented V2 acceptance evidence and the Phase 12 multi-language patch lifecycle. Phase 11 subsequently completed the V2 website refresh and v2.0.0 publication.
 
 ### Phase 9 — Advanced Security Intelligence & False-Positive Reduction
 - Added bounded source-to-sink taint rules for JavaScript/TypeScript request-to-shell, DOM XSS and Express redirect flows; Java Servlet request-to-Runtime/ProcessBuilder, JDBC SQL and XML parser input; and Go HTTP request-to-shell, SQL and filesystem paths.
