@@ -25,12 +25,12 @@ The tools are registered through VS Code's `contributes.languageModelTools` and 
 
 - Semgrep remains the source of deterministic findings. Copilot is an analysis/orchestration layer, not a replacement scanner.
 - Scans run locally through the configured Semgrep executable. Tool results contain finding metadata and relative paths, not raw source.
-- Source context is a separate tool with an explicit confirmation message. The excerpt is bounded to 15 lines and redacts common API-key, password, bearer-token, and provider-token patterns before returning it.
+- VS Code displays a confirmation before every contributed tool invocation. The source-context tool's confirmation explicitly warns that code may be sent to the Copilot model. Before returning code, BATATS re-runs Semgrep on the saved file and checks that the same rule and location still match. The excerpt is bounded to 15 lines / 8,000 characters and redacts common API-key, password, bearer-token, provider-token, AWS, Slack, and URL-credential patterns. Redaction is best-effort, not a guarantee that all secrets are removed.
 - No tool reads or returns BATATS SecretStorage entries. No tool calls Groq or OpenRouter.
 - The tools are read-only: they do not write, patch, or delete workspace files. Secure fixes remain proposals that require a developer review and approval through the existing diff workflow.
 - Workspace scans require a trusted workspace and saved Python files. If scanning is cancelled or fails, previously committed findings remain available.
 - Finding output is capped at 50 items per list request. This avoids returning an unbounded workspace report to the model.
-- Model output remains untrusted. A suggested remediation must be reviewed and verified with a new local Semgrep scan.
+- Model output remains untrusted. A suggested remediation must be reviewed and verified with a new local Semgrep scan. Copilot Agent can use its own editor tools to propose changes, while BATATS' contributed tools remain read-only.
 
 ## Validation
 

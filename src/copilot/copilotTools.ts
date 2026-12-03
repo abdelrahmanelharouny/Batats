@@ -258,7 +258,7 @@ export class CopilotToolService {
 		};
 	}
 
-	async getFindingContext(input: FindingContextInput): Promise<object> {
+	async getFindingContext(input: FindingContextInput, token: vscode.CancellationToken): Promise<object> {
 		this.assertTrustedWorkspace();
 		const finding = this.deps.store.all().find((item) => item.id === input.finding_id);
 		if (!finding) {
@@ -270,6 +270,32 @@ export class CopilotToolService {
 		const document = await vscode.workspace.openTextDocument(finding.uri);
 		if (document.isDirty) {
 			throw new Error('Save the file and rerun BATATS before sharing source context so the excerpt matches the latest finding.');
+		}
+		if (token.isCancellationRequested) {
+			throw new Error('Source-context validation was cancelled.');
+		}
+		const controller = new AbortController();
+		const cancellation = token.onCancellationRequested(() => controller.abort());
+		let currentFindings: SemgrepFinding[];
+		try {
+			currentFindings = await scanWithSemgrep({
+				executable: this.deps.semgrepExecutable(),
+				rulesPath: this.deps.rulesPath(),
+				targetPath: finding.uri.fsPath,
+				signal: controller.signal,
+			});
+		} catch (error) {
+			throw new Error('Could not revalidate the finding before sharing source context: ' + safeError(error));
+		} finally {
+			cancellation.dispose();
+		}
+		const stillPresent = currentFindings.some((current) =>
+			current.ruleId === finding.ruleId
+			&& current.start.line === finding.start.line
+			&& current.start.column === finding.start.column,
+		);
+		if (!stillPresent) {
+			throw new Error('This finding no longer matches the saved file at the recorded location. Run a fresh BATATS scan and select the updated finding before requesting context.');
 		}
 		const startLine = Math.max(0, finding.start.line - 1 - 5);
 		const endLine = Math.min(document.lineCount - 1, Math.max(startLine, finding.end.line - 1 + 5), startLine + 14);
@@ -379,7 +405,7 @@ export function registerCopilotTools(context: vscode.ExtensionContext, dependenc
 			'Preparing a redacted source excerpt for Copilot',
 			'Share source context with Copilot',
 			(input) => 'Share at most 15 lines around finding ' + input.finding_id + ' with the current Copilot conversation. Common credential assignments and token formats are redacted first. Source code may be transmitted to the model provider; review the file and excerpt before continuing.',
-			(input) => service.getFindingContext(input),
+			(input, token) => service.getFindingContext(input, token),
 		)),
 		vscode.lm.registerTool('batats_get_security_coverage', new JsonCopilotTool<EmptyInput>(
 			'Loading installed BATATS security rule coverage',
