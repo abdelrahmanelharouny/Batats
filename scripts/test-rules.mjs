@@ -12,8 +12,8 @@ const securePath = path.join(root, 'examples', 'secure');
 const rulesSource = await readFile(rulesPath, 'utf8');
 const ruleBlocks = rulesSource.split(/^  - id: /m).slice(1);
 const ruleIds = ruleBlocks.map((block) => block.split(/\r?\n/, 1)[0].trim());
-if (ruleIds.length !== 17 || new Set(ruleIds).size !== 17) {
-	throw new Error(`Expected 17 unique security rules, found ${ruleIds.length}.`);
+if (ruleIds.length !== 20 || new Set(ruleIds).size !== 20) {
+	throw new Error(`Expected 20 unique security rules, found ${ruleIds.length}.`);
 }
 for (const [index, block] of ruleBlocks.entries()) {
 	const required = ['category', 'cwe', 'confidence', 'remediation'];
@@ -45,6 +45,13 @@ const expectedFindings = [
 	['framework_sources.py', 'batats.python.os-command-injection', 'ERROR', 'CWE-78'],
 	['framework_sources.py', 'batats.python.path-traversal', 'ERROR', 'CWE-22'],
 	['framework_sources.py', 'batats.python.unsafe-deserialization', 'ERROR', 'CWE-502'],
+	['framework_advanced.py', 'batats.python.sql-injection', 'ERROR', 'CWE-89'],
+	['framework_advanced.py', 'batats.python.ssrf-requests', 'ERROR', 'CWE-918'],
+	['framework_advanced.py', 'batats.python.path-traversal', 'ERROR', 'CWE-22'],
+	['framework_advanced.py', 'batats.python.open-redirect', 'WARNING', 'CWE-601'],
+	['framework_advanced.py', 'batats.python.framework-html-response-xss', 'ERROR', 'CWE-79'],
+	['framework_advanced.py', 'batats.python.framework-template-compilation-ssti', 'ERROR', 'CWE-1336'],
+	['framework_advanced.py', 'batats.python.framework-permissive-cors', 'WARNING', 'CWE-942'],
 ];
 
 function runSemgrep(target) {

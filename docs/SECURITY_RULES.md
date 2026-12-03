@@ -21,12 +21,17 @@ Detection is local and deterministic through Semgrep. A finding indicates a conf
 | Django direct object lookup / IDOR review | CWE-639 | Warning | Low | Django ORM |
 | Flask debug enabled | CWE-489 | Warning | High | Flask |
 | Insecure token randomness | CWE-330 | Warning | Medium | random calls assigned to token/secret/session-like identifiers |
+| Framework HTML response XSS | CWE-79 | Error | Medium | Django HttpResponse / Starlette HTMLResponse |
+| Framework template compilation / SSTI | CWE-1336 | Error | High | Jinja2 / Django dynamic template constructors |
+| Permissive CORS | CWE-942 | Warning | Medium | Django / Flask-CORS / Starlette middleware |
 
 ## Framework-aware coverage
 
-Taint sources for the core injection rules include common Flask request accessors, Django GET/POST, FastAPI query/path parameters, request headers, and direct input calls. Covered sinks include SQL execution, shell execution, dynamic evaluation, filesystem access, and pickle/YAML deserialization. SSRF includes common Requests and HTTPX request methods; redirect and template rules cover selected Flask/Django/Jinja patterns.
+Taint sources for the core injection rules include common Flask request accessors, Django GET/POST, FastAPI query/path parameters, request headers/body/cookies, and direct input calls. Covered sinks include DB-API/SQLAlchemy/Django raw SQL execution, shell execution, dynamic evaluation, filesystem and framework file responses, and pickle/YAML/JSONPickle/Dill deserialization. SSRF includes direct Requests/HTTPX calls and common client/session constructors. Redirect sinks cover Flask, Django, and Starlette/FastAPI. Template sinks cover Flask render_template_string and dynamic Jinja/Django compilation.
 
-This remains a deliberately bounded pattern set. It is not full framework semantic analysis, does not model every alias, wrapper, middleware, ORM, HTTP client session, or custom sanitizer, and does not claim exhaustive coverage.
+Framework response XSS rules model Django HttpResponse and Starlette HTMLResponse. Escaping calls such as html.escape, MarkupSafe escape, and Django escape are modeled as sanitizers for HTML contexts. Path traversal rules model secure_filename and safe_join; command injection rules model shlex.quote. Sanitization is context-specific: an HTML escape does not make a value safe for SQL, shell, URL, or template-source contexts.
+
+This remains a deliberately bounded pattern set. It is not full framework semantic or whole-program analysis, does not model every alias, wrapper, dependency-injection path, middleware, ORM abstraction, HTTP client session, or custom sanitizer, and does not claim exhaustive coverage.
 
 ## Confidence and triage
 
@@ -34,4 +39,4 @@ High confidence means a direct dangerous API or configuration was matched. Mediu
 
 ## Validation and known limitations
 
-Run `npm run test:rules` with Semgrep installed. The validator checks that all 17 rules have unique IDs and required metadata, asserts expected rule ID, severity, and CWE on vulnerable samples, and requires zero findings in the secure corpus. Framework-source fixtures specifically exercise Flask/Django/FastAPI-style taint inputs for SQL injection, command injection, path traversal, and deserialization. This is a regression benchmark, not a universal precision/recall measurement. Token-randomness detection is identifier-based and can miss values whose variable names do not indicate security use; ordinary random values are intentionally excluded. Custom wrappers, framework versions, dynamic dispatch, and validation outside the matched function can produce false negatives or false positives.
+Run `npm run test:rules` with Semgrep installed. The validator checks that all 20 rules have unique IDs and required metadata, asserts expected rule ID, severity, and CWE on vulnerable samples, and requires zero findings in the secure corpus. Framework fixtures exercise Flask/Django/FastAPI/Starlette-style sources and sinks, safe parameterized SQL, HTML escaping, safe path construction, and restrictive CORS settings. This is a regression benchmark, not a universal precision/recall measurement. Token-randomness detection is identifier-based and can miss values whose variable names do not indicate security use; ordinary random values are intentionally excluded. CORS findings are configuration review signals and do not, by themselves, prove that an application exposes sensitive data. Custom wrappers, framework versions, dynamic dispatch, and validation outside the matched function can produce false negatives or false positives.
