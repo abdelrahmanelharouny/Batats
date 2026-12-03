@@ -89,6 +89,7 @@ export class FindingsStore implements vscode.Disposable {
 	}
 
 	clearFile(uri: vscode.Uri): void {
+		this.changed.delete(uri.toString());
 		this.byFile.delete(uri.toString());
 		this.emitter.fire();
 	}
