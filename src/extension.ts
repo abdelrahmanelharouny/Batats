@@ -15,7 +15,9 @@ import {
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from './fixes/fixService';
-import { exportReport } from './reports/reportService';
+import { createReport, createHtmlReport, exportReport } from './reports/reportService';
+import { createSarifLog } from './reports/sarifService';
+import { SecurityBaselineStore } from './reports/baselineService';
 import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
 import { registerCopilotTools } from './copilot/copilotTools';
 import { DashboardViewProvider } from './ui/dashboard';
@@ -28,6 +30,7 @@ import { DependencyRecord, parseDependencyManifest, queryOsv } from './security/
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
 	const store = new FindingsStore();
+	const baselineStore = new SecurityBaselineStore(context.workspaceState);
 	const tree = new FindingsTreeProvider(store);
 	const status = vscode.window.createStatusBarItem('batats.status', vscode.StatusBarAlignment.Left, 100);
 	const ai = new AiService(context.secrets);
@@ -350,7 +353,85 @@ export function activate(context: vscode.ExtensionContext): void {
 		);
 	};
 
-	const scanEnabledSecurityPacks = async (): Promise<void> => {
+	
+	const saveHistoricalReports = async (): Promise<void> => {
+		const workspace = vscode.workspace.workspaceFolders?.[0];
+		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before saving historical reports.'); return; }
+		const reportDirectory = vscode.Uri.joinPath(workspace.uri, '.batats', 'reports');
+		await vscode.workspace.fs.createDirectory(reportDirectory);
+		const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+		const scope = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.name).join(', ') || 'No workspace';
+		const comparison = baselineStore.compare(store.rawAll());
+		const report = createReport(store, scope, comparison);
+		const html = createHtmlReport(store, scope, comparison);
+		const sarif = JSON.stringify(createSarifLog(store.rawAll(), vscode.workspace.workspaceFolders ?? [], store.lastScan), null, 2);
+		const outputs: Array<[string, string]> = [
+			['.json', report.json],
+			['.md', report.markdown],
+			['.html', html],
+			['.sarif', sarif],
+		];
+		for (const [extension, content] of outputs) {
+			const target = vscode.Uri.joinPath(reportDirectory, 'batats-' + timestamp + extension);
+			await vscode.workspace.fs.writeFile(target, Buffer.from(content, 'utf8'));
+		}
+		void vscode.window.showInformationMessage('BATATS: Saved 4 historical reports to .batats/reports.');
+	};
+
+	const openHistoricalReports = async (): Promise<void> => {
+		const workspace = vscode.workspace.workspaceFolders?.[0];
+		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before opening report history.'); return; }
+		const reportDirectory = vscode.Uri.joinPath(workspace.uri, '.batats', 'reports');
+		let entries: [string, vscode.FileType][];
+		try {
+			entries = await vscode.workspace.fs.readDirectory(reportDirectory);
+		} catch {
+			void vscode.window.showInformationMessage('BATATS: No historical reports have been saved in this workspace yet.');
+			return;
+		}
+		const files = entries.filter((entry) => entry[1] === vscode.FileType.File && /\.(?:json|md|html|sarif)$/i.test(entry[0]));
+		if (files.length === 0) { void vscode.window.showInformationMessage('BATATS: Report history is empty.'); return; }
+		const choice = await vscode.window.showQuickPick(
+			files.sort((left, right) => right[0].localeCompare(left[0])).map(([name]) => ({ label: name, uri: vscode.Uri.joinPath(reportDirectory, name) })),
+			{ placeHolder: 'Choose a historical BATATS report' },
+		);
+		if (!choice) { return; }
+		if (choice.uri.path.toLowerCase().endsWith('.html')) {
+			await vscode.env.openExternal(choice.uri);
+			return;
+		}
+		const document = await vscode.workspace.openTextDocument(choice.uri);
+		await vscode.window.showTextDocument(document, { preview: true });
+	};
+
+	const showBaselineComparison = async (): Promise<void> => {
+		const comparison = baselineStore.compare(store.rawAll());
+		if (!comparison.hasBaseline) {
+			void vscode.window.showWarningMessage('BATATS: No saved baseline exists. Run Save Security Baseline first.');
+			return;
+		}
+		const lines = [
+			'# BATATS Baseline Comparison',
+			'',
+			'Baseline created: ' + comparison.baselineCreatedAt,
+			'',
+			'- New findings: ' + comparison.added.length,
+			'- Resolved findings: ' + comparison.resolved.length,
+			'- Unchanged findings: ' + comparison.unchanged,
+			'',
+			'## New Findings',
+			'',
+			...(comparison.added.length ? comparison.added.map((item) => '- **' + item.severity + '** [' + item.packId + '] ' + item.ruleId + ' — ' + item.file + ':' + item.line + ' — ' + item.message) : ['None.']),
+			'',
+			'## Resolved Findings',
+			'',
+			...(comparison.resolved.length ? comparison.resolved.map((item) => '- **' + item.severity + '** [' + item.packId + '] ' + item.ruleId + ' — ' + item.file + ':' + item.line + ' — ' + item.message) : ['None.']),
+		];
+		const document = await vscode.workspace.openTextDocument({ content: lines.join('\n'), language: 'markdown' });
+		await vscode.window.showTextDocument(document, { preview: true });
+	};
+
+const scanEnabledSecurityPacks = async (): Promise<void> => {
 		const active = SECURITY_PACKS.filter((pack) => pack.id !== 'sca'
 			&& isSecurityPackEnabled(pack, (key, fallback) => vscode.workspace.getConfiguration().get<boolean>(key, fallback)));
 		if (active.length === 0) {
@@ -861,7 +942,21 @@ export function activate(context: vscode.ExtensionContext): void {
 		)),
 		vscode.commands.registerCommand('batats.scanJavaScript', () => scanJavaScriptPack()),
 		vscode.commands.registerCommand('batats.scanDependencies', () => scanDependencyPack()),
-				vscode.commands.registerCommand('batats.exportReport', () => exportReport(store)),
+						vscode.commands.registerCommand('batats.saveSecurityBaseline', async () => {
+			const snapshot = await baselineStore.save(store.rawAll(), vscode.workspace.workspaceFolders ?? []);
+			void vscode.window.showInformationMessage('BATATS: Saved baseline with ' + snapshot.findings.length + ' finding(s).');
+		}),
+		vscode.commands.registerCommand('batats.compareSecurityBaseline', () => showBaselineComparison()),
+		vscode.commands.registerCommand('batats.clearSecurityBaseline', async () => {
+			const choice = await vscode.window.showWarningMessage('Clear the saved BATATS security baseline for this workspace?', { modal: true }, 'Clear Baseline');
+			if (choice === 'Clear Baseline') {
+				await baselineStore.clear();
+				void vscode.window.showInformationMessage('BATATS: Security baseline cleared.');
+			}
+		}),
+		vscode.commands.registerCommand('batats.saveHistoricalReport', () => saveHistoricalReports()),
+		vscode.commands.registerCommand('batats.openReportHistory', () => openHistoricalReports()),
+		vscode.commands.registerCommand('batats.exportReport', () => exportReport(store, baselineStore.compare(store.rawAll()))),
 		vscode.commands.registerCommand('batats.clearHistory', async () => {
 			await context.workspaceState.update('batats.history', undefined);
 			void vscode.window.showInformationMessage('BATATS: Security history cleared.');
