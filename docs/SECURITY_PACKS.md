@@ -27,7 +27,7 @@ SCA supports exact pinned dependency records from:
 - uv.lock.
 - package-lock.json and npm-shrinkwrap.json (npm lockfile v1/v2/v3 formats).
 
-Floating constraints, unpinned declarations, unsupported package managers and unresolved local/git dependencies are not guessed. Only exact name + ecosystem + version triples are sent to OSV after an explicit confirmation dialog. No source code, dependency manifest contents, API keys or workspace paths are sent to OSV. Queries are bounded to 500 dependencies per run and batched; API errors/cancellation preserve the previous SCA results.
+Floating constraints, unpinned declarations, unsupported package managers and unresolved local/git/URL dependencies are not guessed; lockfile entries explicitly sourced from Git, URLs, editable projects or local directories are skipped rather than queried as public registry packages. Only exact name + ecosystem + version triples are sent to OSV after an explicit confirmation dialog. No source code, dependency manifest contents, API keys or workspace paths are sent to OSV. Queries are bounded to 500 dependencies per run and batched; API errors/cancellation preserve the previous SCA results.
 
 The pack maps OSV severity into BATATS ERROR/WARNING/INFO labels. Where OSV does not provide a recognized severity, BATATS uses WARNING rather than inferring a CVSS score. Fixed versions and upstream references are shown when supplied by OSV. SCA is a point-in-time database lookup; it does not perform license policy analysis, malware detection, reachable-code analysis, exploitability proof or remediation.
 
