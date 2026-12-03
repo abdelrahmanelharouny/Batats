@@ -215,16 +215,16 @@ export function activate(context: vscode.ExtensionContext): void {
 				files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.py'), excludeGlob),
 			})));
 			const files = filesByFolder.flatMap((entry) => entry.files);
-			if (!files.length) {
+			if (!files.length && !selectedFolderUri) {
 				void vscode.window.showWarningMessage('BATATS: No supported Python files were found in this workspace.');
 				return;
 			}
 			await vscode.window.withProgress(
-				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning workspace…', cancellable: true },
+				{ location: vscode.ProgressLocation.Notification, title: selectedFolderUri ? 'BATATS: Scanning selected folder…' : 'BATATS: Scanning workspace…', cancellable: true },
 				async (progress, progressToken) => {
 					const controller = new AbortController();
 					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
-					const token = store.beginScan('workspace', files.length);
+					const token = store.beginScan(selectedFolderUri ? 'folder' : 'workspace', files.length);
 					const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 					status.text = '$(sync~spin) BATATS: Scanning workspace…';
 					try {
@@ -262,20 +262,30 @@ export function activate(context: vscode.ExtensionContext): void {
 								allFindings.push(finding);
 							}
 						}
-						if (!store.replaceWorkspace(entries, token)) {
+						const previouslyKnownInScope = selectedFolderUri
+							? store.knownFileUris().filter((uri) => isPathInsideWorkspace(uri.fsPath, [selectedFolderUri.fsPath]))
+							: [];
+						if (!store.replaceWorkspace(entries, token, !selectedFolderUri, selectedFolderUri)) {
 							return;
 						}
-						diagnostics.clear();
+						if (selectedFolderUri) {
+							for (const uri of previouslyKnownInScope) {
+								if (!entries.has(uri.toString())) { diagnostics.delete(uri); }
+							}
+						} else {
+							diagnostics.clear();
+						}
 						for (const entry of entries.values()) {
 							const document = await vscode.workspace.openTextDocument(entry.uri);
 							diagnostics.set(entry.uri, entry.findings.map((finding) => findingToDiagnostic(document, finding)));
 						}
 						store.completeScan(token);
 						const count = allFindings.length;
+						const scanLabel = selectedFolderUri ? 'selected folder' : 'workspace';
 						void vscode.window.showInformationMessage(
 							count
-								? `BATATS: Workspace scan found ${count} issue(s) in ${files.length} Python file(s) across ${folders.length} folder(s).`
-								: `BATATS: No issues were detected by the currently enabled BATATS rules in ${files.length} Python file(s) across ${folders.length} folder(s).`,
+								? `BATATS: ${scanLabel} scan found ${count} issue(s) in ${files.length} Python file(s) across ${folders.length} folder(s).`
+								: `BATATS: No issues were detected by the currently enabled BATATS rules in ${files.length} Python file(s) in the ${scanLabel}.`,
 						);
 					} catch (error) {
 						if (error instanceof SemgrepScannerError && error.kind === 'cancelled') {
