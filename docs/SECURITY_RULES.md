@@ -24,7 +24,9 @@ Detection is local and deterministic through Semgrep. A finding indicates a conf
 
 ## Framework-aware coverage
 
-Targeted sources and sinks include Flask request objects, Django request.GET/POST and ORM lookups, FastAPI request.query_params, SQLAlchemy-style execute sinks, Requests, HTTPX, Jinja, MarkupSafe, lxml, and PyCryptodome. This is pattern-based coverage, not full framework semantic analysis.
+Taint sources for the core injection rules include common Flask request accessors, Django GET/POST, FastAPI query/path parameters, request headers, and direct input calls. Covered sinks include SQL execution, shell execution, dynamic evaluation, filesystem access, and pickle/YAML deserialization. SSRF includes common Requests and HTTPX request methods; redirect and template rules cover selected Flask/Django/Jinja patterns.
+
+This remains a deliberately bounded pattern set. It is not full framework semantic analysis, does not model every alias, wrapper, middleware, ORM, HTTP client session, or custom sanitizer, and does not claim exhaustive coverage.
 
 ## Confidence and triage
 
@@ -32,4 +34,4 @@ High confidence means a direct dangerous API or configuration was matched. Mediu
 
 ## Validation and known limitations
 
-Run `npm run test:rules` with Semgrep installed. The regression corpus asserts rule ID, severity, and CWE for vulnerable samples and requires zero findings in the paired secure corpus. This is a regression benchmark, not a universal precision/recall measurement. Token-randomness detection is identifier-based and can miss values whose variable names do not indicate security use; ordinary random values are intentionally excluded. Custom wrappers, framework versions, dynamic dispatch, and validation outside the matched function can produce false negatives or false positives.
+Run `npm run test:rules` with Semgrep installed. The validator checks that all 17 rules have unique IDs and required metadata, asserts expected rule ID, severity, and CWE on vulnerable samples, and requires zero findings in the secure corpus. Framework-source fixtures specifically exercise Flask/Django/FastAPI-style taint inputs for SQL injection, command injection, path traversal, and deserialization. This is a regression benchmark, not a universal precision/recall measurement. Token-randomness detection is identifier-based and can miss values whose variable names do not indicate security use; ordinary random values are intentionally excluded. Custom wrappers, framework versions, dynamic dispatch, and validation outside the matched function can produce false negatives or false positives.
