@@ -60,6 +60,15 @@ export function activate(context: vscode.ExtensionContext): void {
 	updateStatus();
 
 	context.subscriptions.push(
+		vscode.workspace.onDidChangeTextDocument((event) => {
+			if (event.document.languageId === 'python' && event.document.uri.scheme === 'file'
+				&& store.hasFile(event.document.uri)) {
+				store.markChanged(event.document.uri);
+			}
+		}),
+	);
+
+	context.subscriptions.push(
 		vscode.workspace.onDidDeleteFiles((event) => {
 			event.files.forEach((uri) => {
 				store.removeMissingFile(uri);
@@ -93,6 +102,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		status.text = '$(sync~spin) BATATS: Scanning…';
 		try {
 			const findings = await scan(document.uri.fsPath, undefined, signal);
+			store.updateScanProgress(token, 1, vscode.workspace.asRelativePath(document.uri, false));
 			if (!store.replaceFile(document.uri, findings, token)) {
 				return { findings };
 			}
@@ -226,6 +236,7 @@ export function activate(context: vscode.ExtensionContext): void {
 							}
 							const folderFindings = await scan(folder.uri.fsPath, excludes, controller.signal);
 							completedFiles += folderFiles.length;
+							store.updateScanProgress(token, completedFiles, folder.name);
 							progress.report({ increment: files.length ? (folderFiles.length / files.length) * 100 : 0, message: 'Scanned ' + completedFiles + ' of ' + files.length + ' Python files' });
 							for (const finding of folderFindings) {
 								const filePath = finding.filePath
@@ -293,6 +304,40 @@ export function activate(context: vscode.ExtensionContext): void {
 				await vscode.workspace.getConfiguration('batats').update('scanProfile', selected.value, vscode.ConfigurationTarget.Global);
 				void vscode.window.showInformationMessage('BATATS: Default scan profile set to ' + selected.value + '.');
 			}
+		}),
+		vscode.commands.registerCommand('batats.rescanChangedFiles', async () => {
+			const changed = store.changedFiles();
+			if (!changed.length) {
+				void vscode.window.showInformationMessage('BATATS: No previously scanned Python files have changed.');
+				return;
+			}
+			await vscode.window.withProgress(
+				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Re-scanning changed files…', cancellable: true },
+				async (progress, progressToken) => {
+					const controller = new AbortController();
+					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
+					let completed = 0;
+					let failed = 0;
+					try {
+						for (const uri of changed) {
+							if (controller.signal.aborted) { break; }
+							try {
+								const document = await vscode.workspace.openTextDocument(uri);
+								const result = await scanFileWithStatus(document, controller.signal);
+								if (result.error) { failed++; }
+								if (result.cancelled) { break; }
+							} catch {
+								failed++;
+							}
+							completed++;
+							progress.report({ increment: changed.length ? 100 / changed.length : 0, message: 'Re-scanned ' + completed + ' of ' + changed.length + ' changed files' });
+						}
+						void vscode.window.showInformationMessage('BATATS: Re-scan finished. ' + completed + ' processed, ' + failed + ' failed, ' + store.changedFiles().length + ' still pending.');
+					} finally {
+						cancellation.dispose();
+					}
+				},
+			);
 		}),
 		vscode.commands.registerCommand('batats.scanUsingProfile', () => {
 			const profile = vscode.workspace.getConfiguration('batats').get<string>('scanProfile', 'workspace');
