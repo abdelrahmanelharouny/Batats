@@ -1078,11 +1078,10 @@ suite('SARIF Export Integration', () => {
 
 
 suite('Phase 6 — Independent Security Packs', () => {
-	test('registers independently versioned packs and leaves Java/Go explicitly planned', () => {
-		assert.deepStrictEqual(SECURITY_PACKS.map((pack) => pack.id), ['secrets', 'sca', 'infrastructure', 'javascript']);
+	test('registers independently versioned packs including Java and Go', () => {
+		assert.deepStrictEqual(SECURITY_PACKS.map((pack) => pack.id), ['secrets', 'sca', 'infrastructure', 'javascript', 'java', 'go']);
 		assert.ok(SECURITY_PACKS.every((pack) => pack.version === '1.0.0'));
-		assert.strictEqual(PLANNED_LANGUAGE_PACKS.length, 2);
-		assert.deepStrictEqual(PLANNED_LANGUAGE_PACKS.map((item) => item.id), ['java', 'go']);
+		assert.strictEqual(PLANNED_LANGUAGE_PACKS.length, 0);
 		const flags = new Map<string, boolean>([
 			['batats.securityPacks.secrets.enabled', false],
 			['batats.securityPacks.sca.enabled', true],
@@ -1115,6 +1114,10 @@ suite('Phase 6 — Independent Security Packs', () => {
 		assert.ok(!serialized.includes(password));
 		assert.ok(!serialized.includes('A'.repeat(48)));
 		assert.ok(serialized.includes('[MASKED]') || serialized.includes('•'));
+		const extra = scanSecrets('NPM_TOKEN=npm_1234567890abcdefghijklmnopqrstuvwx1234\\nSERVICE_TOKEN="aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY"', '/repo/.env');
+		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.npm-token'));
+		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.high-entropy-credential'));
+		assert.ok(!JSON.stringify(extra).includes('aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY'));
 	});
 
 	test('detects Docker, Terraform, Kubernetes and GitHub Actions configuration risks locally', () => {
@@ -1145,6 +1148,30 @@ suite('Phase 6 — Independent Security Packs', () => {
 		const workflow = scanInfrastructure('permissions: write-all\non:\n  pull_request_target:\n', '/repo/.github/workflows/deploy.yml');
 		assert.ok(workflow.some((item) => item.ruleId === 'batats.infra.github-actions-write-all'));
 		assert.ok(workflow.some((item) => item.ruleId === 'batats.infra.github-actions-pull-request-target'));
+
+		const multilineTerraform = scanInfrastructure([
+			'resource "aws_security_group" "open" {',
+			'  ingress {',
+			'    from_port = 0',
+			'    to_port = 65535',
+			'    cidr_blocks = [',
+			'      "0.0.0.0/0"',
+			'    ]',
+			'  }',
+			'}',
+		].join('\\n'), '/repo/security.tf');
+		assert.ok(multilineTerraform.some((item) => item.ruleId === 'batats.infra.terraform-ingress-world-open-block'));
+
+		const dockerNoUser = scanInfrastructure('FROM node:22\\nWORKDIR /app\\nCMD ["node", "server.js"]', '/repo/Dockerfile');
+		assert.ok(dockerNoUser.some((item) => item.ruleId === 'batats.infra.docker-final-stage-no-nonroot-user'));
+
+		const workload = scanInfrastructure('apiVersion: v1\\nkind: Pod\\nspec:\\n  containers:\\n    - name: app\\n      image: app:1', '/repo/pod.yaml');
+		assert.ok(workload.some((item) => item.ruleId === 'batats.infra.kubernetes-missing-run-as-non-root'));
+		assert.ok(workload.some((item) => item.ruleId === 'batats.infra.kubernetes-missing-readonly-rootfs'));
+
+		const pinned = scanInfrastructure('steps:\\n  - uses: actions/checkout@v4', '/repo/.github/workflows/ci.yml');
+		assert.ok(pinned.some((item) => item.ruleId === 'batats.infra.github-actions-unpinned-action'));
+
 		assert.strictEqual(isInfrastructureFile('/repo/.github/workflows/deploy.yml'), true);
 		assert.strictEqual(isInfrastructureFile('/repo/app.py'), false);
 	});
