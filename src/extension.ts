@@ -253,7 +253,7 @@ export function activate(context: vscode.ExtensionContext): void {
 							const entry = entries.get(uri.toString());
 							if (entry) {
 								const extension = path.extname(filePath).toLowerCase();
-							const technology = extensions.includes(extension) ? (packId === 'javascript' ? (['.ts', '.tsx', '.mts', '.cts'].includes(extension) ? 'TypeScript' : 'JavaScript') : label) : label;
+								const technology = extensions.includes(extension) ? (packId === 'javascript' ? (['.ts', '.tsx', '.mts', '.cts'].includes(extension) ? 'TypeScript' : 'JavaScript') : label) : label;
 								entry.findings.push({ ...finding, packId, technology });
 								totalFindings++;
 							}
