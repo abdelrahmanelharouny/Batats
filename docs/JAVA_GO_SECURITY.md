@@ -1,6 +1,6 @@
 # Java and Go Security Packs
 
-BATATS ships dedicated Java and Go Semgrep packs with both pattern rules and bounded taint-mode source-to-sink rules. The CI regression corpus verifies expected findings in vulnerable fixtures, dataflow traces for the taint rules, and zero findings in secure fixtures.
+BATATS ships dedicated Java and Go Semgrep packs with both pattern rules and bounded taint-mode source-to-sink rules. The CI regression corpus verifies expected taint-mode findings in vulnerable fixtures and zero findings in secure fixtures. It checks line-level trace payloads when the active Semgrep engine emits them; the CI OSS engine may omit that optional payload.
 
 ## Java coverage
 
@@ -28,7 +28,7 @@ BATATS ships dedicated Java and Go Semgrep packs with both pattern rules and bou
 
 ## Dataflow evidence
 
-For taint-mode findings, Semgrep is asked to emit a dataflow trace. BATATS parses the source, intermediate and sink locations and keeps line/column coordinates only. It discards code snippets included in Semgrep's trace payload before findings are stored, displayed, sent to Copilot as metadata, or exported. Editor diagnostics can link the coordinate-only trace locations; SARIF exports them as `codeFlows`.
+For taint-mode findings, Semgrep is asked to emit a dataflow trace. When it is available, BATATS parses source, intermediate and sink locations and keeps line/column coordinates only. Code snippets included in the Semgrep trace payload are discarded before findings are stored, displayed, sent to Copilot as metadata, or exported. Editor diagnostics can link the coordinate-only trace locations; SARIF exports them as `codeFlows`. The trace property is optional and the CI OSS engine used for the current regression run did not emit it. In that case BATATS records `dataflowTraceStatus: not-emitted`, preserves taint-mode and modeled source/sink metadata, and does not invent line coordinates.
 
 Pattern findings do not have a source-to-sink trace and are labelled as pattern analysis. A taint finding means that a configured source-to-sink path was observed under that rule's model; it does not prove exploitability, nor does it show that every possible source/sink or sanitizer was modelled.
 
