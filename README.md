@@ -10,16 +10,25 @@ BATATS is a local-first VS Code security assistant for Python. Semgrep makes det
 
 ## Features
 
-- Scan the active Python file or the workspace using local Semgrep rules.
-- Explore findings in the BATATS Activity Bar, grouped by severity and file.
-- Navigate to source, filter findings, clear results, and view diagnostic CWE metadata.
-- Export current findings as JSON or Markdown without source snippets or credentials.
-- Optionally configure an OpenAI-compatible provider to explain a selected finding or generate a minimal fix proposal.
-- AI requests require an explicit consent prompt for each explanation or fix request. API keys are stored in VS Code SecretStorage, never settings or reports.
+- Scan the active Python file, a selected folder, or every open workspace folder using local Semgrep rules.
+- Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, recent baseline deltas, and a clearly labelled heuristic score.
+- Search, filter, group by severity/category/file/CWE, inspect Finding Details, and manage workspace-persistent suppression notes.
+- Use Python Code Actions and CodeLens to explain a finding, open its details, or propose a focused secure fix preview.
+- Re-scan changed Python files and export complete finding inventories, scan metadata, JSON, Markdown, or SARIF 2.1.0.
+- Optionally configure Groq or OpenRouter for root-cause analysis, attack preconditions, conditional impact, framework guidance, and narrow fix proposals.
+- AI requests require explicit consent for each explanation or fix request. API keys are stored in VS Code SecretStorage, never settings or reports.
 
 ## AI Copilot v2
 
 BATATS exposes local security tools to GitHub Copilot Agent mode: scan the active file, scan the workspace, list findings, retrieve a confirmed/redacted source excerpt, and inspect security rule coverage. Scans return metadata only; source code is shared with Copilot only through a separate explicitly confirmed context tool. See [AI Copilot v2 documentation](docs/AI_COPILOT.md).
+
+## AI Security Copilot v2 and safe patch lifecycle
+
+BATATS separates local Semgrep detection from advisory AI analysis. The model explains observed context and root cause, attacker-controlled inputs, exploitation preconditions, conditional impact, framework-specific alternatives, and uncertainty. Source context is bounded and passed through best-effort secret redaction. Review every external AI request; redaction is not a guarantee that every secret is detected.
+
+The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report**. BATATS checks the original source and document version, parses the complete proposed Python document with an isolated AST parser, rechecks the buffer after parsing, shows a diff, and applies only after explicit developer approval. It then reruns local Semgrep and compares finding fingerprints. BATATS never runs AI-generated code or shell commands and never applies a patch automatically.
+
+The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR − 6 × WARNING − 2 × INFO), shown only after a full workspace scan. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
 
 ## Setup
 
