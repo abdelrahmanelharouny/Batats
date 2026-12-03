@@ -6,6 +6,12 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Phase 3 — Advanced Framework-Aware Analysis
+- Expanded framework request sources and SQL/HTTP/file/template sinks across Flask, Django, FastAPI, Starlette, SQLAlchemy, and related Python APIs.
+- Added contextual HTML sanitizers, safe path and shell-quoting models, framework HTML response XSS, template-compilation SSTI, and permissive CORS review.
+- Added paired framework-aware vulnerable/secure fixtures and aligned website coverage with the shipped SAST rules.
+
+
 ### Engineering foundation
 - Added cancellable Semgrep scans and correct multi-root workspace scanning.
 - Added Windows, Linux, and macOS CI for extension-host and Semgrep rule regression tests.

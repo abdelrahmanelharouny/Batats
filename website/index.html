@@ -44,7 +44,7 @@
     </section>
 
     <section class="metrics wrap">
-      <div><strong>7</strong><span>Python security rule families</span></div>
+      <div><strong>20</strong><span>Python security rules</span></div>
       <div><strong>2</strong><span>Live-tested AI providers</span></div>
       <div><strong>1</strong><span>Focused language: Python</span></div>
       <div><strong>LOCAL</strong><span>First-class analysis workflow</span></div>
@@ -62,15 +62,28 @@
 
     <section class="coverage" id="coverage">
       <div class="wrap">
-        <div class="section-title"><div><p class="eyebrow">DETECTION COVERAGE</p><h2>Seven focused rule families.</h2></div><p>BATATS v1.0 focuses on Python. Coverage reflects the current Semgrep ruleset — not every possible vulnerability or framework behavior.</p></div>
+        <div class="section-title"><div><p class="eyebrow">DETECTION COVERAGE</p><h2>20 focused security rules.</h2></div><p>BATATS focuses on Python with framework-aware rules for Flask, Django, FastAPI, and Starlette. Coverage reflects the current Semgrep ruleset — not every possible vulnerability or framework behavior.</p></div>
         <div class="coverage-grid">
-          <div><code>CWE-89</code><b>SQL Injection</b><small>Untrusted data reaching SQL execution</small></div>
-          <div><code>CWE-78</code><b>OS Command Injection</b><small>Untrusted input reaching command sinks</small></div>
-          <div><code>CWE-95</code><b>Dynamic Code Execution</b><small>Unsafe input reaching eval / exec</small></div>
-          <div><code>CWE-22</code><b>Path Traversal</b><small>Untrusted paths reaching file access</small></div>
-          <div><code>CWE-502</code><b>Unsafe Deserialization</b><small>Unsafe pickle / YAML loading</small></div>
-          <div><code>CWE-295</code><b>Disabled TLS Verification</b><small>Certificate verification disabled</small></div>
-          <div><code>CWE-328</code><b>Weak Cryptographic Hashes</b><small>Weak hashes in sensitive use</small></div>
+          <div><code>CWE-89</code><b>SQL Injection</b><small>DB-API, SQLAlchemy text, Django raw SQL</small></div>
+          <div><code>CWE-78</code><b>OS Command Injection</b><small>Shell execution and subprocess sinks</small></div>
+          <div><code>CWE-95</code><b>Dynamic Code Execution</b><small>Untrusted data reaching eval / exec</small></div>
+          <div><code>CWE-22</code><b>Path Traversal</b><small>Filesystem and framework file responses</small></div>
+          <div><code>CWE-502</code><b>Unsafe Deserialization</b><small>Pickle, YAML, JSONPickle, and Dill</small></div>
+          <div><code>CWE-295</code><b>Disabled TLS Verification</b><small>Requests certificate verification</small></div>
+          <div><code>CWE-328</code><b>Weak Cryptographic Hashes</b><small>MD5 and SHA-1 audit patterns</small></div>
+          <div><code>CWE-79</code><b>Unsafe HTML Markup</b><small>MarkupSafe / Django safe HTML sinks</small></div>
+          <div><code>CWE-918</code><b>SSRF</b><small>Requests and HTTPX destinations</small></div>
+          <div><code>CWE-1336</code><b>Server-Side Template Injection</b><small>Flask rendering and Jinja compilation</small></div>
+          <div><code>CWE-611</code><b>XXE Parser Review</b><small>lxml XML parser configuration</small></div>
+          <div><code>CWE-601</code><b>Open Redirect</b><small>Flask, Django, and Starlette redirects</small></div>
+          <div><code>CWE-327</code><b>Insecure Cipher Mode</b><small>AES-ECB use</small></div>
+          <div><code>CWE-798</code><b>Hard-coded Authentication Secret</b><small>Hard-coded request credential comparisons</small></div>
+          <div><code>CWE-639</code><b>Django IDOR Review</b><small>Direct object lookups requiring authorization review</small></div>
+          <div><code>CWE-489</code><b>Flask Debug Mode</b><small>Debug server configuration</small></div>
+          <div><code>CWE-330</code><b>Insecure Token Randomness</b><small>Security-token generation with random</small></div>
+          <div><code>CWE-79</code><b>Framework HTML Response XSS</b><small>Django and Starlette HTML responses</small></div>
+          <div><code>CWE-1336</code><b>Dynamic Template Compilation</b><small>Jinja2 and Django template constructors</small></div>
+          <div><code>CWE-942</code><b>Permissive CORS</b><small>Wildcard origins in common Python frameworks</small></div>
         </div>
       </div>
     </section>

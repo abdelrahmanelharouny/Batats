@@ -13,19 +13,43 @@ rules:
       - pattern-either:
           - pattern: input(...)
           - pattern: request.args.get(...)
+          - pattern: request.args[...]
           - pattern: request.form.get(...)
+          - pattern: request.form[...]
           - pattern: request.values.get(...)
           - pattern: request.json.get(...)
-          - pattern: request.query_params.get(...)
-          - pattern: request.path_params.get(...)
-          - pattern: request.headers.get(...)
-          - pattern: request.GET.get(...)
-          - pattern: request.POST.get(...)
+          - pattern: request.get_json(...)
+          - pattern: request.json
           - pattern: request.data
+          - pattern: request.body
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.path_params.get(...)
+          - pattern: request.path_params[...]
+          - pattern: request.headers.get(...)
+          - pattern: request.headers[...]
+          - pattern: request.cookies.get(...)
+          - pattern: request.cookies[...]
+          - pattern: request.GET.get(...)
           - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
           - pattern: request.POST[...]
     pattern-sinks:
-      - pattern: $DB.execute($QUERY)
+      - patterns:
+          - pattern: $DB.execute($QUERY, ...)
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern: $MODEL.objects.raw($QUERY, ...)
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern: $MODEL.objects.extra(where=[$QUERY], ...)
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern: $SESSION.execute(text($QUERY), ...)
+          - focus-metavariable: $QUERY
+      - patterns:
+          - pattern: $SESSION.execute($QUERY, ...)
+          - focus-metavariable: $QUERY
 
   - id: batats.python.os-command-injection
     languages: [python]
@@ -41,16 +65,26 @@ rules:
       - pattern-either:
           - pattern: input(...)
           - pattern: request.args.get(...)
+          - pattern: request.args[...]
           - pattern: request.form.get(...)
+          - pattern: request.form[...]
           - pattern: request.values.get(...)
           - pattern: request.json.get(...)
-          - pattern: request.query_params.get(...)
-          - pattern: request.path_params.get(...)
-          - pattern: request.headers.get(...)
-          - pattern: request.GET.get(...)
-          - pattern: request.POST.get(...)
+          - pattern: request.get_json(...)
+          - pattern: request.json
           - pattern: request.data
+          - pattern: request.body
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.path_params.get(...)
+          - pattern: request.path_params[...]
+          - pattern: request.headers.get(...)
+          - pattern: request.headers[...]
+          - pattern: request.cookies.get(...)
+          - pattern: request.cookies[...]
+          - pattern: request.GET.get(...)
           - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
           - pattern: request.POST[...]
     pattern-sinks:
       - pattern: os.system($COMMAND)
@@ -60,6 +94,8 @@ rules:
       - pattern: subprocess.check_output($COMMAND, shell=True, ...)
       - pattern: subprocess.check_call($COMMAND, shell=True, ...)
       - pattern: os.popen($COMMAND)
+    pattern-sanitizers:
+      - pattern: shlex.quote($COMMAND)
 
   - id: batats.python.dynamic-code-execution
     languages: [python]
@@ -75,16 +111,26 @@ rules:
       - pattern-either:
           - pattern: input(...)
           - pattern: request.args.get(...)
+          - pattern: request.args[...]
           - pattern: request.form.get(...)
+          - pattern: request.form[...]
           - pattern: request.values.get(...)
           - pattern: request.json.get(...)
-          - pattern: request.query_params.get(...)
-          - pattern: request.path_params.get(...)
-          - pattern: request.headers.get(...)
-          - pattern: request.GET.get(...)
-          - pattern: request.POST.get(...)
+          - pattern: request.get_json(...)
+          - pattern: request.json
           - pattern: request.data
+          - pattern: request.body
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.path_params.get(...)
+          - pattern: request.path_params[...]
+          - pattern: request.headers.get(...)
+          - pattern: request.headers[...]
+          - pattern: request.cookies.get(...)
+          - pattern: request.cookies[...]
+          - pattern: request.GET.get(...)
           - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
           - pattern: request.POST[...]
     pattern-sinks:
       - pattern: eval($CODE)
@@ -104,16 +150,26 @@ rules:
       - pattern-either:
           - pattern: input(...)
           - pattern: request.args.get(...)
+          - pattern: request.args[...]
           - pattern: request.form.get(...)
+          - pattern: request.form[...]
           - pattern: request.values.get(...)
           - pattern: request.json.get(...)
-          - pattern: request.query_params.get(...)
-          - pattern: request.path_params.get(...)
-          - pattern: request.headers.get(...)
-          - pattern: request.GET.get(...)
-          - pattern: request.POST.get(...)
+          - pattern: request.get_json(...)
+          - pattern: request.json
           - pattern: request.data
+          - pattern: request.body
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.path_params.get(...)
+          - pattern: request.path_params[...]
+          - pattern: request.headers.get(...)
+          - pattern: request.headers[...]
+          - pattern: request.cookies.get(...)
+          - pattern: request.cookies[...]
+          - pattern: request.GET.get(...)
           - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
           - pattern: request.POST[...]
     pattern-sinks:
       - pattern: open($PATH, ...)
@@ -123,6 +179,15 @@ rules:
       - pattern: pathlib.Path($PATH).write_bytes(...)
       - pattern: pathlib.Path($PATH).open(...)
       - pattern: os.open($PATH, ...)
+      - pattern: send_file($PATH, ...)
+      - pattern: flask.send_file($PATH, ...)
+      - pattern: FileResponse($PATH, ...)
+      - pattern: starlette.responses.FileResponse($PATH, ...)
+    pattern-sanitizers:
+      - pattern: werkzeug.utils.secure_filename($PATH)
+      - pattern: secure_filename($PATH)
+      - pattern: werkzeug.utils.safe_join($BASE, $PATH)
+      - pattern: safe_join($BASE, $PATH)
 
   - id: batats.python.unsafe-deserialization
     languages: [python]
@@ -138,16 +203,26 @@ rules:
       - pattern-either:
           - pattern: input(...)
           - pattern: request.args.get(...)
+          - pattern: request.args[...]
           - pattern: request.form.get(...)
+          - pattern: request.form[...]
           - pattern: request.values.get(...)
           - pattern: request.json.get(...)
-          - pattern: request.query_params.get(...)
-          - pattern: request.path_params.get(...)
-          - pattern: request.headers.get(...)
-          - pattern: request.GET.get(...)
-          - pattern: request.POST.get(...)
+          - pattern: request.get_json(...)
+          - pattern: request.json
           - pattern: request.data
+          - pattern: request.body
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.path_params.get(...)
+          - pattern: request.path_params[...]
+          - pattern: request.headers.get(...)
+          - pattern: request.headers[...]
+          - pattern: request.cookies.get(...)
+          - pattern: request.cookies[...]
+          - pattern: request.GET.get(...)
           - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
           - pattern: request.POST[...]
     pattern-sinks:
       - pattern: pickle.load($DATA)
@@ -157,6 +232,9 @@ rules:
       - pattern: yaml.load($DATA, Loader=yaml.UnsafeLoader)
       - pattern: yaml.load($DATA, Loader=Loader)
       - pattern: yaml.load($DATA, Loader=UnsafeLoader)
+      - pattern: jsonpickle.decode($DATA, ...)
+      - pattern: dill.loads($DATA, ...)
+      - pattern: dill.load($DATA, ...)
 
   - id: batats.python.insecure-tls-verification
     languages: [python]
@@ -191,24 +269,39 @@ rules:
           - pattern: hashlib.sha1(...)
   - id: batats.python.xss-markup
     languages: [python]
+    mode: taint
     severity: ERROR
-    message: Untrusted request input is marked as trusted HTML; preserve context-aware output escaping.
+    message: Untrusted request input reaches a trusted-HTML constructor without contextual escaping.
     metadata:
       category: security
       cwe: CWE-79
       confidence: MEDIUM
       owasp: A03:2021
       technology: [flask, django, markupsafe]
-      remediation: Render untrusted values through auto-escaping templates; do not wrap them in Markup or safe filters.
-    patterns:
+      remediation: Escape untrusted text with a context-appropriate encoder before marking it safe; prefer auto-escaped templates.
+    pattern-sources:
       - pattern-either:
-          - pattern: markupsafe.Markup(request.args.get(...))
-          - pattern: markupsafe.Markup(request.form.get(...))
-          - pattern: Markup(request.args.get(...))
-          - pattern: Markup(request.form.get(...))
-          - pattern: mark_safe(request.args.get(...))
-          - pattern: mark_safe(request.POST.get(...))
-          - pattern: markupsafe.Markup(request.query_params.get(...))
+          - pattern: request.args.get(...)
+          - pattern: request.args[...]
+          - pattern: request.form.get(...)
+          - pattern: request.form[...]
+          - pattern: request.values.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
+          - pattern: request.POST[...]
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.data
+          - pattern: request.body
+    pattern-sinks:
+      - pattern: markupsafe.Markup($HTML)
+      - pattern: Markup($HTML)
+      - pattern: mark_safe($HTML)
+    pattern-sanitizers:
+      - pattern: markupsafe.escape($HTML)
+      - pattern: html.escape($HTML)
+      - pattern: django.utils.html.escape($HTML)
 
   - id: batats.python.ssrf-requests
     languages: [python]
@@ -245,6 +338,13 @@ rules:
           - pattern: httpx.patch($URL, ...)
           - pattern: httpx.delete($URL, ...)
           - pattern: httpx.request(..., url=$URL, ...)
+          - pattern: requests.Session().get($URL, ...)
+          - pattern: requests.Session().post($URL, ...)
+          - pattern: requests.Session().request(..., url=$URL, ...)
+          - pattern: httpx.Client().get($URL, ...)
+          - pattern: httpx.Client().post($URL, ...)
+          - pattern: httpx.AsyncClient().get($URL, ...)
+          - pattern: httpx.AsyncClient().post($URL, ...)
 
   - id: batats.python.ssti-flask
     languages: [python]
@@ -266,6 +366,9 @@ rules:
               - pattern: request.query_params.get(...)
     pattern-sinks:
       - pattern: render_template_string($TEMPLATE, ...)
+      - pattern: jinja2.Template($TEMPLATE, ...)
+      - pattern: Template($TEMPLATE, ...)
+      - pattern: $ENV.from_string($TEMPLATE, ...)
 
   - id: batats.python.xxe-lxml
     languages: [python]
@@ -308,6 +411,8 @@ rules:
       - pattern-either:
           - pattern: redirect($DESTINATION, ...)
           - pattern: HttpResponseRedirect($DESTINATION)
+          - pattern: RedirectResponse($DESTINATION, ...)
+          - pattern: starlette.responses.RedirectResponse($DESTINATION, ...)
 
   - id: batats.python.insecure-cipher-mode
     languages: [python]
@@ -391,3 +496,93 @@ rules:
       - metavariable-regex:
           metavariable: $TOKEN
           regex: (?i).*(token|secret|session|nonce|otp|verification.?code|reset.?code|api.?key).*
+
+  - id: batats.python.framework-html-response-xss
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches an HTML response body without context-aware escaping.
+    metadata:
+      category: security
+      cwe: CWE-79
+      confidence: MEDIUM
+      owasp: A03:2021
+      technology: [django, fastapi, starlette]
+      remediation: Escape untrusted text for HTML or use an auto-escaped template; never concatenate it into an HTML response.
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args.get(...)
+          - pattern: request.args[...]
+          - pattern: request.form.get(...)
+          - pattern: request.form[...]
+          - pattern: request.values.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST.get(...)
+          - pattern: request.POST[...]
+          - pattern: request.query_params.get(...)
+          - pattern: request.query_params[...]
+          - pattern: request.data
+          - pattern: request.body
+    pattern-sinks:
+      - pattern: HTMLResponse($CONTENT, ...)
+      - pattern: starlette.responses.HTMLResponse($CONTENT, ...)
+      - pattern: HttpResponse($CONTENT, ...)
+      - patterns:
+          - pattern: Response($CONTENT, ..., media_type="text/html", ...)
+          - focus-metavariable: $CONTENT
+    pattern-sanitizers:
+      - pattern: html.escape($CONTENT)
+      - pattern: markupsafe.escape($CONTENT)
+      - pattern: django.utils.html.escape($CONTENT)
+
+  - id: batats.python.framework-template-compilation-ssti
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input is compiled as a server-side template.
+    metadata:
+      category: security
+      cwe: CWE-1336
+      confidence: HIGH
+      owasp: A03:2021
+      technology: [jinja2, django]
+      remediation: Keep template source developer-controlled and pass untrusted data only as template context.
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args.get(...)
+          - pattern: request.args[...]
+          - pattern: request.form.get(...)
+          - pattern: request.form[...]
+          - pattern: request.values.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.POST.get(...)
+          - pattern: request.query_params.get(...)
+          - pattern: request.data
+          - pattern: request.body
+    pattern-sinks:
+      - pattern: jinja2.Template($TEMPLATE, ...)
+      - pattern: Template($TEMPLATE, ...)
+      - pattern: $ENV.from_string($TEMPLATE, ...)
+      - pattern: django.template.Template($TEMPLATE, ...)
+
+  - id: batats.python.framework-permissive-cors
+    languages: [python]
+    severity: WARNING
+    message: CORS is configured to allow every origin; restrict browser access to explicit trusted origins.
+    metadata:
+      category: security
+      cwe: CWE-942
+      confidence: MEDIUM
+      owasp: A05:2021
+      technology: [django, flask, fastapi, starlette]
+      remediation: Replace wildcard origins with an explicit allowlist of trusted application origins.
+    patterns:
+      - pattern-either:
+          - pattern: CORS($APP, ..., origins="*", ...)
+          - pattern: flask_cors.CORS($APP, ..., origins="*", ...)
+          - pattern: CORSMiddleware($APP, ..., allow_origins=["*"], ...)
+          - pattern: starlette.middleware.cors.CORSMiddleware($APP, ..., allow_origins=["*"], ...)
+          - pattern: CORS_ALLOW_ALL_ORIGINS = True
+          - pattern: settings.CORS_ALLOW_ALL_ORIGINS = True
+
