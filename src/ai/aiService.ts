@@ -4,6 +4,7 @@ import { AI_PROVIDER_ADAPTERS } from './providerAdapters';
 import type { AiProviderId, AiProviderAdapter } from './providerAdapters';
 export type { AiProviderId } from './providerAdapters';
 import { containsLikelySecret, redactSourceSecrets } from '../security/redaction';
+import { scanSecrets } from '../security/secretsScanner';
 
 export interface AiExplanation {
 	summary: string;
@@ -378,6 +379,9 @@ export class AiService {
 		providerId?: AiProviderId,
 	): Promise<FixProposal> {
 		const provider = this.provider(providerId);
+		if (finding.sensitive || finding.packId === 'secrets') {
+			throw new Error('BATATS blocks AI fix generation for secret findings. The credential value must never be sent to an AI provider.');
+		}
 		const original = this.selectedSource(document, finding);
 		if (containsLikelySecret(original)) {
 			throw new Error('BATATS blocked AI fix generation because the selected code appears to contain a secret. Remove or externalize it, then retry.');
@@ -427,7 +431,8 @@ export class AiService {
 		};
 	}
 
-	context(document: vscode.TextDocument, finding: Pick<StoredFinding, 'start' | 'end'>): string {
+	context(document: vscode.TextDocument, finding: Pick<StoredFinding, 'start' | 'end'> & { sensitive?: boolean }): string {
+		if (finding.sensitive) { return '[BATATS withheld source context for a secret-detection finding. No credential value is shared with AI.]'; }
 		const config = vscode.workspace.getConfiguration('batats.ai');
 		const configuredLines = config.get<number>('contextMaxLines', 12);
 		const configuredCharacters = config.get<number>('contextMaxCharacters', 6000);
@@ -439,7 +444,11 @@ export class AiService {
 		const boundedStart = Math.max(0, endExclusive - maxLines);
 		const lastLine = Math.max(boundedStart, endExclusive - 1);
 		const range = new vscode.Range(boundedStart, 0, lastLine, document.lineAt(lastLine).text.length);
-		const safe = redactSourceSecrets(document.getText(range));
+		const rawContext = document.getText(range);
+		if (scanSecrets(rawContext, document.fileName).length > 0) {
+			return '[BATATS withheld source context because the excerpt contains a detected secret. No credential value is shared with AI.]';
+		}
+		const safe = redactSourceSecrets(rawContext);
 		const marker = '\n# [BATATS: context truncated]';
 		return safe.length > maxCharacters ? safe.slice(0, Math.max(0, maxCharacters - marker.length)) + marker : safe;
 	}
