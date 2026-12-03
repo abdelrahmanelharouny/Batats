@@ -10,7 +10,7 @@ BATATS keeps security scanners independently versioned and independently replace
 | Software Composition Analysis (SCA) | Exact-version parsers + OSV API | PyPI and npm package versions from supported requirements/lockfiles | Yes, only after explicit confirmation |
 | Infrastructure Security | Local line and block-aware checks | Docker final-stage user, Docker risky build commands/tags, multi-line Terraform ingress blocks, Kubernetes pod/container hardening, GitHub Actions permissions and immutable action references | No |
 | JavaScript / TypeScript SAST | Separate Semgrep rule pack | Dynamic eval/Function, command execution, DOM XSS, Express open redirects and disabled TLS verification | No |
-| Java SAST | Separate Semgrep rule pack | Runtime/process execution, JDBC SQL concatenation, native deserialization, XML parser hardening, trust managers and Spring redirects | No |
+| Java SAST | Separate Semgrep rule pack | Runtime/process execution, JDBC SQL concatenation, native deserialization, XML parser hardening review, trust managers and Spring redirects | No |
 | Go SAST | Separate Semgrep rule pack | Shell execution, SQL concatenation, TLS verification, filesystem paths, weak hashes and HTTP server timeouts | No |
 
 ### Secret Detection
