@@ -53,9 +53,13 @@ export function createSarifLog(
 	lastScan?: ScanSummary,
 ) {
 	const sortedFindings = [...findings].sort((left, right) => {
-		const leftKey = left.uri.fsPath + '|' + left.start.line + '|' + left.start.column + '|' + left.ruleId;
-		const rightKey = right.uri.fsPath + '|' + right.start.line + '|' + right.start.column + '|' + right.ruleId;
-		return leftKey.localeCompare(rightKey);
+		const fileOrder = left.uri.fsPath.localeCompare(right.uri.fsPath);
+		if (fileOrder !== 0) { return fileOrder; }
+		const lineOrder = left.start.line - right.start.line;
+		if (lineOrder !== 0) { return lineOrder; }
+		const columnOrder = left.start.column - right.start.column;
+		if (columnOrder !== 0) { return columnOrder; }
+		return left.ruleId.localeCompare(right.ruleId);
 	});
 
 	const ruleIds = [...new Set(sortedFindings.map((finding) => finding.ruleId))].sort();
