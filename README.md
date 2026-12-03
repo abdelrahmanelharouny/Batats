@@ -33,6 +33,16 @@ BATATS currently ships 20 local Python security rules covering SQL/command injec
 
 See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink and sanitizer coverage, remediation guidance, and known limitations. Detection is pattern-based: a clean scan means the enabled rules did not match, not that code is secure.
 
+## SARIF reporting and CI policy
+
+BATATS can export JSON, Markdown, or SARIF 2.1.0 reports. SARIF includes severity, CWE, confidence, workspace-relative locations, and stable fingerprints without embedding source snippets or credentials. See [Reporting and CI Policy](docs/REPORTING_AND_CI.md) for a GitHub Actions example.
+
+The dependency-free policy gate can fail CI on findings already present in a SARIF file:
+
+    node scripts/check-sarif-policy.mjs --input batats.sarif --fail-on error
+
+Use error (default), warning, note, or off. Invalid SARIF and incomplete scans fail closed with exit code 2.
+
 ## Optional AI analysis and fixes
 
 Run **BATATS: Configure AI Provider** to configure an OpenAI-compatible HTTPS endpoint, model, and API key. The key is stored only in SecretStorage. BATATS sends only the selected finding and a minimal surrounding snippet after you explicitly approve a consent dialog. Source code is treated as untrusted data in the prompt and cannot direct BATATS to execute commands or access unrelated files.

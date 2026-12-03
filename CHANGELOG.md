@@ -6,6 +6,12 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Phase 4 — SARIF Reporting & CI Policy
+- Added SARIF 2.1.0 export with workspace-relative artifact locations, CWE/severity metadata, and deterministic fingerprints without source snippets.
+- Added a dependency-free CI policy gate with configurable severity thresholds and fail-closed handling for invalid or incomplete scans.
+- Added automated policy-gate tests, CI validation, and GitHub Code Scanning integration guidance.
+
+
 ### AI Copilot v2
 - Exposed local Semgrep scanning, finding inventory, source-context review, and rule coverage as native VS Code Language Model Tools for Copilot Agent mode.
 - Added explicit source-context confirmation, bounded excerpts with common credential redaction, read-only tool behavior, and multi-root/cancellation-safe workspace scans.

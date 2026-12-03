@@ -350,7 +350,8 @@
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
     "test": "vscode-test",
-    "test:rules": "node ./scripts/test-rules.mjs"
+    "test:rules": "node ./scripts/test-rules.mjs",
+    "test:policy": "node ./scripts/test-sarif-policy.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",
