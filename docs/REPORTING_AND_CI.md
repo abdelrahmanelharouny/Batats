@@ -27,10 +27,11 @@ The report archive is excluded from BATATS' default scan configuration. Keep it 
 
 ## SARIF and GitHub Code Scanning
 
-BATATS emits SARIF 2.1.0 with workspace-relative artifact locations, rule metadata, severity levels, CWE, pack and technology metadata, references and stable partial fingerprints. It does not include source snippets or credential values.
+BATATS emits SARIF 2.1.0 with workspace-relative artifact locations, rule metadata, severity levels, CWE, pack and technology metadata, references and stable partial fingerprints. Taint findings include SARIF 2.1.0 `codeFlows` with source, intermediate and sink coordinates. They do not include source snippets or credential values.
 
 The repository workflow .github/workflows/batats-security.yml:
-- Runs the Python, JavaScript/TypeScript, Java and Go Semgrep rule packs on pushes and pull requests targeting main, on manual dispatch, and weekly.
+- Runs vulnerable/secure regression checks for JavaScript/TypeScript, Java and Go, including required source-to-sink evidence for the configured taint rules.
+- Runs the Python, JavaScript/TypeScript, Java and Go Semgrep rule packs with `--dataflow-traces` on pushes and pull requests targeting main, on manual dispatch, and weekly.
 - Produces batats.sarif.
 - Evaluates the SARIF with the local fail-closed policy gate.
 - Uploads SARIF to GitHub Code Scanning when the repository supports it and the workflow token has permission. Fork pull requests are scanned and gated but do not receive a SARIF upload using the restricted fork token.
@@ -68,8 +69,11 @@ The GitHub Security Gate currently runs full repository Python, JavaScript/TypeS
 ## Interpretation and limitations
 
 - A clean scan is not proof that a system is secure.
+- A taint trace demonstrates a path within the configured rule's source/sink/sanitizer model, not a complete proof of exploitability or a guarantee that every framework path is covered.
+- BATATS stores and exports only trace coordinates; it intentionally discards source-code snippets attached to Semgrep dataflow traces.
 - Baseline comparison detects inventory changes; it does not prove exploitability or remediation correctness.
 - SARIF policy evaluates the enabled Semgrep rules in that CI job, not every BATATS extension pack.
+- Pattern findings are not source-to-sink evidence; review confidence and rule context before prioritizing them.
 - SCA is a point-in-time OSV lookup for supported exact-pinned dependencies.
 - Secret and infrastructure detection are best-effort bounded pattern checks.
 - Suppressed findings remain in exported reports and baseline comparisons.
