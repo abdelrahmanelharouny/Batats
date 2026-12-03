@@ -60,7 +60,7 @@ SCA accepts exact-pinned versions only. Network checks send package name, ecosys
 
 BATATS exports JSON, Markdown, self-contained HTML, and SARIF 2.1.0. Save a local baseline to Workspace State and compare new/resolved findings by stable fingerprint. Save Historical Security Reports writes four timestamped formats under .batats/reports, which is excluded from default scanning. The GitHub Actions Security Gate keeps SARIF workflow artifacts for 90 days.
 
-The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep with dataflow traces plus JavaScript/TypeScript and Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
+The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep with dataflow-trace output requested plus JavaScript/TypeScript and Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
 
 The dependency-free policy gate can also be run directly:
 
