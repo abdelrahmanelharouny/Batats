@@ -39,12 +39,12 @@ rules:
       remediation: Prefer execFile or spawn with a fixed executable and separate validated arguments; avoid shell interpretation.
     pattern-sources:
       - pattern-either:
-          - pattern: req.query.$PARAM
-          - pattern: req.params.$PARAM
-          - pattern: req.body.$PARAM
-          - pattern: request.query.$PARAM
-          - pattern: request.params.$PARAM
-          - pattern: request.body.$PARAM
+          - pattern: $REQUEST.query
+          - pattern: $REQUEST.params
+          - pattern: $REQUEST.body
+          - pattern: $REQUEST.query.$PARAM
+          - pattern: $REQUEST.params.$PARAM
+          - pattern: $REQUEST.body.$PARAM
     pattern-sinks:
       - pattern-either:
           - pattern: exec($COMMAND)
@@ -94,10 +94,10 @@ rules:
       remediation: Validate redirect targets against an explicit allow-list of local paths or trusted origins.
     pattern-sources:
       - pattern-either:
-          - pattern: req.query.$PARAM
-          - pattern: req.params.$PARAM
-          - pattern: request.query.$PARAM
-          - pattern: request.params.$PARAM
+          - pattern: $REQUEST.query
+          - pattern: $REQUEST.params
+          - pattern: $REQUEST.query.$PARAM
+          - pattern: $REQUEST.params.$PARAM
     pattern-sinks:
       - pattern: $RES.redirect($DESTINATION)
 
