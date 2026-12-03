@@ -1,4 +1,4 @@
-export type SecurityPackId = 'secrets' | 'sca' | 'infrastructure' | 'javascript';
+export type SecurityPackId = 'secrets' | 'sca' | 'infrastructure' | 'javascript' | 'java' | 'go';
 
 export interface SecurityPackDefinition {
 	id: SecurityPackId;
@@ -36,12 +36,21 @@ export const SECURITY_PACKS: readonly SecurityPackDefinition[] = [
 		kind: 'semgrep', technologies: ['JavaScript', 'TypeScript'], enabledSetting: 'javascript',
 		requiresNetwork: false, rulesPath: 'rules/javascript-security.yml',
 	},
+	{
+		id: 'java', name: 'Java Security', version: '1.0.0',
+		description: 'Runs dedicated Semgrep rules for common Java application security weaknesses.',
+		kind: 'semgrep', technologies: ['Java'], enabledSetting: 'java',
+		requiresNetwork: false, rulesPath: 'rules/java-security.yml',
+	},
+	{
+		id: 'go', name: 'Go Security', version: '1.0.0',
+		description: 'Runs dedicated Semgrep rules for common Go application security weaknesses.',
+		kind: 'semgrep', technologies: ['Go'], enabledSetting: 'go',
+		requiresNetwork: false, rulesPath: 'rules/go-security.yml',
+	},
 ] as const;
 
-export const PLANNED_LANGUAGE_PACKS = [
-	{ id: 'java', name: 'Java Security', status: 'planned', reason: 'A dedicated Java rule pack and vulnerable/secure regression corpus are required before release.' },
-	{ id: 'go', name: 'Go Security', status: 'planned', reason: 'A dedicated Go rule pack and vulnerable/secure regression corpus are required before release.' },
-] as const;
+export const PLANNED_LANGUAGE_PACKS = [] as const;
 
 export function isSecurityPackEnabled(
 	pack: SecurityPackDefinition,

@@ -30,7 +30,7 @@ The report archive is excluded from BATATS' default scan configuration. Keep it 
 BATATS emits SARIF 2.1.0 with workspace-relative artifact locations, rule metadata, severity levels, CWE, pack and technology metadata, references and stable partial fingerprints. It does not include source snippets or credential values.
 
 The repository workflow .github/workflows/batats-security.yml:
-- Runs the Python and JavaScript/TypeScript Semgrep rule packs on pushes and pull requests targeting main, on manual dispatch, and weekly.
+- Runs the Python, JavaScript/TypeScript, Java and Go Semgrep rule packs on pushes and pull requests targeting main, on manual dispatch, and weekly.
 - Produces batats.sarif.
 - Evaluates the SARIF with the local fail-closed policy gate.
 - Uploads SARIF to GitHub Code Scanning when the repository supports it and the workflow token has permission. Fork pull requests are scanned and gated but do not receive a SARIF upload using the restricted fork token.
@@ -61,9 +61,9 @@ The gate evaluates SARIF already produced by the scanner; it does not run Semgre
 
 ## Changed-file scanning
 
-In the editor, **BATATS: Re-scan Changed Python Files** was expanded to target previously scanned changed files across the enabled local packs: Python, JavaScript/TypeScript, secret and infrastructure scanning. A changed dependency manifest triggers a fresh OSV consent prompt before SCA is queried again. Failed or cancelled scans keep prior results for the affected pack.
+In the editor, **BATATS: Re-scan Changed Files** was expanded to target previously scanned changed files across the enabled local packs: Python, JavaScript/TypeScript, secret and infrastructure scanning. A changed dependency manifest triggers a fresh OSV consent prompt before SCA is queried again. Failed or cancelled scans keep prior results for the affected pack.
 
-The GitHub Security Gate currently runs a full repository Python and JavaScript/TypeScript SAST pass, not a partial upload, so GitHub Code Scanning receives a complete analysis for that category. It deliberately excludes vulnerable/secure test fixtures, docs, scripts, website assets, build output and generated reports. Secret and infrastructure packs are currently run locally in the extension; the CI workflow does not claim those two checks ran unless a later CI pack job is explicitly added.
+The GitHub Security Gate currently runs full repository Python, JavaScript/TypeScript, Java and Go SAST passes, not a partial upload, so GitHub Code Scanning receives a complete analysis for those language packs. It deliberately excludes vulnerable/secure test fixtures, docs, scripts, website assets, build output and generated reports. Secret and infrastructure packs are currently run locally in the extension; the CI workflow does not claim those two checks ran unless a later CI pack job is explicitly added.
 
 ## Interpretation and limitations
 
