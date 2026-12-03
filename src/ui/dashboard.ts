@@ -272,21 +272,43 @@ function renderOverview() {
  if (!snapshot) return;
  const scan = snapshot.scan;
  const score = snapshot.score === null ? '—' : snapshot.score + '/100';
- $('overview').innerHTML = `
- <div class="metrics">
-  <div class="metric"><strong>${snapshot.total}</strong><span>Total findings</span></div><div class="metric"><strong>${snapshot.suppressionCount}</strong><span>Suppressed / accepted</span></div><div class="metric"><strong>${snapshot.changedFiles}</strong><span>Changed since last scan</span></div>
-  <div class="metric"><strong class="error">${snapshot.counts.ERROR}</strong><span>Errors</span></div><div class="metric"><strong class="warning">${snapshot.counts.WARNING}</strong><span>Warnings</span></div>
-  <div class="metric"><strong class="info">${snapshot.counts.INFO}</strong><span>Information</span></div><div class="metric"><strong>+${snapshot.delta.added} / −${snapshot.delta.resolved}</strong><span>New / resolved since previous scan</span></div>
- </div>
- <div class="score"><div><strong>Security score · heuristic</strong><p>100 − (Errors × 15) − (Warnings × 6) − (Info × 2)</p></div><strong>${score}</strong></div>
- <div class="section-title">Last scan</div>
- <div class="scan-info">${scan ? `${esc(scan.status.toUpperCase())} · ${esc(scan.scope)} · ${scan.filesScanned} file(s)<br>Started ${esc(new Date(scan.startedAt).toLocaleString())}${scan.status === 'running' ? '<br>Progress: ' + (scan.completedFiles ?? 0) + ' / ' + scan.filesScanned + (scan.currentTarget ? ' · ' + esc(scan.currentTarget) : '') + ' · Potato patrol active' : ''}${scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : ''}${scan.error ? '<br>' + esc(scan.error) : ''}` : 'No scan recorded yet. Run a local scan to populate this dashboard.'}</div>
- <div class="section-title">Recent scans</div><div class="scan-info">${snapshot.recentScans.length ? snapshot.recentScans.slice(0, 4).map((item) => esc(item.status.toUpperCase()) + ' · ' + esc(item.scope) + ' · ' + item.filesScanned + ' file(s) · ' + esc(new Date(item.startedAt).toLocaleString())).join('<br>') : 'No scan history yet.'}</div><div class="section-title">Findings by category</div><div class="chips">${snapshot.categoryCounts.length ? snapshot.categoryCounts.map((x) => '<span class="chip">' + esc(x.category) + ': ' + x.count + '</span>').join('') : '<span class="muted">No category data</span>'}</div>`;
+ const scanDetails = scan
+  ? esc(scan.status.toUpperCase()) + ' · ' + esc(scan.scope) + ' · ' + scan.filesScanned + ' file(s)'
+    + '<br>Started ' + esc(new Date(scan.startedAt).toLocaleString())
+    + (scan.status === 'running' ? '<br>Progress: ' + (scan.completedFiles ?? 0) + ' / ' + scan.filesScanned + (scan.currentTarget ? ' · ' + esc(scan.currentTarget) : '') + ' · Potato patrol active' : '')
+    + (scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : '')
+    + (scan.error ? '<br>' + esc(scan.error) : '')
+  : 'No scan recorded yet. Run a local scan to populate this dashboard.';
+ const recentHtml = snapshot.recentScans.length
+  ? snapshot.recentScans.slice(0, 4).map((item) => esc(item.status.toUpperCase()) + ' · ' + esc(item.scope) + ' · ' + item.filesScanned + ' file(s) · ' + esc(new Date(item.startedAt).toLocaleString())).join('<br>')
+  : 'No scan history yet.';
+ const categoryHtml = snapshot.categoryCounts.length
+  ? snapshot.categoryCounts.map((x) => '<span class="chip">' + esc(x.category) + ': ' + x.count + '</span>').join('')
+  : '<span class="muted">No category data</span>';
+ $('overview').innerHTML =
+  '<div class="metrics">'
+  + '<div class="metric"><strong>' + snapshot.total + '</strong><span>Total findings</span></div>'
+  + '<div class="metric"><strong>' + snapshot.suppressionCount + '</strong><span>Suppressed / accepted</span></div>'
+  + '<div class="metric"><strong>' + snapshot.changedFiles + '</strong><span>Changed since last scan</span></div>'
+  + '<div class="metric"><strong class="error">' + snapshot.counts.ERROR + '</strong><span>Errors</span></div>'
+  + '<div class="metric"><strong class="warning">' + snapshot.counts.WARNING + '</strong><span>Warnings</span></div>'
+  + '<div class="metric"><strong class="info">' + snapshot.counts.INFO + '</strong><span>Information</span></div>'
+  + '<div class="metric"><strong>+' + snapshot.delta.added + ' / −' + snapshot.delta.resolved + '</strong><span>New / resolved since previous scan</span></div>'
+  + '</div>'
+  + '<div class="score"><div><strong>Security score · heuristic</strong><p>100 − (Errors × 15) − (Warnings × 6) − (Info × 2)</p></div><strong>' + score + '</strong></div>'
+  + '<div class="section-title">Last scan</div><div class="scan-info">' + scanDetails + '</div>'
+  + '<div class="section-title">Recent scans</div><div class="scan-info">' + recentHtml + '</div>'
+  + '<div class="section-title">Findings by category</div><div class="chips">' + categoryHtml + '</div>';
 }
 function renderFindings() {
  if (!snapshot) return;
- const query = $('search').value.trim().toLowerCase(), severity = $('severity').value, category = $('category').value, groupBy = $('groupBy').value, showSuppressed = $('showSuppressed').checked;
- const categoryOptions = [...new Set(snapshot.findings.map((f) => f.category))].sort(), currentCategory = $('category').value;
+ const query = $('search').value.trim().toLowerCase();
+ const severity = $('severity').value;
+ const category = $('category').value;
+ const groupBy = $('groupBy').value;
+ const showSuppressed = $('showSuppressed').checked;
+ const categoryOptions = [...new Set(snapshot.findings.map((f) => f.category))].sort();
+ const currentCategory = $('category').value;
  $('category').innerHTML = '<option value="">All categories</option>' + categoryOptions.map((c) => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
  $('category').value = categoryOptions.includes(currentCategory) ? currentCategory : '';
  const filtered = snapshot.findings.filter((f) => {
@@ -296,18 +318,42 @@ function renderFindings() {
   return !query || [f.ruleId,f.message,f.file,f.cwe,f.category].join(' ').toLowerCase().includes(query);
  });
  if (!filtered.length) {
-  $('findings').innerHTML = '<div class="empty"><img src="' + esc(document.querySelector('header img').src) + '" alt=""><strong>' + (snapshot.total ? 'No findings match these filters' : 'No security findings yet') + '</strong><span class="muted">' + (snapshot.total ? 'Try clearing a filter or search term.' : 'Run a scan to review the Python workspace.') + '</span></div>';
+  $('findings').innerHTML = '<div class="empty"><img src="' + esc(document.querySelector('header img').src) + '" alt=""><strong>'
+   + (snapshot.total ? 'No findings match these filters' : 'No security findings yet')
+   + '</strong><span class="muted">'
+   + (snapshot.total ? 'Try clearing a filter or search term.' : 'Run a scan to review the Python workspace.')
+   + '</span></div>';
   return;
  }
  const groups = new Map();
- for (const finding of filtered) { const key = groupBy === 'file' ? finding.file : groupBy === 'cwe' ? finding.cwe : groupBy === 'category' ? finding.category : finding.severity; const items = groups.get(key) || []; items.push(finding); groups.set(key, items); }
- $('findings').innerHTML = [...groups.entries()].sort((a,b) => String(a[0]).localeCompare(String(b[0]))).map(([key, items]) => `
- <section class="group"><h3>${esc(key)} · ${items.length}</h3>${items.map((f) => `
- <article class="finding"><div class="finding-head"><strong>${esc(f.ruleId)}</strong><span class="tag ${f.severity === 'ERROR' ? 'error' : f.severity === 'WARNING' ? 'warning' : 'info'}">${esc(f.severity)}</span></div>
- <p>${esc(f.message)}</p><div class="meta">${esc(f.file)}:${f.line} · ${esc(f.cwe)} · confidence ${esc(f.confidence)} ${f.suppressed ? '· SUPPRESSED' : ''}</div>
- ${f.suppressed ? '<div class="meta">Reason: ' + esc(f.suppressionReason) + '</div>' : ''}
- <div class="finding-actions"><button data-action="openFinding" data-id="${esc(f.id)}">Open</button><button class="secondary" data-details="${esc(f.id)}">Details</button><button class="secondary" data-action="explainFinding" data-id="${esc(f.id)}">Explain</button><button class="secondary" data-action="generateSecureFix" data-id="${esc(f.id)}">Suggest Fix</button>
- ${f.suppressed ? '<button class="secondary" data-action="unsuppressFinding" data-id="' + esc(f.id) + '">Unsuppress</button>' : '<button class="secondary" data-action="suppressFinding" data-id="' + esc(f.id) + '">Suppress</button>'}</div></article>`).join('')}</section>`).join('');
+ for (const finding of filtered) {
+  const key = groupBy === 'file' ? finding.file : groupBy === 'cwe' ? finding.cwe : groupBy === 'category' ? finding.category : finding.severity;
+  const items = groups.get(key) || [];
+  items.push(finding);
+  groups.set(key, items);
+ }
+ $('findings').innerHTML = [...groups.entries()].sort((a,b) => String(a[0]).localeCompare(String(b[0]))).map(([key, items]) => {
+  const cards = items.map((f) => {
+   const severityClass = f.severity === 'ERROR' ? 'error' : f.severity === 'WARNING' ? 'warning' : 'info';
+   const suppressionReason = f.suppressed ? '<div class="meta">Reason: ' + esc(f.suppressionReason) + '</div>' : '';
+   const suppressionButton = f.suppressed
+    ? '<button class="secondary" data-action="unsuppressFinding" data-id="' + esc(f.id) + '">Unsuppress</button>'
+    : '<button class="secondary" data-action="suppressFinding" data-id="' + esc(f.id) + '">Suppress</button>';
+   return '<article class="finding">'
+    + '<div class="finding-head"><strong>' + esc(f.ruleId) + '</strong><span class="tag ' + severityClass + '">' + esc(f.severity) + '</span></div>'
+    + '<p>' + esc(f.message) + '</p>'
+    + '<div class="meta">' + esc(f.file) + ':' + f.line + ' · ' + esc(f.cwe) + ' · confidence ' + esc(f.confidence) + (f.suppressed ? ' · SUPPRESSED' : '') + '</div>'
+    + suppressionReason
+    + '<div class="finding-actions">'
+    + '<button data-action="openFinding" data-id="' + esc(f.id) + '">Open</button>'
+    + '<button class="secondary" data-details="' + esc(f.id) + '">Details</button>'
+    + '<button class="secondary" data-action="explainFinding" data-id="' + esc(f.id) + '">Explain</button>'
+    + '<button class="secondary" data-action="generateSecureFix" data-id="' + esc(f.id) + '">Suggest Fix</button>'
+    + suppressionButton
+    + '</div></article>';
+  }).join('');
+  return '<section class="group"><h3>' + esc(key) + ' · ' + items.length + '</h3>' + cards + '</section>';
+ }).join('');
 }
 vscode.postMessage({type:'ready'});
 </script>
