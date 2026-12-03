@@ -15,6 +15,7 @@ export interface FindingDelta {
 
 export interface ScanSummary {
 	scope: 'file' | 'folder' | 'workspace';
+	packId?: string;
 	startedAt: string;
 	completedAt?: string;
 	filesScanned: number;
@@ -45,8 +46,8 @@ export class FindingsStore implements vscode.Disposable {
 	clearChanged(uri: vscode.Uri): void { if (this.changed.delete(uri.toString())) { this.emitter.fire(); } }
 	hasFile(uri: vscode.Uri): boolean { return this.byFile.has(uri.toString()); }
 
-	beginScan(scope: 'file' | 'folder' | 'workspace', filesScanned: number): number {
-		this._lastScan = { scope, startedAt: new Date().toISOString(), filesScanned, completedFiles: 0, status: 'running' };
+	beginScan(scope: 'file' | 'folder' | 'workspace', filesScanned: number, packId?: string): number {
+		this._lastScan = { scope, ...(packId ? { packId } : {}), startedAt: new Date().toISOString(), filesScanned, completedFiles: 0, status: 'running' };
 		this._recentScans = [this._lastScan, ...this._recentScans].slice(0, 5);
 		this.emitter.fire();
 		return ++this.generation;
