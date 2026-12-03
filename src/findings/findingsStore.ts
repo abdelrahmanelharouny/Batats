@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { findingFingerprint } from './findingIdentity';
 import { SemgrepFinding } from '../scanner/semgrepScanner';
@@ -13,7 +14,7 @@ export interface FindingDelta {
 }
 
 export interface ScanSummary {
-	scope: 'file' | 'workspace';
+	scope: 'file' | 'folder' | 'workspace';
 	startedAt: string;
 	completedAt?: string;
 	filesScanned: number;
@@ -39,11 +40,12 @@ export class FindingsStore implements vscode.Disposable {
 	get lastDelta(): Readonly<FindingDelta> { return this._lastDelta; }
 	setLastDelta(delta: FindingDelta): void { this._lastDelta = { ...delta }; this.emitter.fire(); }
 	changedFiles(): vscode.Uri[] { return [...this.changed.values()]; }
+	knownFileUris(): vscode.Uri[] { return [...this.byFile.keys()].map((key) => vscode.Uri.parse(key)); }
 	markChanged(uri: vscode.Uri): void { this.changed.set(uri.toString(), uri); this.emitter.fire(); }
 	clearChanged(uri: vscode.Uri): void { if (this.changed.delete(uri.toString())) { this.emitter.fire(); } }
 	hasFile(uri: vscode.Uri): boolean { return this.byFile.has(uri.toString()); }
 
-	beginScan(scope: 'file' | 'workspace', filesScanned: number): number {
+	beginScan(scope: 'file' | 'folder' | 'workspace', filesScanned: number): number {
 		this._lastScan = { scope, startedAt: new Date().toISOString(), filesScanned, completedFiles: 0, status: 'running' };
 		this._recentScans = [this._lastScan, ...this._recentScans].slice(0, 5);
 		this.emitter.fire();
@@ -73,16 +75,33 @@ export class FindingsStore implements vscode.Disposable {
 		return true;
 	}
 
-	replaceWorkspace(entries: Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>, token: number): boolean {
+	replaceWorkspace(
+		entries: Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>,
+		token: number,
+		replaceAll = true,
+		scopeRoot?: vscode.Uri,
+	): boolean {
 		if (token !== this.generation) { return false; }
 		const previous = this.rawAll();
-		const nextByFile = new Map<string, StoredFinding[]>();
+		const nextByFile = new Map<string, StoredFinding[]>(replaceAll ? [] : this.byFile);
+		if (!replaceAll && scopeRoot) {
+			const root = path.resolve(scopeRoot.fsPath);
+			for (const key of this.byFile.keys()) {
+				const filePath = vscode.Uri.parse(key).fsPath;
+				const relative = path.relative(root, path.resolve(filePath));
+				const outside = relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative);
+				if (!outside) {
+					nextByFile.delete(key);
+					this.changed.delete(key);
+				}
+			}
+		}
 		for (const { uri, findings } of entries.values()) {
 			nextByFile.set(uri.toString(), findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) })));
+			this.changed.delete(uri.toString());
 		}
 		const next = [...nextByFile.values()].flat();
 		this._lastDelta = this.compare(previous, next);
-		for (const [key] of entries) { this.changed.delete(key); }
 		this.byFile.clear();
 		for (const [key, findings] of nextByFile) { this.byFile.set(key, findings); }
 		this.emitter.fire();
