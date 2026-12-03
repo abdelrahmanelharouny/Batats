@@ -89,3 +89,11 @@ jobs:
       - name: Run extension-host tests (Windows and macOS)
         if: runner.os != 'Linux'
         run: npm test
+
+      - name: Package VSIX for clean-profile installation smoke test
+        if: runner.os == 'Linux'
+        run: npx --yes @vscode/vsce@3 package --out BATATS.vsix
+
+      - name: Install packaged VSIX into a clean VS Code profile
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node scripts/test-vsix-install.mjs
