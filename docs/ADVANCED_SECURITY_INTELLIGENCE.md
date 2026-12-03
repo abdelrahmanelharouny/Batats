@@ -26,7 +26,7 @@ These source/sink models are intentionally explicit. The rules do not automatica
 
 Local Semgrep scans request `--dataflow-traces`. Semgrep's raw trace can contain source-code snippets in addition to locations. BATATS recursively extracts the location coordinates and discards the attached code text before the finding enters the Findings Store.
 
-The same coordinate-only evidence is used in:
+When available, the same coordinate-only evidence is used in:
 - editor diagnostics and related locations;
 - finding tree tooltips and dashboard details;
 - confidence and analysis-mode filters;
@@ -34,7 +34,7 @@ The same coordinate-only evidence is used in:
 - JSON, Markdown and self-contained HTML reports;
 - SARIF 2.1.0 `codeFlows`.
 
-The source excerpt tool remains separately confirmed and secret-checked, and its current revalidation scope is Python SAST only. Other language findings expose their metadata and trace coordinates without silently sending their source excerpt to Copilot.
+The source excerpt tool remains separately confirmed and secret-checked, and its current revalidation scope is Python SAST only. Other language findings expose their metadata and any available trace coordinates without silently sending their source excerpt to Copilot.
 
 ## False-positive reduction
 
@@ -51,9 +51,9 @@ This is false-positive reduction, not elimination. A rule can still report a val
 
 ## Validation and regression policy
 
-The vulnerable fixtures must produce all expected rule IDs. The taint fixtures additionally must contain Semgrep `taint_source` and `taint_sink` trace objects for each configured flow. The secure fixtures must produce zero findings for the tested cases.
+The vulnerable fixtures must produce all expected rule IDs, and configured taint findings must remain taint-mode matches. If the active Semgrep engine emits any line-level traces, the regression suite requires complete source/sink trace evidence for the configured taint rules. If the engine emits no trace payloads (as observed with the CI OSS engine), tests record that limitation without inventing coordinates. The secure fixtures must produce zero findings for the tested cases.
 
-GitHub Actions runs the JavaScript/TypeScript and Java/Go vulnerable-versus-secure checks, then runs Python, JavaScript/TypeScript, Java and Go SAST with dataflow traces and the existing SARIF policy gate. The extension-host tests validate coordinate-only parsing, source/sink metadata, SARIF code flows and report serialization.
+GitHub Actions runs the JavaScript/TypeScript and Java/Go vulnerable-versus-secure checks, then runs Python, JavaScript/TypeScript, Java and Go SAST with dataflow traces and the existing SARIF policy gate. The extension-host tests validate coordinate-only parsing, explicit `available` versus `not-emitted` trace status, source/sink metadata, SARIF code flows when coordinates exist, and report serialization.
 
 A green fixture suite proves behavior for the cases in that suite; it does not prove that every real-world source, sink, sanitizer or language construct has been modelled.
 
