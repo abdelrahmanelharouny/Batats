@@ -64,7 +64,8 @@ The repository includes .github/workflows/batats-security.yml, which runs Python
 
 The dependency-free policy gate can also be run directly:
 
-    npm run test:security-packs\nnode scripts/check-sarif-policy.mjs --input batats.sarif --fail-on error
+    npm run test:security-packs\nnpm run test:security-packs
+node scripts/check-sarif-policy.mjs --input batats.sarif --fail-on error
 
 Use error (default), warning, note, or off. Invalid SARIF and incomplete scans fail closed with exit code 2. See [Reporting and CI Policy](docs/REPORTING_AND_CI.md) and [Security Packs](docs/SECURITY_PACKS.md) for scope and integration details.
 ## Optional AI analysis and fixes
