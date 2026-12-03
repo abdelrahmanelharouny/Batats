@@ -78,6 +78,6 @@ SCA always asks for separate consent even when its setting is enabled. A cancell
 
 BATATS limits local text scans by configurable maximum file count and bytes per file. Large or binary files cause the pack scan to fail closed rather than silently replacing the previous result set with incomplete findings. Adjust the settings or the project's exclude list deliberately.
 
-## Coverage roadmap
+## Adding future packs
 
 Java and Go are now implemented as dedicated, independently enabled Semgrep packs. Their rule coverage is intentionally bounded and documented in [Java and Go Security](JAVA_GO_SECURITY.md). New language support should only be marked implemented after rule validation, secure/vulnerable fixtures and CI integration pass.
