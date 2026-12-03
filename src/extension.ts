@@ -200,16 +200,21 @@ export function activate(context: vscode.ExtensionContext): void {
 		);
 	};
 
-	const scanJavaScriptPack = async (): Promise<void> => {
-		if (!packEnabled('javascript')) {
-			void vscode.window.showInformationMessage('BATATS: JavaScript/TypeScript pack is disabled in Settings.');
+	const scanLanguagePack = async (
+		packId: 'javascript' | 'java' | 'go',
+		label: string,
+		pattern: string,
+		rulesFile: string,
+		extensions: string[],
+	): Promise<void> => {
+		if (!packEnabled(packId)) {
+			void vscode.window.showInformationMessage('BATATS: ' + label + ' pack is disabled in Settings.');
 			return;
 		}
 		const folders = vscode.workspace.workspaceFolders ?? [];
-		if (folders.length === 0) { void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning JavaScript/TypeScript.'); return; }
+		if (folders.length === 0) { void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning ' + label + '.'); return; }
 		const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
 		const excludeGlob = excludes.length ? '{' + excludes.join(',') + '}' : undefined;
-		const pattern = '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
 		const configuredMaxFiles = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFiles', 5000);
 		const maxFiles = Math.max(100, Math.min(20000, Number.isFinite(configuredMaxFiles) ? Math.floor(configuredMaxFiles) : 5000));
 		const filesByFolder = await Promise.all(folders.map(async (folder) => ({
@@ -217,54 +222,54 @@ export function activate(context: vscode.ExtensionContext): void {
 			files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob, maxFiles),
 		})));
 		const files = filesByFolder.flatMap((item) => item.files);
-		if (files.length > maxFiles) { void vscode.window.showErrorMessage('BATATS: JavaScript/TypeScript scan exceeds batats.securityPacks.maxFiles (' + maxFiles + '). Narrow the workspace or adjust the limit.'); return; }
+		if (files.length > maxFiles) { void vscode.window.showErrorMessage('BATATS: ' + label + ' scan exceeds batats.securityPacks.maxFiles (' + maxFiles + '). Narrow the workspace or adjust the limit.'); return; }
 		const previousUris = store.knownFileUris();
 		await vscode.window.withProgress(
-			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning JavaScript/TypeScript…', cancellable: true },
+			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning ' + label + '…', cancellable: true },
 			async (progress, progressToken) => {
 				const controller = new AbortController();
 				const cancellation = progressToken.onCancellationRequested(() => controller.abort());
-				const token = store.beginScan('workspace', files.length, 'javascript');
+				const token = store.beginScan('workspace', files.length, packId);
 				const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 				let totalFindings = 0;
 				try {
 					for (const uri of files) { entries.set(uri.toString(), { uri, findings: [] }); }
-					const jsRulesPath = path.join(context.extensionPath, 'rules', 'javascript-security.yml');
+					const languageRulesPath = path.join(context.extensionPath, 'rules', rulesFile);
 					let completedFiles = 0;
 					for (const { folder, files: folderFiles } of filesByFolder) {
 						if (folderFiles.length === 0) { continue; }
 						if (controller.signal.aborted) { throw new SemgrepScannerError('Scan cancelled.', 'cancelled'); }
 						const findings = await scanWithSemgrep({
 							executable: semgrepExecutable(),
-							rulesPath: jsRulesPath,
+							rulesPath: languageRulesPath,
 							targetPath: folder.uri.fsPath,
 							exclude: excludes,
 							signal: controller.signal,
 						});
 						for (const finding of findings) {
-							const filePath = finding.filePath
-								? resolveSemgrepFindingPath(folder.uri.fsPath, finding.filePath)
-								: folder.uri.fsPath;
+							const filePath = finding.filePath ? resolveSemgrepFindingPath(folder.uri.fsPath, finding.filePath) : folder.uri.fsPath;
 							if (!isPathInsideWorkspace(filePath, [folder.uri.fsPath])) { continue; }
 							const uri = vscode.Uri.file(filePath);
 							const entry = entries.get(uri.toString());
 							if (entry) {
-								entry.findings.push({ ...finding, technology: path.extname(filePath).toLowerCase().includes('ts') ? 'TypeScript' : 'JavaScript' });
+								const extension = path.extname(filePath).toLowerCase();
+							const technology = extensions.includes(extension) ? (packId === 'javascript' ? (['.ts', '.tsx', '.mts', '.cts'].includes(extension) ? 'TypeScript' : 'JavaScript') : label) : label;
+								entry.findings.push({ ...finding, packId, technology });
 								totalFindings++;
 							}
 						}
 						completedFiles += folderFiles.length;
 						store.updateScanProgress(token, completedFiles, folder.name);
-						progress.report({ increment: files.length ? folderFiles.length / files.length * 100 : 100, message: 'Scanned ' + completedFiles + ' of ' + files.length + ' JavaScript/TypeScript files' });
+						progress.report({ increment: files.length ? folderFiles.length / files.length * 100 : 100, message: 'Scanned ' + completedFiles + ' of ' + files.length + ' ' + label + ' files' });
 					}
-					if (!store.replacePackResults('javascript', entries, token)) { return; }
+					if (!store.replacePackResults(packId, entries, token)) { return; }
 					await refreshPackDiagnostics([...previousUris, ...files]);
 					store.completeScan(token);
-					void vscode.window.showInformationMessage('BATATS: JavaScript/TypeScript scan completed. ' + totalFindings + ' finding(s) across ' + files.length + ' file(s).');
+					void vscode.window.showInformationMessage('BATATS: ' + label + ' scan completed. ' + totalFindings + ' finding(s) across ' + files.length + ' file(s).');
 				} catch (error) {
 					store.completeScan(token, { error: message(error) });
 					if (controller.signal.aborted || (error instanceof SemgrepScannerError && error.kind === 'cancelled')) {
-						void vscode.window.showInformationMessage('BATATS: JavaScript/TypeScript scan cancelled. Previous findings were kept.');
+						void vscode.window.showInformationMessage('BATATS: ' + label + ' scan cancelled. Previous findings were kept.');
 					} else {
 						void vscode.window.showErrorMessage('BATATS: ' + message(error));
 					}
@@ -275,6 +280,17 @@ export function activate(context: vscode.ExtensionContext): void {
 			},
 		);
 	};
+
+	const scanJavaScriptPack = (): Promise<void> => scanLanguagePack(
+		'javascript', 'JavaScript/TypeScript', '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}',
+		'javascript-security.yml', ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'],
+	);
+	const scanJavaPack = (): Promise<void> => scanLanguagePack(
+		'java', 'Java', '**/*.java', 'java-security.yml', ['.java'],
+	);
+	const scanGoPack = (): Promise<void> => scanLanguagePack(
+		'go', 'Go', '**/*.go', 'go-security.yml', ['.go'],
+	);
 
 	const scanDependencyPack = async (): Promise<void> => {
 		try {
@@ -367,6 +383,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		const fileName = path.basename(uri.fsPath).toLowerCase();
 		const isPython = extension === '.py';
 		const isJavaScript = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'].includes(extension);
+		const isJava = extension === '.java';
+		const isGo = extension === '.go';
 		const isDependencyManifest = fileName === 'requirements.txt'
 			|| fileName.endsWith('.requirements.txt')
 			|| fileName === 'package-lock.json'
@@ -432,6 +450,21 @@ export function activate(context: vscode.ExtensionContext): void {
 				filePath: uri.fsPath,
 				technology: ['.ts', '.tsx', '.mts', '.cts'].includes(extension) ? 'TypeScript' : 'JavaScript',
 			})));
+			added += store.lastDelta.added;
+			resolved += store.lastDelta.resolved;
+			scannedAny = true;
+		}
+
+		if ((isJava || isGo) && packEnabled(isJava ? 'java' : 'go')) {
+			const packId = isJava ? 'java' : 'go';
+			const rulesFile = isJava ? 'java-security.yml' : 'go-security.yml';
+			const targetFindings = await scanWithSemgrep({
+				executable: semgrepExecutable(),
+				rulesPath: path.join(context.extensionPath, 'rules', rulesFile),
+				targetPath: uri.fsPath,
+				signal,
+			});
+			store.replacePackFile(packId, uri, targetFindings.map((finding) => ({ ...finding, filePath: uri.fsPath, packId, technology: isJava ? 'Java' : 'Go' })));
 			added += store.lastDelta.added;
 			resolved += store.lastDelta.resolved;
 			scannedAny = true;
@@ -537,6 +570,10 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				await scanLocalTextPack('infrastructure', ['**/Dockerfile*', '**/*.tf', '**/*.tfvars', '**/*.yaml', '**/*.yml'], scanInfrastructure);
 			} else if (pack.id === 'javascript') {
 				await scanJavaScriptPack();
+			} else if (pack.id === 'java') {
+				await scanJavaPack();
+			} else if (pack.id === 'go') {
+				await scanGoPack();
 			}
 		}
 	};
@@ -1035,6 +1072,8 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			scanInfrastructure,
 		)),
 		vscode.commands.registerCommand('batats.scanJavaScript', () => scanJavaScriptPack()),
+		vscode.commands.registerCommand('batats.scanJava', () => scanJavaPack()),
+		vscode.commands.registerCommand('batats.scanGo', () => scanGoPack()),
 		vscode.commands.registerCommand('batats.scanDependencies', () => scanDependencyPack()),
 						vscode.commands.registerCommand('batats.saveSecurityBaseline', async () => {
 			const snapshot = await baselineStore.save(store.rawAll(), vscode.workspace.workspaceFolders ?? []);
