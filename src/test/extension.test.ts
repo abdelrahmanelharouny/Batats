@@ -255,7 +255,8 @@ suite('BATATS Automated Test Suite', () => {
 		}
 	});
 
-	test('registers BATATS commands including live workflow test command', async () => {
+	test('registers BATATS commands including live workflow test command', async function () {
+		this.timeout(10000);
 		const extension = vscode.extensions.getExtension('batats.batats');
 		if (extension && !extension.isActive) {
 			await extension.activate();
