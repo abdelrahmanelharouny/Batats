@@ -23,12 +23,12 @@ const PATTERNS: readonly SecretPattern[] = [
 	{ id: 'stripe-secret', title: 'Stripe secret key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b/g },
 	{ id: 'jwt-token', title: 'JWT-like token', cwe: 'CWE-798', confidence: 'MEDIUM', severity: 'WARNING', regex: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g },
 	{ id: 'private-key', title: 'Private key block', cwe: 'CWE-321', confidence: 'HIGH', severity: 'ERROR', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]{20,}?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g, privateBlock: true },
-	{ id: 'npm-token', title: 'npm access token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bnpm_[A-Za-z0-9]{30,}\\b/g },
-	{ id: 'discord-token', title: 'Discord bot token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\b[MN][A-Za-z0-9_-]{23,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{25,}\\b/g },
-	{ id: 'sendgrid-token', title: 'SendGrid API key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bSG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{30,}\\b/g },
-	{ id: 'twilio-api-key', title: 'Twilio API key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bSK[0-9a-fA-F]{32}\\b/g },
-	{ id: 'pypi-token', title: 'PyPI upload token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bpypi-[A-Za-z0-9_-]{50,}\\b/g },
-	{ id: 'azure-storage-key', title: 'Azure storage account key', cwe: 'CWE-798', confidence: 'MEDIUM', severity: 'ERROR', regex: /\\bAccountKey=([A-Za-z0-9+/]{40,}={0,2})/gi, captureGroup: 1 },
+	{ id: 'npm-token', title: 'npm access token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\bnpm_[A-Za-z0-9]{30,}\b/g },
+	{ id: 'discord-token', title: 'Discord bot token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\b[MN][A-Za-z0-9_-]{23,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{25,}\b/g },
+	{ id: 'sendgrid-token', title: 'SendGrid API key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{30,}\b/g },
+	{ id: 'twilio-api-key', title: 'Twilio API key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\bSK[0-9a-fA-F]{32}\b/g },
+	{ id: 'pypi-token', title: 'PyPI upload token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\bpypi-[A-Za-z0-9_-]{50,}\b/g },
+	{ id: 'azure-storage-key', title: 'Azure storage account key', cwe: 'CWE-798', confidence: 'MEDIUM', severity: 'ERROR', regex: /\bAccountKey=([A-Za-z0-9+/]{40,}={0,2})/gi, captureGroup: 1 },
 	{
 		id: 'credential-assignment', title: 'Credential-like assignment', cwe: 'CWE-798',
 		confidence: 'MEDIUM', severity: 'WARNING',
@@ -59,7 +59,7 @@ function shannonEntropy(value: string): number {
 
 function findHighEntropyCredentials(source: string): Array<{ start: number; end: number; value: string }> {
 	const candidates: Array<{ start: number; end: number; value: string }> = [];
-	const assignment = /(?:api[_-]?key|client[_-]?secret|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|credential|aws_secret_access_key)\\w*\\s*[:=]\\s*["']?([A-Za-z0-9_+/=-]{24,})["']?/gi;
+	const assignment = /(?:api[_-]?key|client[_-]?secret|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|credential|aws_secret_access_key)\w*\s*[:=]\s*["']?([A-Za-z0-9_+/=-]{24,})["']?/gi;
 	for (const match of source.matchAll(assignment)) {
 		const value = match[1];
 		if (!value || isPlaceholder(value) || shannonEntropy(value) < 3.5) { continue; }
