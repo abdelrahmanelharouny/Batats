@@ -11,15 +11,31 @@ BATATS is a local-first VS Code security assistant for Python. Semgrep makes det
 ## Features
 
 - Scan the active Python file or the workspace using local Semgrep rules.
-- Explore findings in the BATATS Activity Bar, grouped by severity and file.
-- Navigate to source, filter findings, clear results, and view diagnostic CWE metadata.
-- Export current findings as JSON or Markdown without source snippets or credentials.
-- Optionally configure an OpenAI-compatible provider to explain a selected finding or generate a minimal fix proposal.
-- AI requests require an explicit consent prompt for each explanation or fix request. API keys are stored in VS Code SecretStorage, never settings or reports.
+- Open the native BATATS Security Dashboard for severity metrics, a clearly labelled rule-weighted signal, scan history, progress, and baseline deltas.
+- Search and filter findings, group by severity/category/file/CWE, inspect details, and suppress or unsuppress reviewed findings.
+- Use Python Code Actions and CodeLens to explain findings, inspect details, and request a secure fix preview.
+- Scan the active file, the workspace, or a selected folder; cancel scans and re-scan previously scanned files changed since the last result.
+- Export complete finding inventory and scan/baseline metadata as JSON or Markdown without source snippets or credentials.
+- Optionally configure Groq or OpenRouter to explain attack preconditions, impact, root cause, secure alternatives, and framework-aware recommendations, or to propose a minimal patch.
+- AI requests require explicit consent for each explanation or fix request. API keys are stored in VS Code SecretStorage, never settings or reports.
 
 ## AI Copilot v2
 
 BATATS exposes local security tools to GitHub Copilot Agent mode: scan the active file, scan the workspace, list findings, retrieve a confirmed/redacted source excerpt, and inspect security rule coverage. Scans return metadata only; source code is shared with Copilot only through a separate explicitly confirmed context tool. See [AI Copilot v2 documentation](docs/AI_COPILOT.md).
+
+## AI Security Copilot v2 and safe patch lifecycle
+
+BATATS separates deterministic detection from advisory AI analysis. The AI explanation distinguishes observed code evidence from assumptions and describes root cause, attacker-controlled inputs, exploit preconditions, conditional impact, framework-specific guidance, secure alternatives, and limitations. Source context is bounded by BATATS AI Context Max Lines and Context Max Characters (defaults: 12 lines / 6,000 characters) and passed through best-effort secret redaction. You must approve every external AI request. Redaction is not a guarantee that every secret is removed.
+
+The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report**. A proposal must match the selected source exactly; BATATS checks the full Python document with an isolated AST parser, checks the document version and selected text again after parsing, shows a diff, and applies a WorkspaceEdit only after you explicitly choose **Apply Fix**. It then re-runs local Semgrep and compares finding fingerprints. The parser never executes workspace code; BATATS does not run AI-generated commands or apply AI changes automatically.
+
+See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md) for provider, retry, usage-metric, redaction, prompt-injection, and verification boundaries.
+
+## VS Code Security Experience
+
+The **Security Dashboard** and **Findings Explorer** provide search, severity/category filters, severity/category/file/CWE grouping, persistent workspace suppression records, scan history, and changed-file re-scanning. The score shown in the dashboard is explicitly a heuristic (100 − 15 per ERROR − 6 per WARNING − 2 per INFO), not a security guarantee. BATATS retains Semgrep's ERROR/WARNING/INFO severities and does not relabel them as Critical/High/Medium/Low.
+
+See [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for the interface and scan-management details.
 
 ## Setup
 
