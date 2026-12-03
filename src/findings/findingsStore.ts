@@ -106,7 +106,7 @@ export class FindingsStore implements vscode.Disposable {
 			const uri = vscode.Uri.parse(key);
 			const relative = root ? path.relative(root, path.resolve(uri.fsPath)) : '';
 			const withinScope = !root || !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative));
-			const preservePack = !replaceAll && (!scopeRoot || !withinScope);
+			const preservePack = scopeRoot ? !withinScope : !replaceAll;
 			const preserved = existing.filter((finding) => finding.packId !== packId || preservePack);
 			if (preserved.length > 0) { nextByFile.set(key, preserved); }
 			if (withinScope && (replaceAll || !scopeRoot)) { this.changed.delete(key); }
