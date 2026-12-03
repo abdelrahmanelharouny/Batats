@@ -1,0 +1,636 @@
+import * as assert from 'assert';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import {
+	AiExplanation,
+	AiFetch,
+	AiService,
+	FixProposal,
+	redactSecrets,
+	validateExplanation,
+	validateFixProposal,
+} from '../ai/aiService';
+import { SYNTHETIC_SQL_SNIPPET } from '../ai/workflowTest';
+import { findingToDiagnostic } from '../diagnostics';
+import { FindingsStore, StoredFinding } from '../findings/findingsStore';
+import {
+	applyFixProposal,
+	buildProposedDocumentText,
+	FixPreviewContentProvider,
+	isPathInsideWorkspace,
+	rangeForFinding,
+	validateWorkspaceFileUri,
+	verifyPostFixFindings,
+} from '../fixes/fixService';
+import { createReport } from '../reports/reportService';
+import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+
+class MockSecretStorage implements vscode.SecretStorage {
+	private readonly storeMap = new Map<string, string>();
+	private readonly emitter = new vscode.EventEmitter<vscode.SecretStorageChangeEvent>();
+	readonly onDidChange = this.emitter.event;
+
+	constructor(initial: Record<string, string> = {}) {
+		for (const [key, value] of Object.entries(initial)) {
+			this.storeMap.set(key, value);
+		}
+	}
+
+	async get(key: string): Promise<string | undefined> {
+		return this.storeMap.get(key);
+	}
+
+	async store(key: string, value: string): Promise<void> {
+		this.storeMap.set(key, value);
+		this.emitter.fire({ key });
+	}
+
+	async delete(key: string): Promise<void> {
+		this.storeMap.delete(key);
+		this.emitter.fire({ key });
+	}
+
+	async keys(): Promise<string[]> {
+		return [...this.storeMap.keys()];
+	}
+}
+
+function makeFinding(uri: vscode.Uri, overrides: Partial<StoredFinding> = {}): StoredFinding {
+	return {
+		id: `${uri.toString()}|batats.python.sql-injection|8|5`,
+		uri,
+		ruleId: 'batats.python.sql-injection',
+		message: 'Untrusted input reaches a SQL execution sink. Use parameterized queries.',
+		severity: 'ERROR',
+		start: { line: 8, column: 5 },
+		end: { line: 8, column: 73 },
+		cwe: 'CWE-89',
+		category: 'security',
+		confidence: 'HIGH',
+		...overrides,
+	};
+}
+
+function validExplanationPayload(): AiExplanation {
+	return {
+		summary: 'CWE-89 SQL injection via f-string interpolation into cursor.execute.',
+		rootCause: 'User input from input() is interpolated directly into the SQL command string.',
+		securityImpact: 'An attacker who controls username can alter the SQL query structure and read or modify data.',
+		attackScenario: 'Supplying "\' OR \'1\'=\'1" alters the WHERE predicate when input is unvalidated.',
+		recommendedFix: 'Use a parameterized query with a ? placeholder and pass username as a parameter tuple.',
+		secureExample: 'cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+		confidenceExplanation: 'High confidence because Semgrep observed direct taint flow from input() to execute().',
+		limitations: 'Parameterization secures SQL literal binding; caller authorization still applies.',
+	};
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+	return new Response(JSON.stringify(payload), {
+		status,
+		headers: { 'Content-Type': 'application/json' },
+	});
+}
+
+suite('BATATS Automated Test Suite', () => {
+	test('parses Semgrep findings and metadata', () => {
+		const findings = parseSemgrepJson(
+			JSON.stringify({
+				results: [
+					{
+						check_id: 'batats.python.sql-injection',
+						extra: {
+							message: 'SQL injection',
+							severity: 'ERROR',
+							metadata: { cwe: 'CWE-89', category: 'security', confidence: 'HIGH' },
+						},
+						start: { line: 3, col: 5 },
+						end: { line: 3, col: 18 },
+					},
+				],
+			}),
+		);
+		assert.strictEqual(findings.length, 1);
+		assert.strictEqual(findings[0].cwe, 'CWE-89');
+		assert.strictEqual(findings[0].category, 'security');
+		assert.strictEqual(findings[0].confidence, 'HIGH');
+		assert.strictEqual(findings[0].start.line, 3);
+	});
+
+	test('accepts empty Semgrep results and rejects malformed JSON', () => {
+		assert.deepStrictEqual(parseSemgrepJson('{"results":[]}'), []);
+		assert.throws(
+			() => parseSemgrepJson('{bad'),
+			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'invalidJson',
+		);
+	});
+
+	test('uses valid JSON from a non-zero Semgrep execution and reports ENOENT', async () => {
+		const result = await scanWithSemgrep(
+			{ executable: 'semgrep', rulesPath: 'rules.yml', targetPath: 'file.py' },
+			async () => {
+				throw Object.assign(new Error('findings'), { code: 1, stdout: '{"results":[]}' });
+			},
+		);
+		assert.deepStrictEqual(result, []);
+
+		await assert.rejects(
+			scanWithSemgrep(
+				{ executable: 'missing-semgrep', rulesPath: 'rules.yml', targetPath: 'file.py' },
+				async () => {
+					throw Object.assign(new Error('not found'), { code: 'ENOENT' });
+				},
+			),
+			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'notFound',
+		);
+	});
+
+	test('resolves Semgrep result paths against each workspace root', () => {
+		assert.strictEqual(
+			resolveSemgrepFindingPath('/workspace/service-a', 'app/main.py'),
+			path.resolve('/workspace/service-a', 'app/main.py'),
+		);
+		assert.strictEqual(
+			resolveSemgrepFindingPath('/workspace/service-b', path.resolve('/workspace/service-b', 'app/main.py')),
+			path.resolve('/workspace/service-b', 'app/main.py'),
+		);
+	});
+
+	test('forwards cancellation to Semgrep and classifies aborted scans', async () => {
+		const controller = new AbortController();
+		await assert.rejects(
+			scanWithSemgrep(
+				{ executable: 'semgrep', rulesPath: 'rules.yml', targetPath: 'file.py', signal: controller.signal },
+				async (_file, _args, options) => {
+					assert.strictEqual(options.signal, controller.signal);
+					controller.abort();
+					throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' });
+				},
+			),
+			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'cancelled',
+		);
+	});
+
+	test('clamps diagnostic ranges, applies CWE metadata, and clears diagnostics', async () => {
+		const document = await vscode.workspace.openTextDocument({ content: 'x = 1\n', language: 'python' });
+		const diagnostic = findingToDiagnostic(document, {
+			ruleId: 'rule',
+			message: 'message',
+			severity: 'ERROR',
+			cwe: 'CWE-89',
+			start: { line: 999, column: 999 },
+			end: { line: 0, column: 0 },
+		});
+		assert.strictEqual(diagnostic.severity, vscode.DiagnosticSeverity.Error);
+		assert.strictEqual(diagnostic.source, 'BATATS');
+		assert.strictEqual(diagnostic.range.start.line, document.lineCount - 1);
+		assert.strictEqual(diagnostic.code instanceof Object ? diagnostic.code.value : diagnostic.code, 'CWE-89');
+
+		const collection = vscode.languages.createDiagnosticCollection('batats-test');
+		try {
+			collection.set(document.uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 1), 'finding')]);
+			assert.strictEqual(collection.get(document.uri)?.length, 1);
+			collection.set(document.uri, []);
+			assert.strictEqual(collection.get(document.uri)?.length, 0);
+		} finally {
+			collection.dispose();
+		}
+	});
+
+	test('registers BATATS commands including live workflow test command', async () => {
+		const extension = vscode.extensions.getExtension('batats.batats');
+		if (extension && !extension.isActive) {
+			await extension.activate();
+		}
+		const commands = await vscode.commands.getCommands(true);
+		assert.ok(commands.includes('batats.runAiProviderWorkflowTest'));
+		assert.ok(commands.includes('batats.explainFinding'));
+		assert.ok(commands.includes('batats.generateSecureFix'));
+		assert.ok(commands.includes('batats.exportReport'));
+	});
+
+	suite('AI Provider Tests', () => {
+		test('constructs Groq and OpenRouter requests with independent SecretStorage keys', async () => {
+			const calls: Array<{ url: string; init: RequestInit }> = [];
+			const mockFetch: AiFetch = async (input, init) => {
+				calls.push({ url: input, init });
+				return jsonResponse({
+					model: input.includes('groq') ? 'openai/gpt-oss-120b' : 'baidu/ernie-5.5-flash-preview:free',
+					choices: [{ message: { content: JSON.stringify({ ok: 'true' }) } }],
+				});
+			};
+
+			const secrets = new MockSecretStorage({
+				'batats.ai.groq.apiKey': 'gsk_test_groq_secret',
+				'batats.ai.openrouter.apiKey': 'sk-or-v1-test_openrouter_secret',
+			});
+			const service = new AiService(secrets, mockFetch);
+			const cts = new vscode.CancellationTokenSource();
+
+			try {
+				const groqProvider = await service.testConnection(cts.token, 'groq');
+				assert.strictEqual(groqProvider, 'groq');
+				assert.strictEqual(service.lastModel, 'openai/gpt-oss-120b');
+
+				const openRouterProvider = await service.testConnection(cts.token, 'openrouter');
+				assert.strictEqual(openRouterProvider, 'openrouter');
+				assert.strictEqual(service.lastModel, 'baidu/ernie-5.5-flash-preview:free');
+			} finally {
+				cts.dispose();
+			}
+
+			assert.strictEqual(calls.length, 2);
+			assert.strictEqual(calls[0].url, 'https://api.groq.com/openai/v1/chat/completions');
+			const groqHeaders = calls[0].init.headers as Record<string, string>;
+			assert.strictEqual(groqHeaders.Authorization, 'Bearer gsk_test_groq_secret');
+			const groqBody = JSON.parse(String(calls[0].init.body)) as Record<string, unknown>;
+			assert.strictEqual(groqBody.model, 'openai/gpt-oss-120b');
+			assert.strictEqual(groqBody.provider, undefined);
+
+			assert.strictEqual(calls[1].url, 'https://openrouter.ai/api/v1/chat/completions');
+			const orHeaders = calls[1].init.headers as Record<string, string>;
+			assert.strictEqual(orHeaders.Authorization, 'Bearer sk-or-v1-test_openrouter_secret');
+			const orBody = JSON.parse(String(calls[1].init.body)) as Record<string, unknown>;
+			assert.strictEqual(orBody.model, 'baidu/ernie-5.5-flash-preview:free');
+			assert.deepStrictEqual(orBody.provider, { require_parameters: true });
+		});
+
+		test('never automatically fails over between Groq and OpenRouter', async () => {
+			const requestedUrls: string[] = [];
+			const mockFetch: AiFetch = async (input) => {
+				requestedUrls.push(input);
+				return jsonResponse({ error: { message: 'Upstream failure' } }, 503);
+			};
+			const secrets = new MockSecretStorage({
+				'batats.ai.groq.apiKey': 'gsk_only_groq',
+				'batats.ai.openrouter.apiKey': 'sk-or-only_or',
+			});
+			const service = new AiService(secrets, mockFetch);
+			const cts = new vscode.CancellationTokenSource();
+
+			try {
+				await assert.rejects(
+					service.testConnection(cts.token, 'groq'),
+					(err: unknown) => err instanceof Error && err.message.startsWith('groq: request failed (503)'),
+				);
+				assert.deepStrictEqual(requestedUrls, ['https://api.groq.com/openai/v1/chat/completions']);
+			} finally {
+				cts.dispose();
+			}
+		});
+
+		test('handles missing credentials, rate limits, invalid responses, and no API key leakage', async () => {
+			const secretValue = 'gsk_very_secret_token_12345';
+			const emptySecrets = new MockSecretStorage();
+			let fetchCalled = false;
+			const noCallFetch: AiFetch = async () => {
+				fetchCalled = true;
+				return jsonResponse({});
+			};
+			const unconfigured = new AiService(emptySecrets, noCallFetch);
+			const cts = new vscode.CancellationTokenSource();
+
+			try {
+				await assert.rejects(
+					unconfigured.testConnection(cts.token, 'groq'),
+					(err: unknown) => err instanceof Error && err.message.includes('API key is not configured'),
+				);
+				assert.strictEqual(fetchCalled, false);
+
+				const rateLimited = new AiService(
+					new MockSecretStorage({ 'batats.ai.groq.apiKey': secretValue }),
+					async () => jsonResponse({ error: { message: 'Too many requests' } }, 429),
+				);
+				await assert.rejects(
+					rateLimited.testConnection(cts.token, 'groq'),
+					(err: unknown) => err instanceof Error && err.message.includes('rate limit reached'),
+				);
+
+				const emptyChoices = new AiService(
+					new MockSecretStorage({ 'batats.ai.openrouter.apiKey': 'sk-or-v1-secret_abc' }),
+					async () => jsonResponse({ choices: [] }),
+				);
+				await assert.rejects(
+					emptyChoices.testConnection(cts.token, 'openrouter'),
+					(err: unknown) => err instanceof Error && err.message.includes('unsupported or empty structured response'),
+				);
+
+				const leakingErrorService = new AiService(
+					new MockSecretStorage({ 'batats.ai.groq.apiKey': secretValue }),
+					async () => {
+						throw new Error(`Request failed with Bearer ${secretValue} and ${secretValue}`);
+					},
+				);
+				await assert.rejects(
+					leakingErrorService.testConnection(cts.token, 'groq'),
+					(err: unknown) =>
+						err instanceof Error
+						&& !err.message.includes(secretValue)
+						&& err.message.includes('[REDACTED]'),
+				);
+
+				assert.strictEqual(
+					redactSecrets(`Header Bearer ${secretValue} leaked sk-or-v1-anotherkey`, secretValue),
+					'Header Bearer [REDACTED] leaked [REDACTED]',
+				);
+			} finally {
+				cts.dispose();
+			}
+		});
+
+		test('supports request cancellation and timeouts', async function () {
+			this.timeout(5000);
+			const cts = new vscode.CancellationTokenSource();
+			const abortAwareFetch: AiFetch = (_input, init) =>
+				new Promise<Response>((_resolve, reject) => {
+					init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+				});
+			const service = new AiService(
+				new MockSecretStorage({ 'batats.ai.groq.apiKey': 'gsk_cancel_test' }),
+				abortAwareFetch,
+			);
+
+			const pending = service.testConnection(cts.token, 'groq');
+			cts.cancel();
+			await assert.rejects(
+				pending,
+				(err: unknown) => err instanceof Error && err.message === 'groq: request cancelled.',
+			);
+			cts.dispose();
+
+			const config = vscode.workspace.getConfiguration('batats.ai');
+			const previousTimeout = config.inspect<number>('requestTimeoutMs')?.globalValue;
+			await config.update('requestTimeoutMs', 1000, vscode.ConfigurationTarget.Global);
+			const timeoutCts = new vscode.CancellationTokenSource();
+			try {
+				// Simulate an immediate abort via signal check when requestTimeoutMs is exercised
+				const fastTimeoutService = new AiService(
+					new MockSecretStorage({ 'batats.ai.openrouter.apiKey': 'sk-or-v1-timeout' }),
+					(_input, init) =>
+						new Promise<Response>((_resolve, reject) => {
+							init.signal?.addEventListener('abort', () => reject(new Error('timeout abort')));
+						}),
+				);
+				await assert.rejects(
+					fastTimeoutService.testConnection(timeoutCts.token, 'openrouter'),
+					(err: unknown) => err instanceof Error && err.message === 'openrouter: request timed out.',
+				);
+			} finally {
+				timeoutCts.dispose();
+				await config.update('requestTimeoutMs', previousTimeout, vscode.ConfigurationTarget.Global);
+			}
+		});
+	});
+
+	suite('AI Functionality & Schema Validation', () => {
+		test('validates explanation context, schema, and rejects malformed responses', async () => {
+			const document = await vscode.workspace.openTextDocument({
+				content: SYNTHETIC_SQL_SNIPPET,
+				language: 'python',
+			});
+			const finding = makeFinding(document.uri);
+			let capturedPrompt = '';
+
+			const service = new AiService(
+				new MockSecretStorage({ 'batats.ai.groq.apiKey': 'gsk_explain' }),
+				async (_input, init) => {
+					const body = JSON.parse(String(init.body)) as { messages: Array<{ content: string }> };
+					capturedPrompt = body.messages[0].content;
+					return jsonResponse({
+						model: 'openai/gpt-oss-120b',
+						choices: [{ message: { content: JSON.stringify(validExplanationPayload()) } }],
+					});
+				},
+			);
+
+			const cts = new vscode.CancellationTokenSource();
+			try {
+				const explanation = await service.explain(finding, document, cts.token, 'groq');
+				assert.ok(explanation.summary.includes('CWE-89'));
+				assert.ok(capturedPrompt.includes('"ruleId":"batats.python.sql-injection"'));
+				assert.ok(capturedPrompt.includes('"cwe":"CWE-89"'));
+				assert.ok(capturedPrompt.includes('<untrusted_source>'));
+			} finally {
+				cts.dispose();
+			}
+
+			assert.strictEqual(validateExplanation({ summary: 'only one field' }), undefined);
+			assert.strictEqual(validateExplanation({ ...validExplanationPayload(), limitations: '   ' }), undefined);
+
+			const malformedService = new AiService(
+				new MockSecretStorage({ 'batats.ai.openrouter.apiKey': 'sk-or-bad-json' }),
+				async () => jsonResponse({ choices: [{ message: { content: 'not json at all' } }] }),
+			);
+			const cts2 = new vscode.CancellationTokenSource();
+			try {
+				await assert.rejects(
+					malformedService.explain(finding, document, cts2.token, 'openrouter'),
+					(err: unknown) => err instanceof Error && err.message.includes('did not return valid JSON'),
+				);
+			} finally {
+				cts2.dispose();
+			}
+		});
+
+		test('validates fix proposals and rejects mismatched, markdown-fenced, or no-op proposals', async () => {
+			const document = await vscode.workspace.openTextDocument({
+				content: SYNTHETIC_SQL_SNIPPET,
+				language: 'python',
+			});
+			const finding = makeFinding(document.uri);
+			const original = new AiService(new MockSecretStorage()).selectedSource(document, finding);
+			assert.strictEqual(original, '    cursor.execute(f"SELECT * FROM users WHERE username = \'{username}\'")');
+
+			const validFix: FixProposal = {
+				original,
+				replacement: '    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+				explanation: 'Use parameterized query binding.',
+				securityImprovement: 'Prevents SQL syntax injection.',
+				compatibilityImpact: 'None for sqlite3 DB-API.',
+			};
+			assert.ok(validateFixProposal(validFix, original));
+			assert.strictEqual(validateFixProposal({ ...validFix, original: 'wrong line' }, original), undefined);
+			assert.strictEqual(validateFixProposal({ ...validFix, replacement: original }, original), undefined);
+			assert.strictEqual(
+				validateFixProposal({ ...validFix, replacement: '```python\ncursor.execute("SELECT 1")\n```' }, original),
+				undefined,
+			);
+
+			const badProposalService = new AiService(
+				new MockSecretStorage({ 'batats.ai.groq.apiKey': 'gsk_fix' }),
+				async () =>
+					jsonResponse({
+						choices: [{ message: { content: JSON.stringify({ ...validFix, original: 'mismatched' }) } }],
+					}),
+			);
+			const cts = new vscode.CancellationTokenSource();
+			try {
+				await assert.rejects(
+					badProposalService.proposeFix(finding, document, cts.token, 'groq'),
+					(err: unknown) => err instanceof Error && err.message.includes('groq: fix proposal was invalid'),
+				);
+			} finally {
+				cts.dispose();
+			}
+		});
+	});
+
+	suite('Secure Fixes & Verification', () => {
+		test('validates workspace path restrictions', () => {
+			const workspaceRoot = path.join(os.tmpdir(), 'batats-ws-check');
+			const inside = path.join(workspaceRoot, 'app', 'db.py');
+			const traversal = path.join(workspaceRoot, '..', 'outside.py');
+			assert.strictEqual(isPathInsideWorkspace(inside, [workspaceRoot]), true);
+			assert.strictEqual(isPathInsideWorkspace(traversal, [workspaceRoot]), false);
+
+			const untitledError = validateWorkspaceFileUri(vscode.Uri.parse('untitled:Untitled-1'), [
+				{ uri: vscode.Uri.file(workspaceRoot), name: 'ws', index: 0 },
+			]);
+			assert.ok(untitledError);
+		});
+
+		test('builds diff preview, enforces version/approval, applies patch only to target file', async () => {
+			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-fix-test-'));
+			const targetPath = path.join(tempDir, 'target.py');
+			const unrelatedPath = path.join(tempDir, 'unrelated.py');
+			const previewProvider = new FixPreviewContentProvider();
+			const workspaceFolder: vscode.WorkspaceFolder = {
+				uri: vscode.Uri.file(tempDir),
+				name: 'temp',
+				index: 0,
+			};
+
+			try {
+				await fs.writeFile(targetPath, SYNTHETIC_SQL_SNIPPET, 'utf8');
+				await fs.writeFile(unrelatedPath, 'print("untouched")\n', 'utf8');
+
+				const document = await vscode.workspace.openTextDocument(vscode.Uri.file(targetPath));
+				const initialVersion = document.version;
+				const finding = makeFinding(document.uri);
+				const range = rangeForFinding(document, finding);
+				const original = document.getText(range);
+				const proposal: FixProposal = {
+					original,
+					replacement: '    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+					explanation: 'Parameterized query.',
+					securityImprovement: 'Separates SQL from data.',
+					compatibilityImpact: 'No API signature change.',
+				};
+
+				const previewText = buildProposedDocumentText(document, range, proposal.replacement);
+				const previewUri = previewProvider.createPreviewUri(document.uri, '1');
+				previewProvider.setContent(previewUri, previewText);
+				assert.ok(previewProvider.provideTextDocumentContent(previewUri).includes('WHERE username = ?'));
+				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
+
+				// Stale version rejection leaves file unmodified
+				await assert.rejects(
+					applyFixProposal(document, finding, proposal, initialVersion - 1, [workspaceFolder]),
+					(err: unknown) => err instanceof Error && err.message.includes('file changed'),
+				);
+				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
+
+				// Approved patch application modifies target file only
+				await applyFixProposal(document, finding, proposal, initialVersion, [workspaceFolder]);
+				const updatedDisk = await fs.readFile(targetPath, 'utf8');
+				assert.ok(updatedDisk.includes('WHERE username = ?'));
+				assert.strictEqual(await fs.readFile(unrelatedPath, 'utf8'), 'print("untouched")\n');
+			} finally {
+				previewProvider.dispose();
+				await fs.rm(tempDir, { recursive: true, force: true });
+			}
+		});
+
+		test('verifies before/after scan comparisons across resolved, remains, new findings, and scanner failure', () => {
+			const sqlFinding: SemgrepFinding = {
+				ruleId: 'batats.python.sql-injection',
+				message: 'SQLi',
+				severity: 'ERROR',
+				start: { line: 8, column: 5 },
+				end: { line: 8, column: 73 },
+				cwe: 'CWE-89',
+			};
+			const hashFinding: SemgrepFinding = {
+				ruleId: 'batats.python.weak-cryptographic-hash',
+				message: 'Weak hash',
+				severity: 'WARNING',
+				start: { line: 10, column: 5 },
+				end: { line: 10, column: 25 },
+				cwe: 'CWE-328',
+			};
+
+			const resolved = verifyPostFixFindings(sqlFinding, [sqlFinding], []);
+			assert.strictEqual(resolved.status, 'resolved');
+			assert.strictEqual(resolved.targetRemoved, true);
+			assert.ok(resolved.message.includes('do not prove complete security'));
+
+			const remains = verifyPostFixFindings(sqlFinding, [sqlFinding], [sqlFinding]);
+			assert.strictEqual(remains.status, 'remains');
+			assert.strictEqual(remains.targetRemoved, false);
+
+			const introduced = verifyPostFixFindings(sqlFinding, [sqlFinding], [hashFinding]);
+			assert.strictEqual(introduced.status, 'new_findings');
+			assert.strictEqual(introduced.targetRemoved, true);
+			assert.strictEqual(introduced.newFindings.length, 1);
+			assert.strictEqual(introduced.newFindings[0].ruleId, 'batats.python.weak-cryptographic-hash');
+
+			const scannerFailure = verifyPostFixFindings(sqlFinding, [sqlFinding], undefined, 'Semgrep exited with code 2');
+			assert.strictEqual(scannerFailure.status, 'scanner_error');
+			assert.strictEqual(scannerFailure.targetRemoved, false);
+		});
+	});
+
+	suite('Reports', () => {
+		test('exports accurate JSON and Markdown metadata without credentials or source snippets', () => {
+			const store = new FindingsStore();
+			try {
+				const uri = vscode.Uri.file(path.join('C:', 'repo', 'app.py'));
+				const token = store.beginScan('file', 1);
+				store.replaceFile(
+					uri,
+					[
+						{
+							ruleId: 'batats.python.sql-injection',
+							message: 'Untrusted input reaches a SQL execution sink.',
+							severity: 'ERROR',
+							category: 'security',
+							cwe: 'CWE-89',
+							confidence: 'HIGH',
+							start: { line: 8, column: 5 },
+							end: { line: 8, column: 73 },
+						},
+					],
+					token,
+				);
+				store.completeScan(token);
+
+				const report = createReport(store, 'batats-workspace');
+				const parsed = JSON.parse(report.json) as {
+					batatsVersion: string;
+					scope: string;
+					counts: { ERROR: number; WARNING: number; INFO: number };
+					findings: Array<Record<string, unknown>>;
+					limitations: string;
+				};
+				assert.strictEqual(parsed.batatsVersion, '1.0.0');
+				assert.strictEqual(parsed.scope, 'batats-workspace');
+				assert.strictEqual(parsed.counts.ERROR, 1);
+				assert.strictEqual(parsed.findings.length, 1);
+				assert.strictEqual(parsed.findings[0].ruleId, 'batats.python.sql-injection');
+				assert.strictEqual(parsed.findings[0].cwe, 'CWE-89');
+				assert.strictEqual(parsed.findings[0].line, 8);
+				assert.strictEqual(parsed.findings[0].snippet, undefined);
+				assert.ok(!report.json.includes('apiKey'));
+				assert.ok(!report.json.includes('SELECT * FROM'));
+
+				assert.ok(report.markdown.includes('# BATATS Security Report'));
+				assert.ok(report.markdown.includes('batats.python.sql-injection (CWE-89)'));
+				assert.ok(report.markdown.includes('Errors: 1'));
+				assert.ok(!report.markdown.includes('SELECT * FROM'));
+			} finally {
+				store.dispose();
+			}
+		});
+	});
+});
