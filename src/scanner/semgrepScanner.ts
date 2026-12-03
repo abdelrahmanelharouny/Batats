@@ -31,12 +31,14 @@ export interface SemgrepFinding {
 	technology?: string;
 	references?: string[];
 	analysisMode?: 'pattern' | 'taint';
+	sourceType?: string;
+	sinkType?: string;
 	dataflow?: SemgrepDataflowTrace;
 }
 
 interface SemgrepJsonResult {
 	check_id?: unknown;
-	extra?: { message?: unknown; severity?: unknown; metadata?: { cwe?: unknown; category?: unknown; confidence?: unknown; analysisMode?: unknown }; dataflow_trace?: unknown };
+	extra?: { message?: unknown; severity?: unknown; metadata?: { cwe?: unknown; category?: unknown; confidence?: unknown; analysisMode?: unknown; sourceType?: unknown; sinkType?: unknown }; dataflow_trace?: unknown };
 	path?: unknown;
 	start?: { line?: unknown; col?: unknown };
 	end?: { line?: unknown; col?: unknown };
@@ -133,6 +135,8 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 		const confidence = result.extra?.metadata?.confidence;
 		const dataflow = parseDataflowTrace(result.extra?.dataflow_trace);
 		const analysisMode = dataflow || result.extra?.metadata?.analysisMode === 'taint' ? 'taint' : 'pattern';
+		const sourceType = result.extra?.metadata?.sourceType;
+		const sinkType = result.extra?.metadata?.sinkType;
 		return [{
 			ruleId: result.check_id,
 			message: typeof result.extra?.message === 'string' ? result.extra.message : result.check_id,
@@ -144,6 +148,8 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 			confidence: typeof confidence === 'string' ? confidence : undefined,
 			filePath: typeof result.path === 'string' ? result.path : undefined,
 			analysisMode,
+			...(typeof sourceType === 'string' ? { sourceType } : {}),
+			...(typeof sinkType === 'string' ? { sinkType } : {}),
 			...(dataflow ? { dataflow } : {}),
 		}];
 	});
