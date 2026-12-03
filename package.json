@@ -36,7 +36,12 @@
     "onCommand:batats.scanSecrets",
     "onCommand:batats.scanInfrastructure",
     "onCommand:batats.scanJavaScript",
-    "onCommand:batats.scanDependencies"
+    "onCommand:batats.scanDependencies",
+    "onCommand:batats.saveSecurityBaseline",
+    "onCommand:batats.compareSecurityBaseline",
+    "onCommand:batats.clearSecurityBaseline",
+    "onCommand:batats.saveHistoricalReport",
+    "onCommand:batats.openReportHistory"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -168,6 +173,26 @@
       {
         "command": "batats.scanDependencies",
         "title": "BATATS: Scan Dependency Vulnerabilities (OSV)"
+      },
+      {
+        "command": "batats.saveSecurityBaseline",
+        "title": "BATATS: Save Security Baseline"
+      },
+      {
+        "command": "batats.compareSecurityBaseline",
+        "title": "BATATS: Compare Against Security Baseline"
+      },
+      {
+        "command": "batats.clearSecurityBaseline",
+        "title": "BATATS: Clear Security Baseline"
+      },
+      {
+        "command": "batats.saveHistoricalReport",
+        "title": "BATATS: Save Historical Security Reports"
+      },
+      {
+        "command": "batats.openReportHistory",
+        "title": "BATATS: Open Historical Security Reports"
       }
     ],
     "configuration": {
