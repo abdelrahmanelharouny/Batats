@@ -282,7 +282,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning dependencies.');
 			return;
 		}
-		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock']);
+		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock']);
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
 		for (const uri of files) {
 			const bytes = await vscode.workspace.fs.readFile(uri);
