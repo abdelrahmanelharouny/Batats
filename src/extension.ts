@@ -661,7 +661,6 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 	});
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('batats.helloWorld', () => void vscode.window.showInformationMessage('BATATS is ready.')),
 		vscode.commands.registerCommand('batats.scanCurrentFile', async () => {
 			const document = activeDocument();
 			if (!document) {

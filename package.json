@@ -14,7 +14,6 @@
   ],
   "activationEvents": [
     "onCommand:batats.scanCurrentFile",
-    "onCommand:batats.helloWorld",
     "onCommand:batats.scanWorkspace",
     "onCommand:batats.runAiProviderWorkflowTest",
     "onView:batats.findings",
@@ -48,10 +47,6 @@
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
-      {
-        "command": "batats.helloWorld",
-        "title": "Hello World"
-      },
       {
         "command": "batats.scanCurrentFile",
         "title": "BATATS: Scan Current File"
@@ -559,7 +554,8 @@
     "test": "vscode-test",
     "test:rules": "node ./scripts/test-rules.mjs",
     "test:policy": "node ./scripts/test-sarif-policy.mjs",
-    "test:security-packs": "node ./scripts/test-javascript-rules.mjs && node ./scripts/test-java-go-rules.mjs"
+    "test:security-packs": "node ./scripts/test-javascript-rules.mjs && node ./scripts/test-java-go-rules.mjs",
+    "test:release": "node ./scripts/test-release-readiness.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",

@@ -30,7 +30,7 @@ import {
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
-import { CopilotToolService, parseSecurityRuleMetadata, redactSourceForCopilot } from '../copilot/copilotTools';
+import { CopilotToolService, getCopilotLanguageProfiles, parseSecurityRuleMetadata, redactSourceForCopilot, resolveCopilotLanguageProfile } from '../copilot/copilotTools';
 import { findingFingerprint } from '../findings/findingIdentity';
 import { redactSourceSecrets } from '../security/redaction';
 import { FindingSuppressionStore } from '../ui/dashboard';
@@ -485,6 +485,24 @@ suite('BATATS Automated Test Suite', () => {
 		}
 	});
 
+	test('maps Copilot scans to all four installed local SAST packs', () => {
+		const pythonRules = '/extension/rules/python-security.yml';
+		const additionalRules = [
+			'/extension/rules/javascript-security.yml',
+			'/extension/rules/java-security.yml',
+			'/extension/rules/go-security.yml',
+		];
+		const profiles = getCopilotLanguageProfiles(pythonRules, additionalRules);
+		assert.deepStrictEqual(profiles.map((profile) => profile.packId), ['python-sast', 'javascript', 'java', 'go']);
+		assert.strictEqual(resolveCopilotLanguageProfile('python', pythonRules, additionalRules)?.rulesPath, pythonRules);
+		assert.strictEqual(resolveCopilotLanguageProfile('javascript', pythonRules, additionalRules)?.packId, 'javascript');
+		assert.strictEqual(resolveCopilotLanguageProfile('typescriptreact', pythonRules, additionalRules)?.packId, 'javascript');
+		assert.strictEqual(resolveCopilotLanguageProfile('java', pythonRules, additionalRules)?.packId, 'java');
+		assert.strictEqual(resolveCopilotLanguageProfile('go', pythonRules, additionalRules)?.packId, 'go');
+		assert.strictEqual(resolveCopilotLanguageProfile('rust', pythonRules, additionalRules), undefined);
+		assert.strictEqual(resolveCopilotLanguageProfile('go', pythonRules, []), undefined);
+	});
+
 	test('registers BATATS commands including live workflow test command', async function () {
 		this.timeout(10000);
 		const extension = vscode.extensions.getExtension('batats.batats');
@@ -493,6 +511,7 @@ suite('BATATS Automated Test Suite', () => {
 		}
 		const commands = await vscode.commands.getCommands(true);
 		assert.ok(commands.includes('batats.runAiProviderWorkflowTest'));
+		assert.ok(!commands.includes('batats.helloWorld'), 'The VS Code scaffold Hello World command must not ship.');
 		const registeredTools = vscode.lm.tools.map((tool) => tool.name);
 		assert.ok(registeredTools.includes('batats_scan_current_file'));
 		assert.ok(registeredTools.includes('batats_scan_workspace'));
