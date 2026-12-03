@@ -117,6 +117,26 @@ export function parsePipfileLock(content: string, manifestPath: string): Depende
 	return deduplicate(results);
 }
 
+/**
+ * Poetry and uv lockfiles contain repeated [[package]] TOML blocks.
+ * This narrow parser reads only the exact name/version fields and deliberately ignores
+ * source, hashes, dependency constraints and other TOML values.
+ */
+export function parseTomlLock(content: string, manifestPath: string): DependencyRecord[] {
+	const base = path.basename(manifestPath).toLowerCase();
+	const ecosystem: PackageEcosystem = 'PyPI';
+	const packageBlocks = content.split(/^\s*\[\[package\]\]\s*$/m).slice(1);
+	const results: DependencyRecord[] = [];
+	for (const block of packageBlocks) {
+		const name = /^\s*name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
+		const version = /^\s*version\s*=\s*"([^"]+)"/m.exec(block)?.[1];
+		if (!name || !version || !isExactVersion(version)) { continue; }
+		results.push({ name: normalizePythonName(name), version, ecosystem, manifestPath });
+	}
+	if (base !== 'poetry.lock' && base !== 'uv.lock') { return []; }
+	return deduplicate(results);
+}
+
 function deduplicate(items: DependencyRecord[]): DependencyRecord[] {
 	const seen = new Set<string>();
 	return items.filter((item) => {
@@ -132,6 +152,7 @@ export function parseDependencyManifest(filePath: string, content: string): Depe
 	if (base === 'requirements.txt' || base.endsWith('.requirements.txt')) { return parseRequirementsTxt(content, filePath); }
 	if (base === 'package-lock.json' || base === 'npm-shrinkwrap.json') { return parsePackageLock(content, filePath); }
 	if (base === 'pipfile.lock') { return parsePipfileLock(content, filePath); }
+	if (base === 'poetry.lock' || base === 'uv.lock') { return parseTomlLock(content, filePath); }
 	return [];
 }
 
