@@ -152,7 +152,7 @@ suite('BATATS Automated Test Suite', () => {
 				extra: {
 					message: 'Untrusted request input reaches a SQL sink.',
 					severity: 'ERROR',
-					metadata: { cwe: 'CWE-89', category: 'security', confidence: 'HIGH', analysisMode: 'taint' },
+					metadata: { cwe: 'CWE-89', category: 'security', confidence: 'HIGH', analysisMode: 'taint', sourceType: 'Servlet request parameters', sinkType: 'JDBC Statement SQL argument' },
 					dataflow_trace: {
 						taint_source: ['CliLoc', [{ path: 'src/App.java', start: { line: 4, col: 18 }, end: { line: 4, col: 44 } }, 'request.getParameter("id")']],
 						intermediate_vars: [[{ start: { line: 5, col: 5 }, end: { line: 5, col: 24 } }, 'query = "SELECT " + id']],
@@ -165,6 +165,8 @@ suite('BATATS Automated Test Suite', () => {
 			}],
 		}));
 		assert.strictEqual(findings[0].analysisMode, 'taint');
+		assert.strictEqual(findings[0].sourceType, 'Servlet request parameters');
+		assert.strictEqual(findings[0].sinkType, 'JDBC Statement SQL argument');
 		assert.deepStrictEqual(findings[0].dataflow?.source, { line: 4, column: 18 });
 		assert.deepStrictEqual(findings[0].dataflow?.sink, { line: 6, column: 9 });
 		assert.deepStrictEqual(findings[0].dataflow?.intermediate, [{ line: 5, column: 5 }]);
@@ -1062,6 +1064,10 @@ suite('SARIF Export Integration', () => {
 						category: 'security',
 						cwe: 'CWE-89',
 						confidence: 'HIGH',
+						analysisMode: 'taint',
+						sourceType: 'HTTP request query',
+						sinkType: 'JDBC SQL execution',
+						dataflow: { source: { line: 3, column: 12 }, intermediate: [{ line: 5, column: 9 }], sink: { line: 8, column: 5 } },
 						start: { line: 8, column: 5 },
 						end: { line: 8, column: 73 },
 					},
@@ -1093,6 +1099,11 @@ suite('SARIF Export Integration', () => {
 				assert.strictEqual(run.results[0].locations[0].physicalLocation.artifactLocation.uriBaseId, '%SRCROOT%');
 				assert.strictEqual(run.results[0].locations[0].physicalLocation.region.startLine, 8);
 				assert.strictEqual(run.results[0].properties.cwe, 'CWE-89');
+				assert.strictEqual(run.results[0].properties.analysisMode, 'taint');
+				assert.strictEqual(run.results[0].properties.sourceType, 'HTTP request query');
+				assert.strictEqual(run.results[0].codeFlows[0].threadFlows[0].locations.length, 3);
+				assert.strictEqual(run.results[0].codeFlows[0].threadFlows[0].locations[0].location.message.text, 'Taint source');
+				assert.strictEqual(run.results[0].codeFlows[0].threadFlows[0].locations[2].location.message.text, 'Taint sink');
 				assert.ok(run.results[0].partialFingerprints['batats/v1/findingFingerprint']);
 				assert.ok(run.results[0].partialFingerprints.primaryLocationLineHash);
 				assert.strictEqual(run.invocations[0].executionSuccessful, true);
