@@ -113,6 +113,9 @@ jobs:
       - name: Package VS Code extension
         run: npx --yes @vscode/vsce@3 package --out BATATS.vsix
 
+      - name: Install VSIX into a clean VS Code profile
+        run: xvfb-run -a node scripts/test-vsix-install.mjs
+
       - name: Verify VSIX artifact and version
         shell: bash
         run: |
