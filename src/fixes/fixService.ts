@@ -184,7 +184,7 @@ export function findingFingerprint(
 		? (finding.uri?.fsPath ?? finding.filePath ?? '').toLowerCase()
 		: '';
 	const message = finding.message.trim().replace(/\s+/g, ' ').toLowerCase();
-	return [file, finding.ruleId, finding.cwe ?? '', message, String(finding.start.column)].join('|');
+	return [file, finding.ruleId, finding.cwe ?? '', message].join('|');
 }
 
 export function verifyPostFixFindings(
