@@ -39,7 +39,7 @@ const normalizedIds = vulnerableResults.map((item) => normalizeRuleId(item.check
 const missing = expected.filter((rule) => !normalizedIds.includes(rule));
 if (missing.length) throw new Error('Java/Go vulnerable fixtures missed expected rules: ' + missing.join(', '));
 if (secureResults.length) throw new Error('Java/Go secure fixtures produced findings: ' + secureResults.map((item) => item.check_id).join(', '));
-const dataflowRules = ['batats.java.command-injection-processbuilder', 'batats.java.sql-string-concatenation', 'batats.go.command-injection-shell', 'batats.go.sql-string-concatenation', 'batats.go.path-traversal-file-open'];
+const dataflowRules = ['batats.java.command-injection-runtime', 'batats.java.command-injection-processbuilder', 'batats.java.sql-string-concatenation', 'batats.java.xml-parser-hardening-review', 'batats.go.command-injection-shell', 'batats.go.sql-string-concatenation', 'batats.go.path-traversal-file-open'];
 const missingTraces = dataflowRules.filter((rule) => !vulnerableResults.some((item) => normalizeRuleId(item.check_id) === rule && item.extra?.dataflow_trace?.taint_source && item.extra?.dataflow_trace?.taint_sink));
 if (missingTraces.length) throw new Error('Java/Go dataflow traces are missing for: ' + missingTraces.join(', '));
 console.log('Java/Go regression passed: ' + vulnerableResults.length + ' vulnerable findings with expected source-to-sink evidence, 0 secure findings.');
