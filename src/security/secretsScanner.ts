@@ -23,6 +23,12 @@ const PATTERNS: readonly SecretPattern[] = [
 	{ id: 'stripe-secret', title: 'Stripe secret key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b/g },
 	{ id: 'jwt-token', title: 'JWT-like token', cwe: 'CWE-798', confidence: 'MEDIUM', severity: 'WARNING', regex: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g },
 	{ id: 'private-key', title: 'Private key block', cwe: 'CWE-321', confidence: 'HIGH', severity: 'ERROR', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]{20,}?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g, privateBlock: true },
+	{ id: 'npm-token', title: 'npm access token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bnpm_[A-Za-z0-9]{30,}\\b/g },
+	{ id: 'discord-token', title: 'Discord bot token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\b[MN][A-Za-z0-9_-]{23,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{25,}\\b/g },
+	{ id: 'sendgrid-token', title: 'SendGrid API key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bSG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{30,}\\b/g },
+	{ id: 'twilio-api-key', title: 'Twilio API key', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bSK[0-9a-fA-F]{32}\\b/g },
+	{ id: 'pypi-token', title: 'PyPI upload token', cwe: 'CWE-798', confidence: 'HIGH', severity: 'ERROR', regex: /\\bpypi-[A-Za-z0-9_-]{50,}\\b/g },
+	{ id: 'azure-storage-key', title: 'Azure storage account key', cwe: 'CWE-798', confidence: 'MEDIUM', severity: 'ERROR', regex: /\\bAccountKey=([A-Za-z0-9+/]{40,}={0,2})/gi, captureGroup: 1 },
 	{
 		id: 'credential-assignment', title: 'Credential-like assignment', cwe: 'CWE-798',
 		confidence: 'MEDIUM', severity: 'WARNING',
@@ -36,6 +42,31 @@ const PLACEHOLDER = /^(?:example|sample|placeholder|your[_ -].*|replace[_ -].*|r
 function isPlaceholder(value: string): boolean {
 	const normalized = value.trim();
 	return PLACEHOLDER.test(normalized) || /^(?:0+|1+|a+|x+)$/i.test(normalized);
+}
+
+
+function shannonEntropy(value: string): number {
+	if (value.length === 0) { return 0; }
+	const counts = new Map<string, number>();
+	for (const character of value) { counts.set(character, (counts.get(character) ?? 0) + 1); }
+	let entropy = 0;
+	for (const count of counts.values()) {
+		const probability = count / value.length;
+		entropy -= probability * Math.log2(probability);
+	}
+	return entropy;
+}
+
+function findHighEntropyCredentials(source: string): Array<{ start: number; end: number; value: string }> {
+	const candidates: Array<{ start: number; end: number; value: string }> = [];
+	const assignment = /(?:api[_-]?key|client[_-]?secret|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|credential|aws_secret_access_key)\\w*\\s*[:=]\\s*["']?([A-Za-z0-9_+/=-]{24,})["']?/gi;
+	for (const match of source.matchAll(assignment)) {
+		const value = match[1];
+		if (!value || isPlaceholder(value) || shannonEntropy(value) < 3.5) { continue; }
+		const start = (match.index ?? 0) + match[0].lastIndexOf(value);
+		candidates.push({ start, end: start + value.length, value });
+	}
+	return candidates;
 }
 
 function maskSecret(value: string): string {
@@ -90,6 +121,15 @@ export function scanSecrets(source: string, filePath: string): SemgrepFinding[] 
 			});
 		}
 	}
+
+	const entropyPattern: SecretPattern = {
+		id: 'high-entropy-credential', title: 'High-entropy credential assignment', cwe: 'CWE-798',
+		confidence: 'MEDIUM', severity: 'WARNING', regex: /$^/g,
+	};
+	for (const candidate of findHighEntropyCredentials(source)) {
+		matches.push({ start: candidate.start, end: candidate.end, pattern: entropyPattern, masked: maskSecret(candidate.value) });
+	}
+
 	matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
 	const selected: typeof matches = [];
 	for (const candidate of matches) {
