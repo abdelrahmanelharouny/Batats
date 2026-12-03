@@ -131,8 +131,10 @@ export function parseTomlLock(content: string, manifestPath: string): Dependency
 		const name = /^\s*name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
 		const version = /^\s*version\s*=\s*"([^"]+)"/m.exec(block)?.[1];
 		const source = /^\s*source\s*=\s*\{([^}]+)\}/m.exec(block)?.[1] ?? '';
+		const hasNonRegistrySource = /\b(?:git|url|directory|editable|file)\s*=/.test(source)
+			|| /^\s*(?:url|git|path|directory)\s*=\s*["']/m.test(block);
 		// Do not query OSV as PyPI for git, URL, editable or local directory dependencies.
-		if (/\b(?:git|url|directory|editable|file)\s*=/.test(source)) { continue; }
+		if (hasNonRegistrySource) { continue; }
 		if (!name || !version || !isExactVersion(version)) { continue; }
 		results.push({ name: normalizePythonName(name), version, ecosystem, manifestPath });
 	}
