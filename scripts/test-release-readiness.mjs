@@ -25,6 +25,14 @@ const commandIds = commands.map((command) => command.command);
 assert.equal(new Set(commandIds).size, commandIds.length, 'VS Code command IDs must be unique.');
 assert.ok(!commandIds.includes('batats.helloWorld'), 'Default scaffold command must not ship.');
 assert.ok((manifest.contributes?.languageModelTools ?? []).length >= 5, 'Native Copilot Agent tools are expected.');
+const modelTools = manifest.contributes?.languageModelTools ?? [];
+const supportedLanguages = /Python.*JavaScript\\/TypeScript.*Java.*Go/;
+assert.match(modelTools.find((tool) => tool.name === 'batats_scan_current_file')?.modelDescription ?? '', supportedLanguages, 'Copilot active-file tool must describe every shipped SAST language.');
+assert.match(modelTools.find((tool) => tool.name === 'batats_scan_workspace')?.modelDescription ?? '', supportedLanguages, 'Copilot workspace tool must describe every shipped SAST language.');
+assert.match(modelTools.find((tool) => tool.name === 'batats_get_security_coverage')?.modelDescription ?? '', supportedLanguages, 'Copilot coverage tool must describe every shipped SAST language.');
+assert.doesNotMatch(modelTools.find((tool) => tool.name === 'batats_scan_current_file')?.modelDescription ?? '', /Python file only/i);
+assert.doesNotMatch(modelTools.find((tool) => tool.name === 'batats_scan_workspace')?.modelDescription ?? '', /Python files only/i);
+
 
 for (const [rulePath, expectedCount] of [
   ['rules/python-security.yml', 20],
