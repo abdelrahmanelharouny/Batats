@@ -695,6 +695,7 @@ suite('BATATS Automated Test Suite', () => {
 				store.dispose();
 			}
 		});
+	});
 
 	suite('AI Copilot v2 — Agent Tools & Privacy', () => {
 		test('parses all shipped security rules into agent-safe metadata', async () => {
@@ -730,6 +731,5 @@ suite('BATATS Automated Test Suite', () => {
 			assert.ok(!descriptions.includes('batats.ai.groq.apiKey'));
 			assert.ok(!descriptions.includes('batats.ai.openrouter.apiKey'));
 		});
-	});
 	});
 });

@@ -76,9 +76,10 @@ export function parseSecurityRuleMetadata(source: string): CopilotRuleMetadata[]
 /** Redacts common credential assignments and bearer/provider tokens before source context enters Copilot chat. */
 export function redactSourceForCopilot(source: string): string {
 	let result = source.replace(
-		/((?:api[_-]?key|client[_-]?secret|password|passwd|secret|access[_-]?token|refresh[_-]?token)\s*[:=]\s*)(['"])[^'"\r\n]{4,}\2/gi,
+		/((?:api[_-]?key|client[_-]?secret|password|passwd|secret|secret[_-]?key|private[_-]?key|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|jwt)\s*[:=]\s*)(['"])[^'"\r\n]{4,}\2/gi,
 		'$1$2[REDACTED]$2',
 	);
+	result = result.replace(/(["'](?:api[_-]?key|client[_-]?secret|password|passwd|secret|secret[_-]?key|private[_-]?key|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|jwt)["']\s*:\s*)(['"])[^'"\r\n]{4,}\2/gi, '$1$2[REDACTED]$2');
 	result = result.replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, 'Bearer [REDACTED]');
 	result = result.replace(/\b(?:gsk_[A-Za-z0-9._-]{8,}|sk-or-v1-[A-Za-z0-9._-]{8,}|gh[pousr]_[A-Za-z0-9]{20,})\b/g, '[REDACTED]');
 	result = result.replace(/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, '$1[REDACTED]@');
@@ -101,6 +102,9 @@ export class CopilotToolService {
 
 		const scanToken = this.deps.store.beginScan('file', 1);
 		const controller = new AbortController();
+		if (token.isCancellationRequested) {
+			controller.abort();
+		}
 		const cancellation = token.onCancellationRequested(() => controller.abort());
 		try {
 			const findings = await scanWithSemgrep({
@@ -248,6 +252,7 @@ export class CopilotToolService {
 	}
 
 	async getFindingContext(input: FindingContextInput): Promise<object> {
+		this.assertTrustedWorkspace();
 		const finding = this.deps.store.all().find((item) => item.id === input.finding_id);
 		if (!finding) {
 			throw new Error('Finding not found. Run BATATS scan and list current findings before requesting source context.');
@@ -256,6 +261,9 @@ export class CopilotToolService {
 			throw new Error('Source context is restricted to files inside the current trusted workspace.');
 		}
 		const document = await vscode.workspace.openTextDocument(finding.uri);
+		if (document.isDirty) {
+			throw new Error('Save the file and rerun BATATS before sharing source context so the excerpt matches the latest finding.');
+		}
 		const startLine = Math.max(0, finding.start.line - 1 - 5);
 		const endLine = Math.min(document.lineCount - 1, Math.max(startLine, finding.end.line - 1 + 5), startLine + 14);
 		const snippet = document.getText(new vscode.Range(
@@ -263,7 +271,7 @@ export class CopilotToolService {
 			0,
 			endLine,
 			document.lineAt(endLine).text.length,
-		));
+		)).slice(0, 8000);
 		return {
 			finding_id: finding.id,
 			file: relativePath(finding.uri),
