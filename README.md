@@ -17,6 +17,10 @@ BATATS is a local-first VS Code security assistant for Python. Semgrep makes det
 - Optionally configure an OpenAI-compatible provider to explain a selected finding or generate a minimal fix proposal.
 - AI requests require an explicit consent prompt for each explanation or fix request. API keys are stored in VS Code SecretStorage, never settings or reports.
 
+## AI Copilot v2
+
+BATATS exposes local security tools to GitHub Copilot Agent mode: scan the active file, scan the workspace, list findings, retrieve a confirmed/redacted source excerpt, and inspect security rule coverage. Scans return metadata only; source code is shared with Copilot only through a separate explicitly confirmed context tool. See [AI Copilot v2 documentation](docs/AI_COPILOT.md).
+
 ## Setup
 
 Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Open a Python workspace, then run **BATATS: Scan Current File** or **BATATS: Scan Workspace**.

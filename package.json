@@ -17,7 +17,12 @@
     "onCommand:batats.helloWorld",
     "onCommand:batats.scanWorkspace",
     "onCommand:batats.runAiProviderWorkflowTest",
-    "onView:batats.findings"
+    "onView:batats.findings",
+    "onLanguageModelTool:batats_scan_current_file",
+    "onLanguageModelTool:batats_scan_workspace",
+    "onLanguageModelTool:batats_list_findings",
+    "onLanguageModelTool:batats_get_finding_context",
+    "onLanguageModelTool:batats_get_security_coverage"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -30,25 +35,82 @@
         "command": "batats.scanCurrentFile",
         "title": "BATATS: Scan Current File"
       },
-      { "command": "batats.scanWorkspace", "title": "BATATS: Scan Workspace" },
-      { "command": "batats.refreshFindings", "title": "BATATS: Refresh Findings" },
-      { "command": "batats.clearCurrentFileFindings", "title": "BATATS: Clear Current File Findings" },
-      { "command": "batats.clearAllFindings", "title": "BATATS: Clear All Findings" },
-      { "command": "batats.filterFindings", "title": "BATATS: Filter Findings" },
-      { "command": "batats.showFindingDetails", "title": "BATATS: Show Finding Details" },
-      { "command": "batats.openFinding", "title": "BATATS: Open Finding" },
-      { "command": "batats.explainFinding", "title": "BATATS: Explain Finding with AI" },
-      { "command": "batats.generateSecureFix", "title": "BATATS: Generate Secure Fix" },
-      { "command": "batats.configureAi", "title": "BATATS: Configure AI Provider" },
-      { "command": "batats.configureGroqKey", "title": "BATATS: Configure Groq API Key" },
-      { "command": "batats.configureOpenRouterKey", "title": "BATATS: Configure OpenRouter API Key" },
-      { "command": "batats.switchAiProvider", "title": "BATATS: Switch AI Provider" },
-      { "command": "batats.testAiConnection", "title": "BATATS: Test AI Provider Connection" },
-      { "command": "batats.removeAiKey", "title": "BATATS: Remove AI API Key" },
-      { "command": "batats.checkAiConfiguration", "title": "BATATS: Check AI Provider Configuration" },
-      { "command": "batats.runAiProviderWorkflowTest", "title": "BATATS: Run AI Provider Workflow Test" },
-      { "command": "batats.exportReport", "title": "BATATS: Export Security Report" },
-      { "command": "batats.clearHistory", "title": "BATATS: Clear Security History" }
+      {
+        "command": "batats.scanWorkspace",
+        "title": "BATATS: Scan Workspace"
+      },
+      {
+        "command": "batats.refreshFindings",
+        "title": "BATATS: Refresh Findings"
+      },
+      {
+        "command": "batats.clearCurrentFileFindings",
+        "title": "BATATS: Clear Current File Findings"
+      },
+      {
+        "command": "batats.clearAllFindings",
+        "title": "BATATS: Clear All Findings"
+      },
+      {
+        "command": "batats.filterFindings",
+        "title": "BATATS: Filter Findings"
+      },
+      {
+        "command": "batats.showFindingDetails",
+        "title": "BATATS: Show Finding Details"
+      },
+      {
+        "command": "batats.openFinding",
+        "title": "BATATS: Open Finding"
+      },
+      {
+        "command": "batats.explainFinding",
+        "title": "BATATS: Explain Finding with AI"
+      },
+      {
+        "command": "batats.generateSecureFix",
+        "title": "BATATS: Generate Secure Fix"
+      },
+      {
+        "command": "batats.configureAi",
+        "title": "BATATS: Configure AI Provider"
+      },
+      {
+        "command": "batats.configureGroqKey",
+        "title": "BATATS: Configure Groq API Key"
+      },
+      {
+        "command": "batats.configureOpenRouterKey",
+        "title": "BATATS: Configure OpenRouter API Key"
+      },
+      {
+        "command": "batats.switchAiProvider",
+        "title": "BATATS: Switch AI Provider"
+      },
+      {
+        "command": "batats.testAiConnection",
+        "title": "BATATS: Test AI Provider Connection"
+      },
+      {
+        "command": "batats.removeAiKey",
+        "title": "BATATS: Remove AI API Key"
+      },
+      {
+        "command": "batats.checkAiConfiguration",
+        "title": "BATATS: Check AI Provider Configuration"
+      },
+      {
+        "command": "batats.runAiProviderWorkflowTest",
+        "title": "BATATS: Run AI Provider Workflow Test"
+      },
+      {
+        "command": "batats.exportReport",
+        "title": "BATATS: Export Security Report"
+      },
+      {
+        "command": "batats.clearHistory",
+        "title": "BATATS: Clear Security History"
+      }
     ],
     "configuration": {
       "title": "BATATS",
@@ -68,28 +130,218 @@
           "default": "",
           "description": "Model name for the configured AI provider. Leave blank until you configure a supported model."
         },
-        "batats.ai.provider": { "type": "string", "enum": ["groq", "openrouter"], "default": "groq", "description": "AI provider. BATATS never automatically fails over to another provider." },
-        "batats.ai.groq.model": { "type": "string", "default": "openai/gpt-oss-120b", "description": "Groq model used for BATATS AI requests." },
-        "batats.ai.openrouter.model": { "type": "string", "default": "baidu/ernie-5.5-flash-preview:free", "description": "Exact free OpenRouter model used for BATATS AI requests." },
-        "batats.ai.requestTimeoutMs": { "type": "number", "default": 30000, "minimum": 1000, "description": "Timeout for AI provider requests in milliseconds." },
+        "batats.ai.provider": {
+          "type": "string",
+          "enum": [
+            "groq",
+            "openrouter"
+          ],
+          "default": "groq",
+          "description": "AI provider. BATATS never automatically fails over to another provider."
+        },
+        "batats.ai.groq.model": {
+          "type": "string",
+          "default": "openai/gpt-oss-120b",
+          "description": "Groq model used for BATATS AI requests."
+        },
+        "batats.ai.openrouter.model": {
+          "type": "string",
+          "default": "baidu/ernie-5.5-flash-preview:free",
+          "description": "Exact free OpenRouter model used for BATATS AI requests."
+        },
+        "batats.ai.requestTimeoutMs": {
+          "type": "number",
+          "default": 30000,
+          "minimum": 1000,
+          "description": "Timeout for AI provider requests in milliseconds."
+        },
         "batats.exclude": {
           "type": "array",
-          "default": ["**/.git/**", "**/node_modules/**", "**/.venv/**", "**/venv/**", "**/__pycache__/**", "**/dist/**", "**/build/**"],
-          "items": { "type": "string" },
+          "default": [
+            "**/.git/**",
+            "**/node_modules/**",
+            "**/.venv/**",
+            "**/venv/**",
+            "**/__pycache__/**",
+            "**/dist/**",
+            "**/build/**"
+          ],
+          "items": {
+            "type": "string"
+          },
           "description": "Glob patterns excluded from BATATS workspace scans."
         }
       }
     },
     "viewsContainers": {
-      "activitybar": [{ "id": "batats", "title": "BATATS", "icon": "media/batats.svg" }]
+      "activitybar": [
+        {
+          "id": "batats",
+          "title": "BATATS",
+          "icon": "media/batats.svg"
+        }
+      ]
     },
     "views": {
-      "batats": [{ "id": "batats.findings", "name": "Security Findings", "when": "true" }]
+      "batats": [
+        {
+          "id": "batats.findings",
+          "name": "Security Findings",
+          "when": "true"
+        }
+      ]
     },
     "menus": {
-      "view/title": [{ "command": "batats.scanWorkspace", "when": "view == batats.findings", "group": "navigation" }, { "command": "batats.clearAllFindings", "when": "view == batats.findings", "group": "navigation" }],
-      "view/item/context": [{ "command": "batats.openFinding", "when": "view == batats.findings && viewItem == batatsFinding" }, { "command": "batats.explainFinding", "when": "view == batats.findings && viewItem == batatsFinding" }, { "command": "batats.generateSecureFix", "when": "view == batats.findings && viewItem == batatsFinding" }]
-    }
+      "view/title": [
+        {
+          "command": "batats.scanWorkspace",
+          "when": "view == batats.findings",
+          "group": "navigation"
+        },
+        {
+          "command": "batats.clearAllFindings",
+          "when": "view == batats.findings",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "batats.openFinding",
+          "when": "view == batats.findings && viewItem == batatsFinding"
+        },
+        {
+          "command": "batats.explainFinding",
+          "when": "view == batats.findings && viewItem == batatsFinding"
+        },
+        {
+          "command": "batats.generateSecureFix",
+          "when": "view == batats.findings && viewItem == batatsFinding"
+        }
+      ]
+    },
+    "languageModelTools": [
+      {
+        "name": "batats_scan_current_file",
+        "displayName": "BATATS: Scan Current Python File",
+        "toolReferenceName": "batatsScanCurrentFile",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(shield)",
+        "tags": [
+          "security",
+          "batats",
+          "python"
+        ],
+        "modelDescription": "Run BATATS local Semgrep security rules against the active saved Python file. Returns finding metadata, CWE, confidence, severity, and relative line locations only; it does not return source code or send code to a separate AI provider. Use this to inspect or verify the active file. Requires a trusted workspace and a saved Python editor.",
+        "userDescription": "Run the local BATATS security scan on the active saved Python file.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "batats_scan_workspace",
+        "displayName": "BATATS: Scan Python Workspace",
+        "toolReferenceName": "batatsScanWorkspace",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(shield)",
+        "tags": [
+          "security",
+          "batats",
+          "python"
+        ],
+        "modelDescription": "Run BATATS local Semgrep rules across Python files in every open workspace folder using the configured exclusion globs. It refuses to scan when Python files have unsaved editor changes, preserves previous findings if scanning fails or is cancelled, and returns finding metadata only (no source snippets). Use for a repository-wide security review or to re-run checks after edits. Requires a trusted workspace.",
+        "userDescription": "Run local BATATS security rules across the open Python workspace.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "batats_list_findings",
+        "displayName": "BATATS: List Security Findings",
+        "toolReferenceName": "batatsListFindings",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(shield)",
+        "tags": [
+          "security",
+          "batats",
+          "python"
+        ],
+        "modelDescription": "Return the currently stored BATATS findings, optionally filtered by severity and limited to at most 50 entries. Includes relative file path, rule ID, severity, CWE, confidence, line, and static rule message. Does not include source code. Use after a scan to prioritize findings. Respects the active BATATS findings-tree filter.",
+        "userDescription": "List current BATATS findings without sharing source code.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "severity": {
+              "type": "string",
+              "enum": [
+                "ERROR",
+                "WARNING",
+                "INFO"
+              ],
+              "description": "Optional severity filter."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25,
+              "description": "Maximum number of findings to return (1–50)."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "batats_get_finding_context",
+        "displayName": "BATATS: Get Finding Source Context",
+        "toolReferenceName": "batatsGetFindingContext",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(shield)",
+        "tags": [
+          "security",
+          "batats",
+          "python"
+        ],
+        "modelDescription": "Retrieve a small, redacted source excerpt around one finding already present in BATATS. This returns source code to the current Copilot chat model, so invoke only when the user asks for a code-level explanation or remediation and the confirmation is accepted. The excerpt is bounded to at most 15 lines and common hard-coded key/token/password patterns are redacted. It never edits files.",
+        "userDescription": "Share a small, secret-redacted code excerpt for one finding after confirmation.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "finding_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The exact finding ID returned by batats_list_findings."
+            }
+          },
+          "required": [
+            "finding_id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "batats_get_security_coverage",
+        "displayName": "BATATS: Get Security Rule Coverage",
+        "toolReferenceName": "batatsGetSecurityCoverage",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(shield)",
+        "tags": [
+          "security",
+          "batats",
+          "python"
+        ],
+        "modelDescription": "Return BATATS' shipped local Python security rule metadata from its installed rules file: rule IDs, titles, severity, CWE, confidence, remediation, and technologies. Does not read workspace source or call external AI providers. Use to explain supported coverage and limitations; do not imply that unlisted weaknesses are safe.",
+        "userDescription": "Inspect BATATS' local rule coverage and remediation metadata.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",

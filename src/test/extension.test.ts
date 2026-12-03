@@ -26,6 +26,7 @@ import {
 } from '../fixes/fixService';
 import { createReport } from '../reports/reportService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+import { CopilotToolService, parseSecurityRuleMetadata, redactSourceForCopilot } from '../copilot/copilotTools';
 
 class MockSecretStorage implements vscode.SecretStorage {
 	private readonly storeMap = new Map<string, string>();
@@ -261,6 +262,12 @@ suite('BATATS Automated Test Suite', () => {
 		}
 		const commands = await vscode.commands.getCommands(true);
 		assert.ok(commands.includes('batats.runAiProviderWorkflowTest'));
+		const registeredTools = vscode.lm.tools.map((tool) => tool.name);
+		assert.ok(registeredTools.includes('batats_scan_current_file'));
+		assert.ok(registeredTools.includes('batats_scan_workspace'));
+		assert.ok(registeredTools.includes('batats_list_findings'));
+		assert.ok(registeredTools.includes('batats_get_finding_context'));
+		assert.ok(registeredTools.includes('batats_get_security_coverage'));
 		assert.ok(commands.includes('batats.explainFinding'));
 		assert.ok(commands.includes('batats.generateSecureFix'));
 		assert.ok(commands.includes('batats.exportReport'));
@@ -687,6 +694,82 @@ suite('BATATS Automated Test Suite', () => {
 			} finally {
 				store.dispose();
 			}
+		});
+	});
+
+	suite('AI Copilot v2 — Agent Tools & Privacy', () => {
+		test('parses all shipped security rules into agent-safe metadata', async () => {
+			const extension = vscode.extensions.getExtension('batats.batats');
+			assert.ok(extension);
+			const rulesText = await fs.readFile(path.join(extension.extensionPath, 'rules', 'python-security.yml'), 'utf8');
+			const metadata = parseSecurityRuleMetadata(rulesText);
+			assert.strictEqual(metadata.length, 20);
+			assert.strictEqual(new Set(metadata.map((rule) => rule.id)).size, 20);
+			assert.ok(metadata.every((rule) => rule.cwe.startsWith('CWE-')));
+			assert.ok(metadata.every((rule) => rule.remediation.length > 0));
+			assert.ok(metadata.some((rule) => rule.id === 'batats.python.framework-permissive-cors' && rule.cwe === 'CWE-942'));
+		});
+
+		test('redacts hard-coded credentials, bearer tokens, and provider API key patterns before context sharing', () => {
+			const source = [
+				'API_KEY = "sk-or-v1-supersecretvalue123"',
+				'password = "correct-horse-battery-staple"',
+				'headers = {"Authorization": "Bearer gsk_secretvalue123456"}',
+				'url = "https://example.com"',
+				'aws_key = "AKIA1234567890ABCDEF"',
+			].join('\n');
+			const redacted = redactSourceForCopilot(source);
+			assert.ok(!redacted.includes('supersecretvalue123'));
+			assert.ok(!redacted.includes('correct-horse-battery-staple'));
+			assert.ok(!redacted.includes('gsk_secretvalue123456'));
+			assert.ok(!redacted.includes('AKIA1234567890ABCDEF'));
+			assert.ok(redacted.includes('[REDACTED]'));
+			assert.ok(redacted.includes('https://example.com'));
+		});
+
+		test('lists finding metadata with severity filters and a hard 50-item cap', () => {
+			const store = new FindingsStore();
+			const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-copilot-list', 'sample.py'));
+			const diagnostics = vscode.languages.createDiagnosticCollection('batats-copilot-list');
+			try {
+				const findings = Array.from({ length: 60 }, (_, index): SemgrepFinding => ({
+					ruleId: index % 2 ? 'batats.python.sql-injection' : 'batats.python.open-redirect',
+					message: 'Finding ' + index,
+					severity: index % 2 ? 'ERROR' : 'WARNING',
+					start: { line: index + 1, column: 1 },
+					end: { line: index + 1, column: 10 },
+					cwe: index % 2 ? 'CWE-89' : 'CWE-601',
+					category: 'security',
+					confidence: 'MEDIUM',
+				}));
+				const scanToken = store.beginScan('file', findings.length);
+				assert.strictEqual(store.replaceFile(uri, findings, scanToken), true);
+				store.completeScan(scanToken);
+				const service = new CopilotToolService({
+					store,
+					diagnostics,
+					rulesPath: () => 'unused',
+					semgrepExecutable: () => 'semgrep',
+				});
+				const all = service.listFindings({ limit: 100 }) as { total: number; returned: number; truncated: boolean; items: Array<Record<string, unknown>> };
+				assert.strictEqual(all.total, 60);
+				assert.strictEqual(all.returned, 50);
+				assert.strictEqual(all.truncated, true);
+				assert.ok(all.items.every((item) => !('source' in item) && !('source_excerpt' in item)));
+				const errors = service.listFindings({ severity: 'ERROR', limit: 5 }) as { total: number; returned: number; items: Array<Record<string, unknown>> };
+				assert.strictEqual(errors.total, 30);
+				assert.strictEqual(errors.returned, 5);
+				assert.ok(errors.items.every((item) => item.severity === 'ERROR'));
+			} finally {
+				diagnostics.dispose();
+				store.dispose();
+			}
+		});
+		test('does not expose the existing Groq/OpenRouter secret storage keys in tool metadata', () => {
+			const tools = vscode.lm.tools.filter((tool) => tool.name.startsWith('batats_'));
+			const descriptions = tools.map((tool) => tool.description).join('\n');
+			assert.ok(!descriptions.includes('batats.ai.groq.apiKey'));
+			assert.ok(!descriptions.includes('batats.ai.openrouter.apiKey'));
 		});
 	});
 });
