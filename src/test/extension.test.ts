@@ -286,6 +286,45 @@ suite('BATATS Automated Test Suite', () => {
 		}
 	});
 
+	test('updates only the selected folder and preserves findings from other workspace roots', () => {
+		const store = new FindingsStore();
+		const rootA = vscode.Uri.file(path.join(os.tmpdir(), 'batats-scope-a'));
+		const rootB = vscode.Uri.file(path.join(os.tmpdir(), 'batats-scope-b'));
+		const fileA = vscode.Uri.joinPath(rootA, 'app.py');
+		const fileB = vscode.Uri.joinPath(rootB, 'app.py');
+		const findingA: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'Unsafe query in root A.',
+			severity: 'ERROR',
+			start: { line: 3, column: 0 },
+			end: { line: 3, column: 20 },
+			cwe: 'CWE-89',
+		};
+		const findingB: SemgrepFinding = { ...findingA, message: 'Unsafe query in root B.' };
+		try {
+			let token = store.beginScan('workspace', 2);
+			store.replaceWorkspace(new Map([
+				[fileA.toString(), { uri: fileA, findings: [findingA] }],
+				[fileB.toString(), { uri: fileB, findings: [findingB] }],
+			]), token);
+			assert.strictEqual(store.rawAll().length, 2);
+
+			token = store.beginScan('folder', 1);
+			store.replaceWorkspace(new Map([
+				[fileA.toString(), { uri: fileA, findings: [] }],
+			]), token, false, rootA);
+			assert.strictEqual(store.forFile(fileA).length, 0);
+			assert.strictEqual(store.forFile(fileB).length, 1);
+
+			token = store.beginScan('folder', 0);
+			store.replaceWorkspace(new Map(), token, false, rootA);
+			assert.strictEqual(store.hasFile(fileA), false);
+			assert.strictEqual(store.hasFile(fileB), true);
+		} finally {
+			store.dispose();
+		}
+	});
+
 	test('tracks changed files and supports aggregate baseline deltas', () => {
 		const store = new FindingsStore();
 		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-changed-file-test', 'service.py'));
