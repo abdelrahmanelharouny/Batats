@@ -6,6 +6,16 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Phase 12 — Multi-Language AI Fix Engine
+- Replaced the Python-only patch parser with a language adapter registry for Python, JavaScript, TypeScript, Java and Go.
+- Added isolated Python AST, bundled TypeScript parser, JDK compiler front-end parse-only, and Go gofmt syntax validators; missing tools, unsupported languages, parser errors, timeouts and oversized candidate files fail closed.
+- Made AI fix prompts language-aware and reject findings whose security pack does not match the active document.
+- Enabled editor Code Actions and CodeLens for all four SAST language families and switched post-fix verification to the matching Semgrep pack.
+- Added complete-file preflight validation, explicit diff approval, a second pre-apply validation and stale-document checks.
+- Added patch receipts and conditional automatic rollback for persistent findings, new SAST findings or scanner failures; rollback refuses to overwrite newer developer edits.
+- Added multi-language validator, prompt, pack mismatch, successful apply/rollback and rollback-conflict tests; provisioned JDK and Go in the cross-platform CI matrix.
+- Documented syntax-only guarantees, failure behavior, recovery boundaries and Phase 11 website/release exit criteria.
+
 ### Phase 10 — Final Hardening & V2 Acceptance
 - Expanded native Copilot Agent current-file and workspace scanning to Python, JavaScript/TypeScript, Java and Go using the matching local Semgrep pack.
 - Added staged multi-pack workspace updates so failed or cancelled language scans do not partially replace prior SAST findings.

@@ -37,6 +37,7 @@ export interface PythonSyntaxResult {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_OUTPUT_CHARACTERS = 8_000;
+const MAX_VALIDATION_SOURCE_BYTES = 2 * 1024 * 1024;
 
 export const FIX_LANGUAGE_PROFILES: readonly FixLanguageProfile[] = [
 	{ language: 'python', label: 'Python', languageIds: ['python'], extensions: ['.py'], packId: 'python-sast', rulesFile: 'python-security.yml' },
@@ -233,6 +234,10 @@ export async function validateFixSource(
 	const profile = resolveFixLanguage(languageId, fileName);
 	if (!profile) {
 		return { valid: false, language: 'unknown', validator: 'none', message: 'No language-specific fix validator is registered for this file. The patch was not applied.' };
+	}
+	if (Buffer.byteLength(source, 'utf8') > MAX_VALIDATION_SOURCE_BYTES) {
+		const profile = resolveFixLanguage(languageId, fileName);
+		return { valid: false, language: profile?.language ?? 'unknown', validator: 'source size guard', message: 'The complete proposed file exceeds the 2 MiB local syntax-validation limit. Narrow the patch or reduce the file size; no change was applied.' };
 	}
 	const timeoutMs = Math.max(1000, Math.min(30_000, options.timeoutMs ?? DEFAULT_TIMEOUT_MS));
 	switch (profile.language) {

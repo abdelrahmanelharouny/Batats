@@ -793,6 +793,53 @@ suite('BATATS Automated Test Suite', () => {
 			}
 		});
 
+		test('builds a language-specific TypeScript fix prompt and rejects mismatched SAST packs', async () => {
+			const document = await vscode.workspace.openTextDocument({
+				content: 'const query = input;\n',
+				language: 'typescript',
+			});
+			const finding = makeFinding(document.uri, {
+				start: { line: 1, column: 1 },
+				end: { line: 1, column: 30 },
+				packId: 'javascript',
+				ruleId: 'batats.javascript.sql-injection',
+			});
+			const original = 'const query = input;';
+			let capturedPrompt = '';
+			const service = new AiService(
+				new MockSecretStorage({ 'batats.ai.groq.apiKey': 'gsk_typescript_fix' }),
+				async (_input, init) => {
+					const body = JSON.parse(String(init.body)) as { messages: Array<{ content: string }> };
+					capturedPrompt = body.messages[0].content;
+					return jsonResponse({
+						choices: [{ message: { content: JSON.stringify({
+							original,
+							replacement: 'const query = String(input);',
+							explanation: 'Normalize the input before use.',
+							securityImprovement: 'Avoids implicit coercion.',
+							compatibilityImpact: 'Check caller expectations.',
+							whySafe: 'Only transforms the selected value.',
+							validationChecklist: 'Run the relevant application tests.',
+						}) } }],
+					});
+				},
+			);
+			const cts = new vscode.CancellationTokenSource();
+			try {
+				const proposal = await service.proposeFix(finding, document, cts.token, 'groq');
+				assert.strictEqual(proposal.original, original);
+				assert.ok(capturedPrompt.includes('Return one minimal TypeScript replacement'));
+				assert.ok(capturedPrompt.includes('Replacement must be valid TypeScript code'));
+				const mismatched = makeFinding(document.uri, { packId: 'java' });
+				await assert.rejects(
+					service.proposeFix(mismatched, document, cts.token, 'groq'),
+					(err: unknown) => err instanceof Error && err.message.includes('does not belong to the active file language'),
+				);
+			} finally {
+				cts.dispose();
+			}
+		});
+
 		test('validates fix proposals and rejects mismatched, markdown-fenced, or no-op proposals', async () => {
 			const document = await vscode.workspace.openTextDocument({
 				content: SYNTHETIC_SQL_SNIPPET,
@@ -942,6 +989,36 @@ suite('BATATS Automated Test Suite', () => {
 			assert.strictEqual(valid.valid, true, valid.message);
 			const invalid = await validateFixSource('go', 'broken.go', 'package main\nfunc main( {\n');
 			assert.strictEqual(invalid.valid, false);
+		});
+
+		test('refuses rollback when a user has edited the applied candidate', async () => {
+			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-rollback-conflict-'));
+			const targetPath = path.join(tempDir, 'app.py');
+			const original = 'print("before")\n';
+			try {
+				await fs.writeFile(targetPath, original, 'utf8');
+				const document = await vscode.workspace.openTextDocument(vscode.Uri.file(targetPath));
+				const applied = 'print("approved")\n';
+				const receipt = {
+					uri: document.uri,
+					originalText: original,
+					appliedText: applied,
+					appliedVersion: document.version + 1,
+					language: 'python',
+					validation: { valid: true, language: 'python' as const, validator: 'test parser' },
+				};
+				await fs.writeFile(targetPath, applied, 'utf8');
+				const changed = 'print("newer user edit")\n';
+				await fs.writeFile(targetPath, changed, 'utf8');
+				const latest = await vscode.workspace.openTextDocument(vscode.Uri.file(targetPath));
+				await assert.rejects(
+					rollbackFixProposal(latest, receipt),
+					(err: unknown) => err instanceof Error && err.message.includes('Rollback refused'),
+				);
+				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), changed);
+			} finally {
+				await fs.rm(tempDir, { recursive: true, force: true });
+			}
 		});
 
 		test('validates whole-file Python syntax without executing the proposed source', async () => {

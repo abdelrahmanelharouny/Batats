@@ -17,7 +17,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 - Enable or disable Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
 - Search, filter by analysis mode and confidence, group by severity/category/file/CWE, inspect source-to-sink evidence, and manage workspace-persistent suppression notes.
-- Use Python Code Actions and CodeLens to explain a finding, open its details, or propose a focused secure fix preview.
+- Use Code Actions and CodeLens across Python, JavaScript/TypeScript, Java and Go to explain findings, open details, or propose language-specific secure fixes.
 - Re-scan changed Python, JavaScript/TypeScript, Java, Go, secret and infrastructure files; dependency manifests trigger a fresh OSV consent prompt.
 - Save and compare local security baselines; export JSON, Markdown, self-contained HTML or SARIF 2.1.0; archive historical reports under .batats/reports.
 - Run the separate BATATS Security Gate GitHub Actions workflow to enforce SARIF thresholds and upload findings to GitHub Code Scanning.
@@ -26,7 +26,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 
 ## AI Copilot v2
 
-BATATS exposes local security tools to GitHub Copilot Agent mode across Python, JavaScript/TypeScript, Java and Go: scan the active supported file, scan the workspace, list findings, retrieve a confirmed/redacted source excerpt, and inspect security rule coverage. Scans return metadata only; source code is shared with Copilot only through a separate explicitly confirmed context tool. AI-generated patch validation and application remain Python-only in this release. See [AI Copilot v2 documentation](docs/AI_COPILOT.md).
+BATATS exposes local security tools to GitHub Copilot Agent mode across Python, JavaScript/TypeScript, Java and Go: scan the active supported file, scan the workspace, list findings, retrieve a confirmed/redacted source excerpt, and inspect security rule coverage. Scans return metadata only; source code is shared with Copilot only through a separate explicitly confirmed context tool. AI-generated patch validation and application support Python, JavaScript/TypeScript, Java and Go through language-specific syntax adapters. See [AI Copilot v2 documentation](docs/AI_COPILOT.md).
 
 ## AI Security Copilot v2 and safe patch lifecycle
 
@@ -34,7 +34,7 @@ BATATS separates local Semgrep detection from advisory AI analysis. The model ex
 
 The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report**. BATATS checks the original source and document version, parses the complete proposed Python document with an isolated AST parser, rechecks the buffer after parsing, shows a diff, and applies only after explicit developer approval. It then reruns local Semgrep and compares finding fingerprints. BATATS never runs AI-generated code or shell commands and never applies a patch automatically.
 
-The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR − 6 × WARNING − 2 × INFO), shown only after a full workspace scan. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
+The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR − 6 × WARNING − 2 × INFO), shown only after a full workspace scan. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md), [Multi-Language Fix Engine](docs/MULTI_LANGUAGE_FIX_ENGINE.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
 
 ## Setup
 
@@ -103,7 +103,7 @@ The extension-host suite can use an installed VS Code executable through `VSCODE
 
 ## Limitations
 
-The local SAST packs cover Python, JavaScript/TypeScript, Java and Go with bounded rule coverage. Copilot Agent scanning and confirmed source-context revalidation support all four SAST languages. AI-generated patch validation and application remain Python-only because the current isolated syntax-verification lifecycle uses Python AST; BATATS does not pretend this validates JavaScript, Java or Go patches. AI provider responses are validated but require user review; live AI integration is not exercised by default tests and no AI-generated change should be considered automatically secure. Reports contain finding metadata, not source code, API keys, or AI prompts.
+The local SAST packs cover Python, JavaScript/TypeScript, Java and Go with bounded rule coverage. Copilot Agent scanning, confirmed source-context revalidation and AI fix validation/application support all four language families. Syntax adapters are syntax-only: they do not prove type correctness, dependency resolution, behavior or security. Missing tooling fails closed. AI provider responses are validated but require user review; live AI integration is not exercised by default tests and no AI-generated change should be considered automatically secure. Reports contain finding metadata, not source code, API keys, or AI prompts.
 
 
 ## BATATS identity
@@ -115,6 +115,6 @@ See [BRAND_GUIDE.md](BRAND_GUIDE.md) for logo usage and visual tokens.
 
 ## Phase 10 — Final hardening
 
-Copilot Agent Mode scans the four shipped SAST languages with their matching local Semgrep rules. Workspace results are committed only after all language-pack scans and document reads succeed. Confirmed source-context retrieval revalidates findings with the matching pack and withholds secret-bearing excerpts. The safe AI patch lifecycle remains Python-only.
+Copilot Agent Mode scans the four shipped SAST languages with their matching local Semgrep rules. Workspace results are committed only after all language-pack scans and document reads succeed. Confirmed source-context retrieval revalidates findings with the matching pack and withholds secret-bearing excerpts. The safe AI patch lifecycle now covers all four SAST language families through the Phase 12 adapter registry, with matching post-fix scanning and conditional rollback.
 
 CI validates all 40 shipped Semgrep rules and their severity, CWE, confidence, remediation and taint source/sink metadata. The VSIX release workflow runs compilation, lint, extension-host tests, the complete language regression suite, SARIF policy tests and release-readiness checks before packaging. See [V2 Acceptance](docs/V2_ACCEPTANCE.md) for the exact release boundary.

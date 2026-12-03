@@ -1,8 +1,8 @@
-# BATATS V2 Acceptance — Phase 10
+# BATATS V2 Acceptance — Phase 12
 
 ## Release boundary
 
-Phase 10 closes engineering hardening and defines the verifiable product boundary for V2. It does not publish V2.0.0 or redesign the product website. Website refresh, version bump, Git tag and public release remain Phase 11 work.
+Phases 10 and 12 close engineering hardening and define the verifiable product boundary for V2. Phase 12 adds the multi-language AI Fix Engine; it does not publish V2.0.0 or redesign the product website. Website refresh, version bump, Git tag and public release remain Phase 11 work.
 
 ## Implemented product scope
 
@@ -19,7 +19,7 @@ Phase 10 closes engineering hardening and defines the verifiable product boundar
 | Reporting | JSON, Markdown, HTML and SARIF 2.1.0; local baselines and history |
 | DevSecOps | SARIF policy gate, Code Scanning upload and retained SARIF artifacts |
 | Copilot Agent | Current-file and workspace scans plus confirmed source-context review for all four SAST languages |
-| AI Security Copilot | Advisory explanation and developer-approved fix lifecycle; patch validation/application remains Python-only |
+| AI Security Copilot | Advisory explanation and developer-approved fix lifecycle for Python, JavaScript/TypeScript, Java and Go using language-specific syntax validators, matching post-fix SAST and guarded rollback |
 
 ## Copilot transaction guarantees
 
@@ -27,7 +27,16 @@ A workspace Copilot scan stages results from the four language packs before repl
 
 Confirmed source-context review is limited to Python, JavaScript/TypeScript, Java and Go SAST findings. It re-runs the language-matched rules against the saved file, requires the same rule and location to remain present, rejects secret findings, checks the bounded excerpt with local secret detection, then applies credential redaction before returning the excerpt to the active Copilot conversation. Secret detection is best-effort, not a guarantee that every credential format is recognized.
 
-The AI patch lifecycle remains Python-only. BATATS does not use Python AST parsing to validate JavaScript, Java or Go patches and does not claim patch-application support for those languages in this release.
+The AI patch lifecycle supports Python, JavaScript/TypeScript, Java and Go. Each language uses its own syntax adapter; missing validators fail closed. See [Multi-Language Fix Engine](MULTI_LANGUAGE_FIX_ENGINE.md) for commands, transaction behavior, recovery guarantees and syntax-only limitations. Type-checking, dependency-aware compilation, project tests and runtime correctness are not guaranteed by these parsers.
+
+## Phase 12 fix-engine acceptance
+
+- AI proposals are language-specific and bound to the matching finding pack.
+- Python, JS/TS, Java and Go complete-file syntax validators are required; absence or failure blocks application.
+- Diff preview and explicit developer approval remain mandatory.
+- Post-fix verification reruns the matching SAST pack and checks for persistent target and newly introduced findings.
+- Non-resolved verification triggers guarded rollback; newer user edits are never overwritten.
+- Tests cover valid/invalid fixtures for every language, profile resolution, pack mismatch, prompt selection and rollback conflicts.
 
 ## Automated acceptance gates
 
@@ -49,7 +58,7 @@ Secret and infrastructure scanners are best-effort local analyzers. SCA coverage
 
 ## Phase 11 exit criteria
 
-Phase 11 may publish V2.0.0 only after:
+Phase 12 is the engineering baseline for the final product site and release. Phase 11 may publish V2.0.0 only after:
 1. Website content and screenshots reflect the four SAST languages, all packs and Copilot boundaries above.
 2. Package version, changelog and release tag are updated together to 2.0.0.
 3. The release workflow succeeds and the VSIX installs in a clean VS Code profile.
