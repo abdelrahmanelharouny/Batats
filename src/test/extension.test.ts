@@ -1045,6 +1045,7 @@ suite('BATATS Automated Test Suite', () => {
 				assert.ok(all.items.every((item) => !('source' in item) && !('source_excerpt' in item)));
 				const taintItem = all.items.find((item) => item.analysis_mode === 'taint');
 				assert.ok(taintItem);
+				if (!taintItem) { throw new Error('Expected a taint finding in Copilot metadata.'); }
 				assert.strictEqual(taintItem.source_type, 'HTTP request query');
 				assert.strictEqual(taintItem.sink_type, 'Express redirect destination');
 				assert.deepStrictEqual(taintItem.dataflow, { source_line: 2, sink_line: 1, intermediate_step_count: 1 });
@@ -1125,9 +1126,12 @@ suite('SARIF Export Integration', () => {
 				assert.strictEqual(run.results[0].properties.cwe, 'CWE-89');
 				assert.strictEqual(run.results[0].properties.analysisMode, 'taint');
 				assert.strictEqual(run.results[0].properties.sourceType, 'HTTP request query');
-				assert.strictEqual(run.results[0].codeFlows[0].threadFlows[0].locations.length, 3);
-				assert.strictEqual(run.results[0].codeFlows[0].threadFlows[0].locations[0].location.message.text, 'Taint source');
-				assert.strictEqual(run.results[0].codeFlows[0].threadFlows[0].locations[2].location.message.text, 'Taint sink');
+				const exportedCodeFlow = run.results[0].codeFlows?.[0]?.threadFlows?.[0]?.locations;
+				assert.ok(exportedCodeFlow);
+				if (!exportedCodeFlow) { throw new Error('Expected SARIF source-to-sink code flow.'); }
+				assert.strictEqual(exportedCodeFlow.length, 3);
+				assert.strictEqual(exportedCodeFlow[0].location.message.text, 'Taint source');
+				assert.strictEqual(exportedCodeFlow[2].location.message.text, 'Taint sink');
 				assert.ok(run.results[0].partialFingerprints['batats/v1/findingFingerprint']);
 				assert.ok(run.results[0].partialFingerprints.primaryLocationLineHash);
 				assert.strictEqual(run.invocations[0].executionSuccessful, true);
