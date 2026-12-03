@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
 
@@ -35,12 +36,13 @@ export interface SemgrepRunOptions {
 	timeoutMs?: number;
 	maxBuffer?: number;
 	exclude?: string[];
+	signal?: AbortSignal;
 }
 
-export type SemgrepExecFile = (file: string, args: string[], options: { timeout: number; maxBuffer: number; windowsHide: boolean }) => Promise<{ stdout: string; stderr: string }>;
+export type SemgrepExecFile = (file: string, args: string[], options: { timeout: number; maxBuffer: number; windowsHide: boolean; signal?: AbortSignal }) => Promise<{ stdout: string; stderr: string }>;
 
 export class SemgrepScannerError extends Error {
-	constructor(message: string, public readonly kind: 'notFound' | 'timeout' | 'invalidJson' | 'execution') {
+	constructor(message: string, public readonly kind: 'notFound' | 'timeout' | 'invalidJson' | 'execution' | 'cancelled') {
 		super(message);
 		this.name = 'SemgrepScannerError';
 	}
@@ -48,6 +50,11 @@ export class SemgrepScannerError extends Error {
 
 function asPositiveInteger(value: unknown, fallback: number): number {
 	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
+}
+
+/** Resolves Semgrep's relative result paths against the workspace root that was scanned. */
+export function resolveSemgrepFindingPath(workspaceRoot: string, findingPath: string): string {
+	return path.isAbsolute(findingPath) ? path.resolve(findingPath) : path.resolve(workspaceRoot, findingPath);
 }
 
 /** Parses Semgrep JSON while retaining its one-based source coordinates. */
@@ -86,12 +93,23 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 export async function scanWithSemgrep(options: SemgrepRunOptions, execute: SemgrepExecFile = execFile): Promise<SemgrepFinding[]> {
 	const timeout = options.timeoutMs ?? 30_000;
 	const maxBuffer = options.maxBuffer ?? 10 * 1024 * 1024;
+	if (options.signal?.aborted) {
+		throw new SemgrepScannerError('Semgrep scan was cancelled.', 'cancelled');
+	}
 	try {
 		const args = ['--config', options.rulesPath, '--json', '--no-git-ignore', ...((options.exclude ?? []).flatMap((pattern) => ['--exclude', pattern])), options.targetPath];
-		const { stdout } = await execute(options.executable, args, { timeout, maxBuffer, windowsHide: true });
+		const { stdout } = await execute(options.executable, args, {
+			timeout,
+			maxBuffer,
+			windowsHide: true,
+			...(options.signal ? { signal: options.signal } : {}),
+		});
 		return parseSemgrepJson(stdout);
 	} catch (error: unknown) {
-		const processError = error as NodeJS.ErrnoException & { stdout?: string; killed?: boolean; signal?: string };
+		const processError = error as NodeJS.ErrnoException & { stdout?: string; killed?: boolean; signal?: string; name?: string };
+		if (options.signal?.aborted || processError.name === 'AbortError' || processError.code === 'ABORT_ERR') {
+			throw new SemgrepScannerError('Semgrep scan was cancelled.', 'cancelled');
+		}
 		if (typeof processError.stdout === 'string' && processError.stdout.trim()) {
 			try { return parseSemgrepJson(processError.stdout); }
 			catch (parseError) { if (parseError instanceof SemgrepScannerError && parseError.kind === 'invalidJson') { throw parseError; } }

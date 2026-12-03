@@ -16,7 +16,7 @@ import {
 	verifyPostFixFindings,
 } from './fixes/fixService';
 import { exportReport } from './reports/reportService';
-import { scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
+import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -58,15 +58,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
 	const semgrepExecutable = () => vscode.workspace.getConfiguration('batats').get<string>('semgrepPath', 'semgrep');
 	const rulesPath = () => path.join(context.extensionPath, 'rules', 'python-security.yml');
-	const scan = (targetPath: string, exclude?: string[]) =>
+	const scan = (targetPath: string, exclude?: string[], signal?: AbortSignal) =>
 		scanWithSemgrep({
 			executable: semgrepExecutable(),
 			rulesPath: rulesPath(),
 			targetPath,
 			exclude,
+			signal,
 		});
 
-	const scanFileWithStatus = async (document: vscode.TextDocument): Promise<{ findings?: SemgrepFinding[]; error?: string }> => {
+	const scanFileWithStatus = async (document: vscode.TextDocument, signal?: AbortSignal): Promise<{ findings?: SemgrepFinding[]; error?: string; cancelled?: boolean }> => {
 		if (document.languageId !== 'python') {
 			return { error: 'BATATS currently supports Python files only.' };
 		}
@@ -79,7 +80,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		const token = store.beginScan('file', 1);
 		status.text = '$(sync~spin) BATATS: Scanning…';
 		try {
-			const findings = await scan(document.uri.fsPath);
+			const findings = await scan(document.uri.fsPath, undefined, signal);
 			if (!store.replaceFile(document.uri, findings, token)) {
 				return { findings };
 			}
@@ -87,6 +88,10 @@ export function activate(context: vscode.ExtensionContext): void {
 			store.completeScan(token);
 			return { findings };
 		} catch (error) {
+			if (error instanceof SemgrepScannerError && error.kind === 'cancelled') {
+				store.completeScan(token, { error: 'Scan cancelled.' });
+				return { cancelled: true };
+			}
 			const errorMessage = message(error);
 			store.completeScan(token, { error: errorMessage });
 			diagnostics.delete(document.uri);
@@ -96,8 +101,12 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 	};
 
-	const scanFile = async (document: vscode.TextDocument): Promise<SemgrepFinding[] | undefined> => {
-		const result = await scanFileWithStatus(document);
+	const scanFile = async (document: vscode.TextDocument, signal?: AbortSignal): Promise<SemgrepFinding[] | undefined> => {
+		const result = await scanFileWithStatus(document, signal);
+		if (result.cancelled) {
+			void vscode.window.showInformationMessage('BATATS: Scan cancelled. Previous findings were kept.');
+			return undefined;
+		}
 		if (result.error) {
 			void vscode.window.showErrorMessage(`BATATS: ${result.error}`);
 			return undefined;
@@ -138,49 +147,76 @@ export function activate(context: vscode.ExtensionContext): void {
 				return;
 			}
 			await vscode.window.withProgress(
-				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning current file…' },
-				async () => {
-					const findings = await scanFile(document);
-					if (findings) {
-						void vscode.window.showInformationMessage(
-							findings.length ? `BATATS: Found ${findings.length} issue(s).` : 'BATATS: No issues were detected by the currently enabled BATATS rules.',
-						);
+				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning current file…', cancellable: true },
+				async (_, progressToken) => {
+					const controller = new AbortController();
+					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
+					try {
+						const findings = await scanFile(document, controller.signal);
+						if (findings) {
+							void vscode.window.showInformationMessage(
+								findings.length ? `BATATS: Found ${findings.length} issue(s).` : 'BATATS: No issues were detected by the currently enabled BATATS rules.',
+							);
+						}
+					} finally {
+						cancellation.dispose();
 					}
 				},
 			);
 		}),
 		vscode.commands.registerCommand('batats.scanWorkspace', async () => {
-			const folder = vscode.workspace.workspaceFolders?.[0];
-			if (!folder) {
+			const folders = vscode.workspace.workspaceFolders ?? [];
+			if (!folders.length) {
 				void vscode.window.showErrorMessage('BATATS: Open a workspace folder before scanning.');
 				return;
 			}
 			const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
-			const files = await vscode.workspace.findFiles('**/*.py', `{${excludes.join(',')}}`);
+			const excludeGlob = excludes.length ? `{${excludes.join(',')}}` : undefined;
+			const filesByFolder = await Promise.all(folders.map(async (folder) => ({
+				folder,
+				files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.py'), excludeGlob),
+			})));
+			const files = filesByFolder.flatMap((entry) => entry.files);
 			if (!files.length) {
 				void vscode.window.showWarningMessage('BATATS: No supported Python files were found in this workspace.');
 				return;
 			}
 			await vscode.window.withProgress(
-				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning workspace…', cancellable: false },
-				async () => {
+				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning workspace…', cancellable: true },
+				async (_, progressToken) => {
+					const controller = new AbortController();
+					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
 					const token = store.beginScan('workspace', files.length);
+					const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 					status.text = '$(sync~spin) BATATS: Scanning workspace…';
 					try {
-						const findings = await scan(folder.uri.fsPath, excludes);
-						const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 						for (const file of files) {
 							entries.set(file.toString(), { uri: file, findings: [] });
 						}
-						for (const finding of findings) {
-							const filePath = finding.filePath ? path.resolve(folder.uri.fsPath, finding.filePath) : folder.uri.fsPath;
-							if (!isPathInsideWorkspace(filePath, [folder.uri.fsPath])) {
+						const allFindings: SemgrepFinding[] = [];
+						for (const { folder, files: folderFiles } of filesByFolder) {
+							if (!folderFiles.length) {
 								continue;
 							}
-							const uri = vscode.Uri.file(filePath);
-							const entry = entries.get(uri.toString()) ?? { uri, findings: [] };
-							entry.findings.push(finding);
-							entries.set(uri.toString(), entry);
+							if (controller.signal.aborted) {
+								throw new SemgrepScannerError('Semgrep scan was cancelled.', 'cancelled');
+							}
+							const folderFindings = await scan(folder.uri.fsPath, excludes, controller.signal);
+							for (const finding of folderFindings) {
+								const filePath = finding.filePath
+									? resolveSemgrepFindingPath(folder.uri.fsPath, finding.filePath)
+									: folder.uri.fsPath;
+								if (!isPathInsideWorkspace(filePath, [folder.uri.fsPath])) {
+									continue;
+								}
+								const uri = vscode.Uri.file(filePath);
+								const entry = entries.get(uri.toString());
+								if (!entry) {
+									continue;
+								}
+								entry.findings.push(finding);
+								allFindings.push(finding);
+							}
 						}
 						if (!store.replaceWorkspace(entries, token)) {
 							return;
@@ -191,16 +227,22 @@ export function activate(context: vscode.ExtensionContext): void {
 							diagnostics.set(entry.uri, entry.findings.map((finding) => findingToDiagnostic(document, finding)));
 						}
 						store.completeScan(token);
-						const count = findings.length;
+						const count = allFindings.length;
 						void vscode.window.showInformationMessage(
 							count
-								? `BATATS: Workspace scan found ${count} issue(s) in ${files.length} Python file(s).`
-								: `BATATS: No issues were detected by the currently enabled BATATS rules in ${files.length} Python file(s).`,
+								? `BATATS: Workspace scan found ${count} issue(s) in ${files.length} Python file(s) across ${folders.length} folder(s).`
+								: `BATATS: No issues were detected by the currently enabled BATATS rules in ${files.length} Python file(s) across ${folders.length} folder(s).`,
 						);
 					} catch (error) {
+						if (error instanceof SemgrepScannerError && error.kind === 'cancelled') {
+							store.completeScan(token, { error: 'Scan cancelled.' });
+							void vscode.window.showInformationMessage('BATATS: Workspace scan cancelled. Previous findings were kept.');
+							return;
+						}
 						store.completeScan(token, { error: message(error) });
 						void vscode.window.showErrorMessage(`BATATS: ${message(error)}`);
 					} finally {
+						cancellation.dispose();
 						updateStatus();
 					}
 				},

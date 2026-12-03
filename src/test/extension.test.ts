@@ -25,7 +25,7 @@ import {
 	verifyPostFixFindings,
 } from '../fixes/fixService';
 import { createReport } from '../reports/reportService';
-import { parseSemgrepJson, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
 
 class MockSecretStorage implements vscode.SecretStorage {
 	private readonly storeMap = new Map<string, string>();
@@ -143,6 +143,32 @@ suite('BATATS Automated Test Suite', () => {
 				},
 			),
 			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'notFound',
+		);
+	});
+
+	test('resolves Semgrep result paths against each workspace root', () => {
+		assert.strictEqual(
+			resolveSemgrepFindingPath('/workspace/service-a', 'app/main.py'),
+			path.resolve('/workspace/service-a', 'app/main.py'),
+		);
+		assert.strictEqual(
+			resolveSemgrepFindingPath('/workspace/service-b', path.resolve('/workspace/service-b', 'app/main.py')),
+			path.resolve('/workspace/service-b', 'app/main.py'),
+		);
+	});
+
+	test('forwards cancellation to Semgrep and classifies aborted scans', async () => {
+		const controller = new AbortController();
+		await assert.rejects(
+			scanWithSemgrep(
+				{ executable: 'semgrep', rulesPath: 'rules.yml', targetPath: 'file.py', signal: controller.signal },
+				async (_file, _args, options) => {
+					assert.strictEqual(options.signal, controller.signal);
+					controller.abort();
+					throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' });
+				},
+			),
+			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'cancelled',
 		);
 	});
 
