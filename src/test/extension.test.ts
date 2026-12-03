@@ -1188,6 +1188,8 @@ suite('Phase 6 — Independent Security Packs', () => {
 		const uv = parseDependencyManifest('/repo/uv.lock', '[[package]]\nname = "django"\nversion = "5.0.1"\n');
 		assert.deepStrictEqual(uv.map((item) => item.name + '@' + item.version), ['django@5.0.1']);
 		assert.deepStrictEqual(parseDependencyManifest('/repo/pyproject.toml', '[project]\ndependencies = []'), []);
+		const gitPoetry = parseTomlLock('[[package]]\nname = "internal-lib"\nversion = "1.2.3"\nsource = { type = "git", url = "https://example.test/repo.git" }\n', '/repo/poetry.lock');
+		assert.deepStrictEqual(gitPoetry, []);
 	});
 
 	test('queries OSV using package coordinates only and maps vulnerability metadata', async () => {
