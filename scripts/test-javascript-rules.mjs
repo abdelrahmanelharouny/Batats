@@ -19,7 +19,7 @@ const expected = new Set([
 
 function runSemgrep(targetPath) {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, ['--config', rulesPath, '--json', '--no-git-ignore', targetPath], { windowsHide: true });
+    const child = spawn(executable, ['--config', rulesPath, '--json', '--dataflow-traces', '--no-git-ignore', targetPath], { windowsHide: true });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
@@ -43,6 +43,11 @@ for (const rule of expected) {
   assert.ok(found.has(rule), 'Vulnerable JavaScript corpus must trigger ' + rule + '. Actual rule IDs: ' + [...found].join(', '));
 }
 assert.equal(found.size, expected.size, 'Unexpected JavaScript/TypeScript findings appeared in vulnerable corpus.');
+const dataflowRuleIds = ['batats.javascript.command-execution', 'batats.javascript.dom-xss', 'batats.javascript.open-redirect'];
+for (const ruleId of dataflowRuleIds) {
+  const finding = vulnerable.find((item) => String(item.check_id).replace(/^rules\\./, '') === ruleId);
+  assert.ok(finding?.extra?.dataflow_trace?.taint_source && finding?.extra?.dataflow_trace?.taint_sink, 'Expected source-to-sink trace for ' + ruleId);
+}
 
 const secure = await runSemgrep(securePath);
 assert.equal(secure.length, 0, 'Secure JavaScript/TypeScript corpus must produce no findings: ' + secure.map((x) => x.check_id).join(', '));
