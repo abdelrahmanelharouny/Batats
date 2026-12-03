@@ -166,6 +166,10 @@ export async function applyFixProposal(
 	if (!syntax.valid) {
 		throw new Error('The proposed patch failed Python syntax validation: ' + (syntax.message ?? 'invalid Python syntax'));
 	}
+	// Re-check after the asynchronous parser run; the user may have edited the buffer meanwhile.
+	if (document.version !== expectedVersion || document.getText(range) !== proposal.original) {
+		throw new Error('The file changed during patch validation. No edit was applied; generate a new proposal.');
+	}
 	const edit = new vscode.WorkspaceEdit();
 	edit.replace(document.uri, range, proposal.replacement);
 	if (!(await vscode.workspace.applyEdit(edit))) {
