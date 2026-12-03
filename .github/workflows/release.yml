@@ -57,6 +57,9 @@ jobs:
       - name: Validate release metadata and V2 acceptance inputs
         run: npm run test:release
 
+      - name: Test V2 product website
+        run: npm run test:website
+
       - name: Package VS Code extension
         run: npx --yes @vscode/vsce@3 package --out BATATS.vsix
 
