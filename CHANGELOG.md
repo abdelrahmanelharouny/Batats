@@ -4,7 +4,17 @@ All notable changes to the "batats" extension will be documented in this file.
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-## [Unreleased]\n\n### Phase 8 — Java, Go and Deeper Security Analysis\n- Added independent Java and Go Semgrep security packs, VS Code commands/settings, changed-file rescanning and vulnerable/secure regression fixtures.\n- Added Java rules for command execution, JDBC SQL concatenation, unsafe deserialization, XML parser hardening, permissive trust managers and Spring redirects.\n- Added Go rules for shell execution, SQL concatenation, TLS verification bypass, filesystem path handling, weak hashes and HTTP server timeouts.\n- Expanded local Secret Detection with additional provider token formats and entropy-aware credential assignment checks; findings remain masked and local.\n- Added block-aware infrastructure checks for Docker final-stage users, multi-line Terraform ingress, Kubernetes workload hardening defaults and GitHub Actions immutable action references.\n- Extended the GitHub Security Gate and SARIF reporting to Java and Go; documented limits and false-positive/false-negative boundaries.\n\n
+## [Unreleased]
+
+### Phase 8 — Java, Go and Deeper Security Analysis
+- Added independent Java and Go Semgrep security packs, VS Code commands/settings, changed-file rescanning and vulnerable/secure regression fixtures.
+- Added Java rules for command execution, JDBC SQL concatenation, unsafe deserialization, XML parser hardening, permissive trust managers and Spring redirects.
+- Added Go rules for shell execution, SQL concatenation, TLS verification bypass, filesystem path handling, weak hashes and HTTP server timeouts.
+- Expanded local Secret Detection with additional provider token formats and entropy-aware credential assignment checks; findings remain masked and local.
+- Added block-aware infrastructure checks for Docker final-stage users, multi-line Terraform ingress, Kubernetes workload hardening defaults and GitHub Actions immutable action references.
+- Extended the GitHub Security Gate and SARIF reporting to Java and Go; documented limits and false-positive/false-negative boundaries.
+
+
 ### Phase 6 — Expand Security Coverage
 - Added independent, versioned Secret Detection, SCA, Infrastructure Security and JavaScript/TypeScript security packs.
 - Added local, masked secret findings and blocked secret-bearing findings/context from BATATS AI and Copilot source sharing.
