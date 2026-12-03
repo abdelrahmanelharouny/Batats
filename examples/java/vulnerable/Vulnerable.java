@@ -1,6 +1,8 @@
 import java.io.ObjectInputStream;
 import java.sql.Statement;
 import javax.servlet.http.HttpServletRequest;
+import org.xml.sax.InputSource;
+import java.io.StringReader;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.net.ssl.X509TrustManager;
 
@@ -15,12 +17,15 @@ class Vulnerable {
         statement.executeQuery(query);
     }
 
-    void parse(String xml) throws Exception {
+    void parse(HttpServletRequest request) throws Exception {
+        String xml = request.getParameter("xml");
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.newDocumentBuilder().parse(xml);
+        factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
     }
 
     void run(HttpServletRequest request) throws Exception {
+        String runtimeCommand = request.getParameter("runtimeCommand");
+        Runtime.getRuntime().exec(runtimeCommand);
         String userCommand = request.getParameter("command");
         String command = "echo " + userCommand;
         new ProcessBuilder("sh", "-c", command).start();
