@@ -25,6 +25,7 @@ import {
 	verifyPostFixFindings,
 } from '../fixes/fixService';
 import { createReport } from '../reports/reportService';
+import { createSarifLog } from '../reports/sarifService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
 import { CopilotToolService, parseSecurityRuleMetadata, redactSourceForCopilot } from '../copilot/copilotTools';
 
@@ -691,6 +692,66 @@ suite('BATATS Automated Test Suite', () => {
 				assert.ok(report.markdown.includes('batats.python.sql-injection (CWE-89)'));
 				assert.ok(report.markdown.includes('Errors: 1'));
 				assert.ok(!report.markdown.includes('SELECT * FROM'));
+			} finally {
+				store.dispose();
+			}
+		});
+
+		test('exports SARIF 2.1.0 with workspace-relative paths and stable metadata only', () => {
+			const store = new FindingsStore();
+			const root = path.join(os.tmpdir(), 'batats-sarif-report-test');
+			const uri = vscode.Uri.file(path.join(root, 'src', 'app file.py'));
+			const workspaceFolder: vscode.WorkspaceFolder = {
+				uri: vscode.Uri.file(root),
+				name: 'sarif-test',
+				index: 0,
+			};
+			try {
+				const token = store.beginScan('workspace', 1);
+				store.replaceFile(uri, [
+					{
+						ruleId: 'batats.python.sql-injection',
+						message: 'Untrusted input reaches a SQL execution sink.',
+						severity: 'ERROR',
+						category: 'security',
+						cwe: 'CWE-89',
+						confidence: 'HIGH',
+						start: { line: 8, column: 5 },
+						end: { line: 8, column: 73 },
+					},
+					{
+						ruleId: 'batats.python.weak-cryptographic-hash',
+						message: 'A weak cryptographic hash was detected.',
+						severity: 'WARNING',
+						category: 'security',
+						cwe: 'CWE-328',
+						confidence: 'MEDIUM',
+						start: { line: 12, column: 1 },
+						end: { line: 12, column: 24 },
+					},
+				], token);
+				store.completeScan(token);
+
+				const sarif = createSarifLog(store.all(), [workspaceFolder], store.lastScan);
+				assert.strictEqual(sarif.version, '2.1.0');
+				assert.ok(String(sarif.$schema).includes('sarif-2.1.0'));
+				assert.strictEqual(sarif.runs.length, 1);
+				const run = sarif.runs[0];
+				assert.strictEqual(run.tool.driver.name, 'BATATS');
+				assert.strictEqual(run.tool.driver.rules.length, 2);
+				assert.strictEqual(run.results.length, 2);
+				assert.strictEqual(run.results[0].level, 'error');
+				assert.strictEqual(run.results[1].level, 'warning');
+				assert.strictEqual(run.results[0].ruleIndex, 0);
+				assert.strictEqual(run.results[0].locations[0].physicalLocation.artifactLocation.uri, 'src/app%20file.py');
+				assert.strictEqual(run.results[0].locations[0].physicalLocation.artifactLocation.uriBaseId, '%SRCROOT%');
+				assert.strictEqual(run.results[0].locations[0].physicalLocation.region.startLine, 8);
+				assert.strictEqual(run.results[0].properties.cwe, 'CWE-89');
+				assert.ok(run.results[0].partialFingerprints['batats/v1/findingFingerprint']);
+				assert.ok(run.results[0].partialFingerprints.primaryLocationLineHash);
+				assert.strictEqual(run.invocations[0].executionSuccessful, true);
+				assert.ok(!JSON.stringify(sarif).includes('apiKey'));
+				assert.ok(!JSON.stringify(sarif).includes('SELECT * FROM'));
 			} finally {
 				store.dispose();
 			}

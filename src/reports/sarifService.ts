@@ -1,0 +1,149 @@
+import { createHash } from 'crypto';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { ScanSummary, StoredFinding } from '../findings/findingsStore';
+
+const SARIF_SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
+const TOOL_URI = 'https://github.com/abdelrahmanelharouny/Batats';
+
+function levelForSeverity(severity: StoredFinding['severity']): 'error' | 'warning' | 'note' {
+	if (severity === 'ERROR') { return 'error'; }
+	if (severity === 'WARNING') { return 'warning'; }
+	return 'note';
+}
+
+function scoreForSeverity(severity: StoredFinding['severity']): string {
+	if (severity === 'ERROR') { return '8.0'; }
+	if (severity === 'WARNING') { return '5.0'; }
+	return '2.0';
+}
+
+function hash(value: string): string {
+	return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function isInside(root: string, target: string): boolean {
+	const relative = path.relative(root, target);
+	return relative === '' || (
+		relative !== '..'
+		&& !relative.startsWith('..' + path.sep)
+		&& !path.isAbsolute(relative)
+	);
+}
+
+function artifactFor(uri: vscode.Uri, workspaceFolders: readonly vscode.WorkspaceFolder[]): { uri: string; uriBaseId?: string } {
+	const target = path.resolve(uri.fsPath);
+	const matchingRoots = workspaceFolders
+		.map((folder) => path.resolve(folder.uri.fsPath))
+		.filter((root) => isInside(root, target))
+		.sort((left, right) => right.length - left.length);
+
+	if (matchingRoots.length) {
+		const relative = path.relative(matchingRoots[0], target);
+		const safeRelative = relative.split(path.sep).map((segment) => encodeURIComponent(segment)).join('/');
+		return { uri: safeRelative || path.basename(target), uriBaseId: '%SRCROOT%' };
+	}
+
+	return { uri: uri.toString() };
+}
+
+export function createSarifLog(
+	findings: readonly StoredFinding[],
+	workspaceFolders: readonly vscode.WorkspaceFolder[],
+	lastScan?: ScanSummary,
+) {
+	const sortedFindings = [...findings].sort((left, right) => {
+		const leftKey = left.uri.fsPath + '|' + left.start.line + '|' + left.start.column + '|' + left.ruleId;
+		const rightKey = right.uri.fsPath + '|' + right.start.line + '|' + right.start.column + '|' + right.ruleId;
+		return leftKey.localeCompare(rightKey);
+	});
+
+	const ruleIds = [...new Set(sortedFindings.map((finding) => finding.ruleId))].sort();
+	const ruleIndex = new Map(ruleIds.map((ruleId, index) => [ruleId, index]));
+	const ruleById = new Map(sortedFindings.map((finding) => [finding.ruleId, finding]));
+	const rules = ruleIds.map((ruleId) => {
+		const finding = ruleById.get(ruleId)!;
+		const tags = ['security'];
+		if (finding.cwe) { tags.push('external/' + finding.cwe.toLowerCase().replace(/^cwe-/, 'cwe/cwe-')); }
+		return {
+			id: ruleId,
+			name: ruleId,
+			shortDescription: { text: finding.message },
+			fullDescription: { text: finding.message },
+			defaultConfiguration: { level: levelForSeverity(finding.severity) },
+			properties: {
+				tags,
+				'security-severity': scoreForSeverity(finding.severity),
+				precision: finding.confidence?.toLowerCase() ?? 'unknown',
+				category: finding.category ?? 'security',
+				cwe: finding.cwe,
+			},
+		};
+	});
+
+	const results = sortedFindings.map((finding) => {
+		const artifact = artifactFor(finding.uri, workspaceFolders);
+		const locationIdentity = artifact.uri + '|' + finding.start.line + '|' + finding.start.column;
+		const fingerprint = hash(finding.ruleId + '|' + locationIdentity);
+		const lineHash = hash(artifact.uri + '|' + finding.start.line);
+		return {
+			ruleId: finding.ruleId,
+			ruleIndex: ruleIndex.get(finding.ruleId),
+			level: levelForSeverity(finding.severity),
+			message: { text: finding.message },
+			locations: [{
+				physicalLocation: {
+					artifactLocation: artifact,
+					region: {
+						startLine: Math.max(1, finding.start.line),
+						startColumn: Math.max(1, finding.start.column),
+						endLine: Math.max(1, finding.end.line),
+						endColumn: Math.max(1, finding.end.column),
+					},
+				},
+			}],
+			partialFingerprints: {
+				primaryLocationLineHash: lineHash,
+				'batats/v1/findingFingerprint': fingerprint,
+			},
+			properties: {
+				cwe: finding.cwe,
+				confidence: finding.confidence,
+				category: finding.category,
+			},
+		};
+	});
+
+	const invocation = lastScan ? [{
+		executionSuccessful: !lastScan.error,
+		executionStartTimeUtc: lastScan.startedAt,
+		...(lastScan.completedAt ? { endTimeUtc: lastScan.completedAt } : {}),
+		...(lastScan.error ? { toolExecutionNotifications: [{ message: { text: lastScan.error }, level: 'error' }] } : {}),
+	}] : [];
+
+	return {
+		$schema: SARIF_SCHEMA,
+		version: '2.1.0',
+		runs: [{
+			tool: {
+				driver: {
+					name: 'BATATS',
+					informationUri: TOOL_URI,
+					semanticVersion: '1.0.0',
+					rules,
+				},
+			},
+			originalUriBaseIds: { '%SRCROOT%': { uri: './' } },
+			invocations: invocation,
+			results,
+			properties: {
+				batats: {
+					scanScope: lastScan?.scope,
+					filesScanned: lastScan?.filesScanned,
+					generatedAt: new Date().toISOString(),
+					limitations: 'Findings represent matches from the enabled BATATS rules. No findings do not prove that code is secure.',
+				},
+			},
+		}],
+	};
+}
