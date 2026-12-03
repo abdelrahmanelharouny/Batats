@@ -1,10 +1,10 @@
 import * as path from 'path';
-import { FixValidationResult, validateFixSource } from './languageAdapters';
-export { validatePythonSyntax } from './languageAdapters';
 import * as vscode from 'vscode';
 import { FixProposal } from '../ai/aiService';
 import { StoredFinding } from '../findings/findingsStore';
 import { SemgrepFinding } from '../scanner/semgrepScanner';
+import { FixValidationResult, validateFixSource } from './languageAdapters';
+export { validatePythonSyntax } from './languageAdapters';
 
 export const FIX_PREVIEW_SCHEME = 'batats-fix-preview';
 

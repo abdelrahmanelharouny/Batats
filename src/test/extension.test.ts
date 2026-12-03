@@ -963,6 +963,7 @@ suite('BATATS Automated Test Suite', () => {
 			assert.strictEqual(resolveFixLanguage('java', 'Main.java')?.packId, 'java');
 			assert.strictEqual(resolveFixLanguage('go', 'main.go')?.packId, 'go');
 			assert.strictEqual(resolveFixLanguage('yaml', 'pipeline.yml'), undefined);
+			assert.strictEqual(resolveFixLanguage('javascript', 'mismatch.ts'), undefined);
 		});
 
 		test('validates JavaScript and TypeScript syntax without executing source', async () => {
@@ -991,6 +992,15 @@ suite('BATATS Automated Test Suite', () => {
 			assert.strictEqual(invalid.valid, false);
 		});
 
+		test('fails closed when a required validator is missing or the source exceeds the safety limit', async () => {
+			const missingGo = await validateFixSource('go', 'missing.go', 'package main\n', { gofmtPath: path.join(os.tmpdir(), 'batats-gofmt-that-does-not-exist') });
+			assert.strictEqual(missingGo.valid, false);
+			assert.ok(missingGo.message?.includes('Could not start'));
+			const oversized = await validateFixSource('javascript', 'oversized.js', 'x'.repeat(2 * 1024 * 1024 + 1));
+			assert.strictEqual(oversized.valid, false);
+			assert.ok(oversized.message?.includes('2 MiB'));
+		});
+
 		test('refuses rollback when a user has edited the applied candidate', async () => {
 			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-rollback-conflict-'));
 			const targetPath = path.join(tempDir, 'app.py');
@@ -999,22 +1009,28 @@ suite('BATATS Automated Test Suite', () => {
 				await fs.writeFile(targetPath, original, 'utf8');
 				const document = await vscode.workspace.openTextDocument(vscode.Uri.file(targetPath));
 				const applied = 'print("approved")\n';
+				const appliedEdit = new vscode.WorkspaceEdit();
+				appliedEdit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length)), applied);
+				assert.strictEqual(await vscode.workspace.applyEdit(appliedEdit), true);
+				assert.strictEqual(await document.save(), true);
 				const receipt = {
 					uri: document.uri,
 					originalText: original,
 					appliedText: applied,
-					appliedVersion: document.version + 1,
+					appliedVersion: document.version,
 					language: 'python',
 					validation: { valid: true, language: 'python' as const, validator: 'test parser' },
 				};
-				await fs.writeFile(targetPath, applied, 'utf8');
 				const changed = 'print("newer user edit")\n';
-				await fs.writeFile(targetPath, changed, 'utf8');
-				const latest = await vscode.workspace.openTextDocument(vscode.Uri.file(targetPath));
+				const userEdit = new vscode.WorkspaceEdit();
+				userEdit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length)), changed);
+				assert.strictEqual(await vscode.workspace.applyEdit(userEdit), true);
+				assert.strictEqual(await document.save(), true);
 				await assert.rejects(
-					rollbackFixProposal(latest, receipt),
+					rollbackFixProposal(document, receipt),
 					(err: unknown) => err instanceof Error && err.message.includes('Rollback refused'),
 				);
+				assert.strictEqual(document.getText(), changed);
 				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), changed);
 			} finally {
 				await fs.rm(tempDir, { recursive: true, force: true });

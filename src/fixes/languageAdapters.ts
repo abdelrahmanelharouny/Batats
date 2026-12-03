@@ -49,10 +49,12 @@ export const FIX_LANGUAGE_PROFILES: readonly FixLanguageProfile[] = [
 
 export function resolveFixLanguage(languageId: string, fileName: string): FixLanguageProfile | undefined {
 	const normalizedLanguageId = languageId.toLowerCase();
-	const byLanguageId = FIX_LANGUAGE_PROFILES.find((profile) => profile.languageIds.includes(normalizedLanguageId));
-	if (byLanguageId) { return byLanguageId; }
 	const extension = path.extname(fileName).toLowerCase();
-	return FIX_LANGUAGE_PROFILES.find((profile) => profile.extensions.includes(extension));
+	const byLanguageId = FIX_LANGUAGE_PROFILES.find((profile) => profile.languageIds.includes(normalizedLanguageId));
+	const byExtension = FIX_LANGUAGE_PROFILES.find((profile) => profile.extensions.includes(extension));
+	// A contradictory editor language and file extension is ambiguous, so never generate or apply a patch.
+	if (byLanguageId && byExtension && byLanguageId.language !== byExtension.language) { return undefined; }
+	return byExtension ?? byLanguageId;
 }
 
 interface ProcessResult {
