@@ -21,7 +21,7 @@ const normalizeRuleId = (value) => String(value).startsWith('rules.') ? String(v
 
 function runSemgrep(targetPath) {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, ['--config', rulesPath, '--json', '--dataflow-traces', '--no-git-ignore', targetPath], { windowsHide: true });
+    const child = spawn(executable, ['scan', '--config', rulesPath, '--json', '--dataflow-traces', '--no-git-ignore', targetPath], { windowsHide: true });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
