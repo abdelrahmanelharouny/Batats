@@ -81,6 +81,8 @@ interface DashboardSnapshot {
 	delta: { added: number; resolved: number };
 	scan?: { scope: string; status: string; startedAt: string; completedAt?: string; filesScanned: number; error?: string };
 	suppressionCount: number;
+	changedFiles: number;
+	recentScans: Array<{ scope: string; status: string; startedAt: string; completedAt?: string; filesScanned: number }>;
 }
 
 export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -152,6 +154,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			delta: { ...this.store.lastDelta },
 			...(scan ? { scan: { ...scan } } : {}),
 			suppressionCount: this.suppressions.all().length,
+			changedFiles: this.store.changedFiles().length,
+			recentScans: this.store.recentScans.map((item) => ({ scope: item.scope, status: item.status, startedAt: item.startedAt, completedAt: item.completedAt, filesScanned: item.filesScanned })),
 		};
 	}
 
@@ -171,7 +175,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		}
 		if (message.type !== 'action' || typeof message.action !== 'string') { return; }
 		const allowed = new Set([
-			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'exportReport',
+			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'rescanChangedFiles', 'exportReport',
 			'openFinding', 'explainFinding', 'generateSecureFix', 'suppressFinding',
 			'unsuppressFinding', 'refresh',
 		]);
@@ -182,6 +186,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				scanWorkspace: 'batats.scanWorkspace',
 				scanCurrentFile: 'batats.scanCurrentFile',
 				scanFolder: 'batats.scanFolder',
+				rescanChangedFiles: 'batats.rescanChangedFiles',
 				exportReport: 'batats.exportReport',
 			};
 			if (commandMap[message.action]) {
@@ -228,7 +233,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 </head>
 <body>
 <header><img src="${mascot}" alt="BATATS mascot"><div><h1>BATATS Security</h1><small>Local-first Python security overview</small></div></header>
-<div class="toolbar"><button data-action="scanCurrentFile">Scan Current File</button><button data-action="scanWorkspace">Scan Workspace</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="exportReport">Export Report</button></div>
+<div class="toolbar"><button data-action="scanCurrentFile">Quick Scan</button><button data-action="scanWorkspace">Workspace Scan</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="exportReport">Export Report</button></div>
 <div id="overview"><div class="muted">Loading security overview…</div></div>
 <div class="section-title">Findings Explorer</div>
 <div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
@@ -249,14 +254,14 @@ function renderOverview() {
  const score = snapshot.score === null ? '—' : snapshot.score + '/100';
  $('overview').innerHTML = `
  <div class="metrics">
-  <div class="metric"><strong>${snapshot.total}</strong><span>Total findings</span></div><div class="metric"><strong>${snapshot.suppressionCount}</strong><span>Suppressed / accepted</span></div>
+  <div class="metric"><strong>${snapshot.total}</strong><span>Total findings</span></div><div class="metric"><strong>${snapshot.suppressionCount}</strong><span>Suppressed / accepted</span></div><div class="metric"><strong>${snapshot.changedFiles}</strong><span>Changed since last scan</span></div>
   <div class="metric"><strong class="error">${snapshot.counts.ERROR}</strong><span>Errors</span></div><div class="metric"><strong class="warning">${snapshot.counts.WARNING}</strong><span>Warnings</span></div>
   <div class="metric"><strong class="info">${snapshot.counts.INFO}</strong><span>Information</span></div><div class="metric"><strong>+${snapshot.delta.added} / −${snapshot.delta.resolved}</strong><span>New / resolved since previous scan</span></div>
  </div>
  <div class="score"><div><strong>Rule signal</strong><p>100 − (Errors × 15) − (Warnings × 6) − (Info × 2)</p></div><strong>${score}</strong></div>
  <div class="section-title">Workspace scan</div>
- <div class="scan-info">${scan ? `${esc(scan.status.toUpperCase())} · ${esc(scan.scope)} · ${scan.filesScanned} file(s)<br>Started ${esc(new Date(scan.startedAt).toLocaleString())}${scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : ''}${scan.error ? '<br>' + esc(scan.error) : ''}` : 'No scan recorded yet. Run a local scan to populate this dashboard.'}</div>
- <div class="section-title">Findings by category</div><div class="chips">${snapshot.categoryCounts.length ? snapshot.categoryCounts.map((x) => '<span class="chip">' + esc(x.category) + ': ' + x.count + '</span>').join('') : '<span class="muted">No category data</span>'}</div>`;
+ <div class="scan-info">${scan ? `${esc(scan.status.toUpperCase())} · ${esc(scan.scope)} · ${scan.filesScanned} file(s)<br>Started ${esc(new Date(scan.startedAt).toLocaleString())}${scan.status === 'running' ? '<br>Progress: ' + (scan.completedFiles ?? 0) + ' / ' + scan.filesScanned + (scan.currentTarget ? ' · ' + esc(scan.currentTarget) : '') + ' · Potato patrol active' : ''}${scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : ''}${scan.error ? '<br>' + esc(scan.error) : ''}` : 'No scan recorded yet. Run a local scan to populate this dashboard.'}</div>
+ <div class="section-title">Recent scans</div><div class="scan-info">${snapshot.recentScans.length ? snapshot.recentScans.slice(0, 4).map((item) => esc(item.status.toUpperCase()) + ' · ' + esc(item.scope) + ' · ' + item.filesScanned + ' file(s) · ' + esc(new Date(item.startedAt).toLocaleString())).join('<br>') : 'No scan history yet.'}</div><div class="section-title">Findings by category</div><div class="chips">${snapshot.categoryCounts.length ? snapshot.categoryCounts.map((x) => '<span class="chip">' + esc(x.category) + ': ' + x.count + '</span>').join('') : '<span class="muted">No category data</span>'}</div>`;
 }
 function renderFindings() {
  if (!snapshot) return;
