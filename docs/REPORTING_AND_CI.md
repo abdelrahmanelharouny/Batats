@@ -62,7 +62,7 @@ The gate evaluates SARIF already produced by the scanner; it does not run Semgre
 
 ## Changed-file scanning
 
-In the editor, **BATATS: Re-scan Changed Files** was expanded to target previously scanned changed files across the enabled local packs: Python, JavaScript/TypeScript, secret and infrastructure scanning. A changed dependency manifest triggers a fresh OSV consent prompt before SCA is queried again. Failed or cancelled scans keep prior results for the affected pack.
+In the editor, **BATATS: Re-scan Changed Files** was expanded to target previously scanned changed files across the enabled local packs: Python, JavaScript/TypeScript, Java, Go, secret and infrastructure scanning. A changed dependency manifest triggers a fresh OSV consent prompt before SCA is queried again. Failed or cancelled scans keep prior results for the affected pack.
 
 The GitHub Security Gate currently runs full repository Python, JavaScript/TypeScript, Java and Go SAST passes, not a partial upload, so GitHub Code Scanning receives a complete analysis for those language packs. It deliberately excludes vulnerable/secure test fixtures, docs, scripts, website assets, build output and generated reports. Secret and infrastructure packs are currently run locally in the extension; the CI workflow does not claim those two checks ran unless a later CI pack job is explicitly added.
 
