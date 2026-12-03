@@ -142,7 +142,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		});
 		const scan = this.store.lastScan;
 		// Rule-weighted signal only: never a probability or a claim that the project is secure.
-		const score = scan?.status === 'complete'
+		const score = scan?.status === 'complete' && scan.scope === 'workspace'
 			? Math.max(0, 100 - counts.ERROR * 15 - counts.WARNING * 6 - counts.INFO * 2)
 			: null;
 		return {
@@ -279,7 +279,7 @@ function renderOverview() {
   <div class="metric"><strong class="info">${snapshot.counts.INFO}</strong><span>Information</span></div><div class="metric"><strong>+${snapshot.delta.added} / −${snapshot.delta.resolved}</strong><span>New / resolved since previous scan</span></div>
  </div>
  <div class="score"><div><strong>Security score · heuristic</strong><p>100 − (Errors × 15) − (Warnings × 6) − (Info × 2)</p></div><strong>${score}</strong></div>
- <div class="section-title">Workspace scan</div>
+ <div class="section-title">Last scan</div>
  <div class="scan-info">${scan ? `${esc(scan.status.toUpperCase())} · ${esc(scan.scope)} · ${scan.filesScanned} file(s)<br>Started ${esc(new Date(scan.startedAt).toLocaleString())}${scan.status === 'running' ? '<br>Progress: ' + (scan.completedFiles ?? 0) + ' / ' + scan.filesScanned + (scan.currentTarget ? ' · ' + esc(scan.currentTarget) : '') + ' · Potato patrol active' : ''}${scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : ''}${scan.error ? '<br>' + esc(scan.error) : ''}` : 'No scan recorded yet. Run a local scan to populate this dashboard.'}</div>
  <div class="section-title">Recent scans</div><div class="scan-info">${snapshot.recentScans.length ? snapshot.recentScans.slice(0, 4).map((item) => esc(item.status.toUpperCase()) + ' · ' + esc(item.scope) + ' · ' + item.filesScanned + ' file(s) · ' + esc(new Date(item.startedAt).toLocaleString())).join('<br>') : 'No scan history yet.'}</div><div class="section-title">Findings by category</div><div class="chips">${snapshot.categoryCounts.length ? snapshot.categoryCounts.map((x) => '<span class="chip">' + esc(x.category) + ': ' + x.count + '</span>').join('') : '<span class="muted">No category data</span>'}</div>`;
 }
