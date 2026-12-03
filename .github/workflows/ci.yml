@@ -65,6 +65,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Test V2 product website
+        run: npm run test:website
+
       - name: Test Semgrep rules
         if: matrix.os != 'macos-15-intel'
         run: npm run test:rules
