@@ -18,6 +18,8 @@ import {
 import { exportReport } from './reports/reportService';
 import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
 import { registerCopilotTools } from './copilot/copilotTools';
+import { DashboardViewProvider } from './ui/dashboard';
+import { BatatsCodeActionProvider, BatatsCodeLensProvider } from './ui/codeActions';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -26,7 +28,10 @@ export function activate(context: vscode.ExtensionContext): void {
 	const status = vscode.window.createStatusBarItem('batats.status', vscode.StatusBarAlignment.Left, 100);
 	const ai = new AiService(context.secrets);
 	const previewProvider = new FixPreviewContentProvider();
-	status.command = 'batats.scanWorkspace';
+	const dashboard = new DashboardViewProvider(context.extensionUri, store, context);
+	const codeActions = new BatatsCodeActionProvider(store);
+	const codeLenses = new BatatsCodeLensProvider(store);
+	status.command = 'batats.scanUsingProfile';
 	status.show();
 
 	context.subscriptions.push(
@@ -35,8 +40,14 @@ export function activate(context: vscode.ExtensionContext): void {
 		tree,
 		status,
 		previewProvider,
+		dashboard,
+		codeActions,
+		codeLenses,
 		vscode.workspace.registerTextDocumentContentProvider(FIX_PREVIEW_SCHEME, previewProvider),
 		vscode.window.registerTreeDataProvider('batats.findings', tree),
+		vscode.window.registerWebviewViewProvider('batats.dashboard', dashboard, { webviewOptions: { retainContextWhenHidden: true } }),
+		vscode.languages.registerCodeActionsProvider({ language: 'python', scheme: 'file' }, codeActions, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, codeLenses),
 	);
 
 	const updateStatus = () => {
@@ -174,8 +185,9 @@ export function activate(context: vscode.ExtensionContext): void {
 				},
 			);
 		}),
-		vscode.commands.registerCommand('batats.scanWorkspace', async () => {
-			const folders = vscode.workspace.workspaceFolders ?? [];
+		vscode.commands.registerCommand('batats.scanWorkspace', async (selectedFolder?: vscode.WorkspaceFolder) => {
+			const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
+			const folders = selectedFolder ? workspaceFolders.filter((folder) => folder.uri.toString() === selectedFolder.uri.toString()) : workspaceFolders;
 			if (!folders.length) {
 				void vscode.window.showErrorMessage('BATATS: Open a workspace folder before scanning.');
 				return;
@@ -193,7 +205,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			}
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning workspace…', cancellable: true },
-				async (_, progressToken) => {
+				async (progress, progressToken) => {
 					const controller = new AbortController();
 					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
 					const token = store.beginScan('workspace', files.length);
@@ -204,6 +216,7 @@ export function activate(context: vscode.ExtensionContext): void {
 							entries.set(file.toString(), { uri: file, findings: [] });
 						}
 						const allFindings: SemgrepFinding[] = [];
+						let completedFiles = 0;
 						for (const { folder, files: folderFiles } of filesByFolder) {
 							if (!folderFiles.length) {
 								continue;
@@ -212,6 +225,8 @@ export function activate(context: vscode.ExtensionContext): void {
 								throw new SemgrepScannerError('Semgrep scan was cancelled.', 'cancelled');
 							}
 							const folderFindings = await scan(folder.uri.fsPath, excludes, controller.signal);
+							completedFiles += folderFiles.length;
+							progress.report({ increment: files.length ? (folderFiles.length / files.length) * 100 : 0, message: 'Scanned ' + completedFiles + ' of ' + files.length + ' Python files' });
 							for (const finding of folderFindings) {
 								const filePath = finding.filePath
 									? resolveSemgrepFindingPath(folder.uri.fsPath, finding.filePath)
@@ -256,6 +271,42 @@ export function activate(context: vscode.ExtensionContext): void {
 						updateStatus();
 					}
 				},
+			);
+		}),
+
+		vscode.commands.registerCommand('batats.openDashboard', () => vscode.commands.executeCommand('workbench.view.extension.batats')),
+		vscode.commands.registerCommand('batats.scanFolder', async () => {
+			const folders = vscode.workspace.workspaceFolders ?? [];
+			if (!folders.length) { void vscode.window.showWarningMessage('BATATS: Open a workspace folder first.'); return; }
+			const selected = folders.length === 1 ? folders[0] : await vscode.window.showQuickPick(
+				folders.map((folder) => ({ label: folder.name, description: folder.uri.fsPath, folder })),
+				{ placeHolder: 'Select a workspace folder to scan' },
+			);
+			if (selected) { await vscode.commands.executeCommand('batats.scanWorkspace', 'folder' in selected ? selected.folder : selected); }
+		}),
+		vscode.commands.registerCommand('batats.selectScanProfile', async () => {
+			const selected = await vscode.window.showQuickPick([
+				{ label: 'Quick — active Python file', value: 'quick' },
+				{ label: 'Workspace — all open workspace folders', value: 'workspace' },
+			], { placeHolder: 'Choose the default BATATS scan profile' });
+			if (selected) {
+				await vscode.workspace.getConfiguration('batats').update('scanProfile', selected.value, vscode.ConfigurationTarget.Global);
+				void vscode.window.showInformationMessage('BATATS: Default scan profile set to ' + selected.value + '.');
+			}
+		}),
+		vscode.commands.registerCommand('batats.scanUsingProfile', () => {
+			const profile = vscode.workspace.getConfiguration('batats').get<string>('scanProfile', 'workspace');
+			return vscode.commands.executeCommand(profile === 'quick' ? 'batats.scanCurrentFile' : 'batats.scanWorkspace');
+		}),
+		vscode.commands.registerCommand('batats.showAiUsage', () => {
+			const usage = ai.usageSummary;
+			const last = ai.lastUsage;
+			void vscode.window.showInformationMessage(
+				'BATATS AI session usage — requests: ' + usage.requests
+				+ ', failures: ' + usage.failures
+				+ ', tokens (reported by provider): ' + usage.totalTokens
+				+ ', average latency: ' + usage.averageLatencyMs + ' ms'
+				+ (last?.totalTokens === undefined ? '' : ', last request tokens: ' + last.totalTokens),
 			);
 		}),
 		vscode.commands.registerCommand('batats.refreshFindings', () => tree.refresh()),
