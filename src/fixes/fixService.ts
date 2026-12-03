@@ -163,9 +163,19 @@ export async function applyFixProposal(
 	if (!(await vscode.workspace.applyEdit(edit))) {
 		throw new Error('VS Code could not apply the approved fix.');
 	}
+	const appliedText = document.getText();
+	const appliedVersion = document.version;
+	if (appliedText !== proposedDocument) {
+		throw new Error('The document changed while the approved patch was being applied. BATATS will not overwrite the newer content.');
+	}
 	try {
 		if (!(await document.save())) { throw new Error('VS Code could not save the modified file.'); }
 	} catch (error) {
+		// Restore only when the buffer is still byte-for-byte the candidate BATATS applied.
+		// A concurrent user edit must never be replaced with the stale original snapshot.
+		if (document.version !== appliedVersion || document.getText() !== appliedText) {
+			throw new Error('The fix could not be saved, and the document changed during the save attempt. BATATS refused automatic restoration to protect newer user edits. Review the current buffer and save or revert it manually.');
+		}
 		try {
 			await replaceWholeDocument(document, originalText);
 		} catch (rollbackError) {
@@ -173,7 +183,10 @@ export async function applyFixProposal(
 		}
 		throw new Error('The fix could not be saved. BATATS restored the original document: ' + (error instanceof Error ? error.message : String(error)));
 	}
-	return { uri: document.uri, originalText, appliedText: document.getText(), appliedVersion: document.version, language: syntax.language, validation: syntax };
+	if (document.version !== appliedVersion || document.getText() !== appliedText) {
+		throw new Error('The document changed while the patch was being saved. BATATS preserved the newer content; review the resulting buffer before continuing.');
+	}
+	return { uri: document.uri, originalText, appliedText, appliedVersion, language: syntax.language, validation: syntax };
 }
 
 /** Restores the original document only while the applied candidate is still unchanged. */
