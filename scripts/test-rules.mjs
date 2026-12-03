@@ -11,14 +11,14 @@ const securePath = path.join(root, 'examples', 'secure');
 
 const rulesSource = await readFile(rulesPath, 'utf8');
 const ruleBlocks = rulesSource.split(/^  - id: /m).slice(1);
-const ruleIds = ruleBlocks.map((block) => block.split(/\\r?\\n/, 1)[0].trim());
+const ruleIds = ruleBlocks.map((block) => block.split(/\r?\n/, 1)[0].trim());
 if (ruleIds.length !== 17 || new Set(ruleIds).size !== 17) {
 	throw new Error(`Expected 17 unique security rules, found ${ruleIds.length}.`);
 }
 for (const [index, block] of ruleBlocks.entries()) {
 	const required = ['category', 'cwe', 'confidence', 'remediation'];
 	const missing = required.filter((field) => !new RegExp(`^\\s+${field}:`, 'm').test(block));
-	if (missing.length > 0 || !/^\\s+confidence: (HIGH|MEDIUM|LOW)\\s*$/m.test(block)) {
+	if (missing.length > 0 || !/^\s+confidence: (HIGH|MEDIUM|LOW)\s*$/m.test(block)) {
 		throw new Error(`Rule ${ruleIds[index]} has incomplete or invalid metadata: ${missing.join(', ') || 'confidence'}.`);
 	}
 }
@@ -41,6 +41,10 @@ const expectedFindings = [
 	['advanced_security.py', 'batats.python.django-idor-direct-lookup', 'WARNING', 'CWE-639'],
 	['advanced_security.py', 'batats.python.flask-debug-enabled', 'WARNING', 'CWE-489'],
 	['advanced_security.py', 'batats.python.insecure-random-token', 'WARNING', 'CWE-330'],
+	['framework_sources.py', 'batats.python.sql-injection', 'ERROR', 'CWE-89'],
+	['framework_sources.py', 'batats.python.os-command-injection', 'ERROR', 'CWE-78'],
+	['framework_sources.py', 'batats.python.path-traversal', 'ERROR', 'CWE-22'],
+	['framework_sources.py', 'batats.python.unsafe-deserialization', 'ERROR', 'CWE-502'],
 ];
 
 function runSemgrep(target) {
@@ -54,6 +58,10 @@ function runSemgrep(target) {
 		child.on('close', (code) => {
 			try {
 				const result = JSON.parse(stdout);
+				if (code !== 0) {
+					reject(new Error(`Semgrep exited with code ${code}: ${stderr || stdout}`));
+					return;
+				}
 				if (Array.isArray(result.errors) && result.errors.length > 0) {
 					reject(new Error(`Semgrep reported rule errors: ${JSON.stringify(result.errors)}`));
 					return;
