@@ -154,7 +154,7 @@
       },
       {
         "command": "batats.rescanChangedFiles",
-        "title": "BATATS: Re-scan Changed Python Files"
+        "title": "BATATS: Re-scan Changed Files"
       },
       {
         "command": "batats.scanSecurityPacks",
