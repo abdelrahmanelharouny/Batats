@@ -929,6 +929,10 @@ suite('BATATS Automated Test Suite', () => {
 							category: 'security',
 							cwe: 'CWE-89',
 							confidence: 'HIGH',
+							analysisMode: 'taint',
+							sourceType: 'HTTP request query',
+							sinkType: 'JDBC SQL execution',
+							dataflow: { source: { line: 3, column: 12 }, intermediate: [{ line: 5, column: 9 }], sink: { line: 8, column: 5 } },
 							start: { line: 8, column: 5 },
 							end: { line: 8, column: 73 },
 						},
@@ -952,6 +956,10 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(parsed.findings[0].ruleId, 'batats.python.sql-injection');
 				assert.strictEqual(parsed.findings[0].cwe, 'CWE-89');
 				assert.strictEqual(parsed.findings[0].line, 8);
+				assert.strictEqual(parsed.findings[0].analysisMode, 'taint');
+				assert.strictEqual((parsed.findings[0].dataflow as { source: { line: number }; sink: { line: number } }).source.line, 3);
+				assert.strictEqual(parsed.findings[0].sourceType, 'HTTP request query');
+				assert.ok(report.markdown.includes('source: HTTP request query → sink: JDBC SQL execution'));
 				assert.strictEqual(parsed.findings[0].snippet, undefined);
 				assert.ok(!report.json.includes('apiKey'));
 				assert.ok(!report.json.includes('SELECT * FROM'));
@@ -1348,6 +1356,10 @@ suite('Phase 7 — Baseline and Professional Reporting', () => {
 			ruleId: 'batats.javascript.dom-xss',
 			message: '<script>alert("unsafe")</script>',
 			packId: 'javascript',
+			analysisMode: 'taint',
+			sourceType: 'HTTP request query',
+			sinkType: 'DOM innerHTML assignment',
+			dataflow: { source: { line: 3, column: 10 }, intermediate: [], sink: { line: 5, column: 2 } },
 		});
 		try {
 			const token = store.beginScan('workspace', 1);
@@ -1357,6 +1369,8 @@ suite('Phase 7 — Baseline and Professional Reporting', () => {
 			assert.ok(html.includes('gsk_••••••••••••3456'));
 			assert.ok(!html.includes('<script>alert'));
 			assert.ok(html.includes('&lt;script&gt;'));
+			assert.ok(html.includes('DOM innerHTML assignment'));
+			assert.ok(html.includes('source 3:10 → sink 5:2'));
 			assert.ok(!html.includes('<script>'));
 			assert.ok(!html.includes('https://fonts.googleapis.com'));
 			assert.ok(!html.includes('SELECT * FROM'));
