@@ -20,7 +20,7 @@ Detection is local and deterministic through Semgrep. A finding indicates a conf
 | Hard-coded auth secret | CWE-798 | Error | Medium | request headers |
 | Django direct object lookup / IDOR review | CWE-639 | Warning | Low | Django ORM |
 | Flask debug enabled | CWE-489 | Warning | High | Flask |
-| Insecure token randomness | CWE-330 | Warning | Medium | random |
+| Insecure token randomness | CWE-330 | Warning | Medium | random calls assigned to token/secret/session-like identifiers |
 
 ## Framework-aware coverage
 
@@ -32,4 +32,4 @@ High confidence means a direct dangerous API or configuration was matched. Mediu
 
 ## Validation and known limitations
 
-Run `npm run test:rules` with Semgrep installed. The regression corpus asserts rule ID, severity, and CWE for vulnerable samples and requires zero findings in the paired secure corpus. This is a regression benchmark, not a universal precision/recall measurement. Custom wrappers, framework versions, dynamic dispatch, and validation outside the matched function can produce false negatives or false positives.
+Run `npm run test:rules` with Semgrep installed. The regression corpus asserts rule ID, severity, and CWE for vulnerable samples and requires zero findings in the paired secure corpus. This is a regression benchmark, not a universal precision/recall measurement. Token-randomness detection is identifier-based and can miss values whose variable names do not indicate security use; ordinary random values are intentionally excluded. Custom wrappers, framework versions, dynamic dispatch, and validation outside the matched function can produce false negatives or false positives.

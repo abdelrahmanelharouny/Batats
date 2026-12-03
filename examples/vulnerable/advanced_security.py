@@ -34,4 +34,5 @@ def debug_server():
     app.run(debug=True)
 
 def token():
-    return random.randint(100000, 999999)
+    generated_token = random.randint(100000, 999999)
+    return generated_token

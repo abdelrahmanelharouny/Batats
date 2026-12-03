@@ -299,3 +299,6 @@ rules:
           - pattern: $TOKEN = random.randint(...)
           - pattern: $TOKEN = random.choice(...)
           - pattern: $TOKEN = random.randrange(...)
+      - metavariable-regex:
+          metavariable: $TOKEN
+          regex: (?i).*(token|secret|session|nonce|otp|verification.?code|reset.?code|api.?key).*

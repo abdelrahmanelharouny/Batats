@@ -1,3 +1,4 @@
+import random
 import secrets
 import requests
 from flask import Flask, redirect, render_template
@@ -36,3 +37,8 @@ def server():
 
 def token():
     return secrets.token_urlsafe(32)
+
+
+def non_security_random_value():
+    sample_index = random.randint(0, 9)
+    return sample_index
