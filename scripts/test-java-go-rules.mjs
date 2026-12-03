@@ -29,7 +29,7 @@ const expected = [
 function scan(files) {
   const args = ['scan', '--config', 'rules/java-security.yml', '--config', 'rules/go-security.yml', '--json', '--dataflow-traces', '--quiet', ...files.map((entry) => entry[1])];
   const output = execFileSync(executable, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  return JSON.parse(output).results.map((item) => item.check_id.replace(/^rules\./, ''));
+  return JSON.parse(output).results;
 }
 
 const vulnerableResults = scan(vulnerable);
