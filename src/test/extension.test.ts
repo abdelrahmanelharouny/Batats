@@ -66,8 +66,8 @@ class MockSecretStorage implements vscode.SecretStorage {
 class MockMemento implements vscode.Memento {
 	private readonly values = new Map<string, unknown>();
 	keys(): readonly string[] { return [...this.values.keys()]; }
-	get<T>(key: string, defaultValue?: T): T | undefined {
-		return this.values.has(key) ? this.values.get(key) as T : defaultValue;
+	get<T>(key: string, defaultValue?: T): T {
+		return (this.values.has(key) ? this.values.get(key) : defaultValue) as T;
 	}
 	async update(key: string, value: unknown): Promise<void> { this.values.set(key, value); }
 }
