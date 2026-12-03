@@ -8,7 +8,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ### Phase 8 — Java, Go and Deeper Security Analysis
 - Added independent Java and Go Semgrep security packs, VS Code commands/settings, changed-file rescanning and vulnerable/secure regression fixtures.
-- Added Java rules for command execution, JDBC SQL concatenation, unsafe deserialization, XML parser hardening, permissive trust managers and Spring redirects.
+- Added Java rules for command execution, JDBC SQL concatenation, unsafe deserialization, XML parser hardening review, permissive trust managers and Spring redirects.
 - Added Go rules for shell execution, SQL concatenation, TLS verification bypass, filesystem path handling, weak hashes and HTTP server timeouts.
 - Expanded local Secret Detection with additional provider token formats and entropy-aware credential assignment checks; findings remain masked and local.
 - Added block-aware infrastructure checks for Docker final-stage users, multi-line Terraform ingress, Kubernetes workload hardening defaults and GitHub Actions immutable action references.
