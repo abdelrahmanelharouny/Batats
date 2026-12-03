@@ -23,6 +23,7 @@ import {
 	FixPreviewContentProvider,
 	isPathInsideWorkspace,
 	rangeForFinding,
+	validatePythonSyntax,
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from '../fixes/fixService';
@@ -635,6 +636,14 @@ suite('BATATS Automated Test Suite', () => {
 			}
 		});
 
+		test('validates whole-file Python syntax without executing the proposed source', async () => {
+			const valid = await validatePythonSyntax('def safe_query(value):\\n    return value\\n');
+			assert.strictEqual(valid.valid, true);
+			const invalid = await validatePythonSyntax('def broken(:\\n    pass\\n');
+			assert.strictEqual(invalid.valid, false);
+			assert.ok(invalid.message);
+		});
+
 		test('verifies before/after scan comparisons across resolved, remains, new findings, and scanner failure', () => {
 			const sqlFinding: SemgrepFinding = {
 				ruleId: 'batats.python.sql-injection',
@@ -660,6 +669,8 @@ suite('BATATS Automated Test Suite', () => {
 
 			const remains = verifyPostFixFindings(sqlFinding, [sqlFinding], [sqlFinding]);
 			assert.strictEqual(remains.status, 'remains');
+			const shifted = { ...sqlFinding, start: { ...sqlFinding.start, line: 40 }, end: { ...sqlFinding.end, line: 40 } };
+			assert.strictEqual(verifyPostFixFindings(sqlFinding, [sqlFinding], [shifted]).status, 'remains');
 			assert.strictEqual(remains.targetRemoved, false);
 
 			const introduced = verifyPostFixFindings(sqlFinding, [sqlFinding], [hashFinding]);
