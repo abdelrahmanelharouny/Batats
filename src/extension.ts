@@ -454,7 +454,7 @@ export function activate(context: vscode.ExtensionContext): void {
 						);
 
 						const choice = await vscode.window.showInformationMessage(
-							`${proposal.explanation}\n\nSecurity improvement: ${proposal.securityImprovement}\nCompatibility: ${proposal.compatibilityImpact}`,
+							`${proposal.explanation}\n\nSecurity improvement: ${proposal.securityImprovement}\nWhy this is safer: ${proposal.whySafe}\nCompatibility: ${proposal.compatibilityImpact}\nValidation checklist: ${proposal.validationChecklist}`,
 							{ modal: true },
 							'Apply Fix',
 							'Discard',
