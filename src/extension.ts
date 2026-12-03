@@ -234,6 +234,8 @@ export function activate(context: vscode.ExtensionContext): void {
 							if (controller.signal.aborted) {
 								throw new SemgrepScannerError('Semgrep scan was cancelled.', 'cancelled');
 							}
+							store.updateScanProgress(token, completedFiles, folder.name);
+							progress.report({ increment: 0, message: 'Semgrep is analysing ' + folder.name + ' (' + folderFiles.length + ' Python files)' });
 							const folderFindings = await scan(folder.uri.fsPath, excludes, controller.signal);
 							completedFiles += folderFiles.length;
 							store.updateScanProgress(token, completedFiles, folder.name);
