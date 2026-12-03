@@ -264,6 +264,7 @@ export class CopilotToolService {
 				cwe: finding.cwe,
 				confidence: finding.confidence,
 				analysis_mode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				dataflow_trace_status: finding.dataflowTraceStatus ?? (finding.dataflow ? 'available' : (finding.analysisMode === 'taint' ? 'not-emitted' : 'not-applicable')),
 				source_type: finding.sourceType,
 				sink_type: finding.sinkType,
 				...(finding.dataflow ? { dataflow: {
