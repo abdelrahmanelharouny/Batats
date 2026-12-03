@@ -16,6 +16,16 @@ const expectedFindings = [
 	['unsafe_deserialization.py', 'batats.python.unsafe-deserialization', 'ERROR', 'CWE-502'],
 	['insecure_tls_verification.py', 'batats.python.insecure-tls-verification', 'WARNING', 'CWE-295'],
 	['weak_cryptographic_hash.py', 'batats.python.weak-cryptographic-hash', 'WARNING', 'CWE-328'],
+	['advanced_security.py', 'batats.python.xss-markup', 'ERROR', 'CWE-79'],
+	['advanced_security.py', 'batats.python.ssrf-requests', 'ERROR', 'CWE-918'],
+	['advanced_security.py', 'batats.python.ssti-flask', 'ERROR', 'CWE-1336'],
+	['advanced_security.py', 'batats.python.xxe-lxml', 'WARNING', 'CWE-611'],
+	['advanced_security.py', 'batats.python.open-redirect', 'WARNING', 'CWE-601'],
+	['advanced_security.py', 'batats.python.insecure-cipher-mode', 'ERROR', 'CWE-327'],
+	['advanced_security.py', 'batats.python.hardcoded-auth-secret', 'ERROR', 'CWE-798'],
+	['advanced_security.py', 'batats.python.django-idor-direct-lookup', 'WARNING', 'CWE-639'],
+	['advanced_security.py', 'batats.python.flask-debug-enabled', 'WARNING', 'CWE-489'],
+	['advanced_security.py', 'batats.python.insecure-random-token', 'WARNING', 'CWE-330'],
 ];
 
 function runSemgrep(target) {
