@@ -11,7 +11,7 @@ function compileHandler(source) {
 }
 
 function listFiles(req) {
-  const commandFromRequest = String(req.query.command);
+  const commandFromRequest = req.query.command;
   const command = commandFromRequest;
   exec(command);
 }
@@ -19,10 +19,10 @@ function listFiles(req) {
 app.get('/preview', (req, res) => {
   const element = document.querySelector('#preview');
   const requestedMarkup = req.query.content;
-  const markup = String(requestedMarkup);
+  const markup = requestedMarkup;
   element.innerHTML = markup;
   const requestedDestination = req.query.next;
-  const destination = String(requestedDestination);
+  const destination = requestedDestination;
   res.redirect(destination);
 });
 
