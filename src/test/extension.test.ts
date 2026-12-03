@@ -30,6 +30,8 @@ import {
 import { createReport } from '../reports/reportService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
 import { CopilotToolService, parseSecurityRuleMetadata, redactSourceForCopilot } from '../copilot/copilotTools';
+import { findingFingerprint } from '../findings/findingIdentity';
+import { FindingSuppressionStore } from '../ui/dashboard';
 
 class MockSecretStorage implements vscode.SecretStorage {
 	private readonly storeMap = new Map<string, string>();
@@ -59,6 +61,15 @@ class MockSecretStorage implements vscode.SecretStorage {
 	async keys(): Promise<string[]> {
 		return [...this.storeMap.keys()];
 	}
+}
+
+class MockMemento implements vscode.Memento {
+	private readonly values = new Map<string, unknown>();
+	keys(): readonly string[] { return [...this.values.keys()]; }
+	get<T>(key: string, defaultValue?: T): T | undefined {
+		return this.values.has(key) ? this.values.get(key) as T : defaultValue;
+	}
+	async update(key: string, value: unknown): Promise<void> { this.values.set(key, value); }
 }
 
 function makeFinding(uri: vscode.Uri, overrides: Partial<StoredFinding> = {}): StoredFinding {
@@ -219,6 +230,75 @@ suite('BATATS Automated Test Suite', () => {
 		} finally {
 			store.dispose();
 		}
+	});
+
+	test('tracks scan state and baseline deltas using stable finding fingerprints', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-delta-tests', 'main.py'));
+		const original: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'Untrusted input reaches a SQL execution sink.',
+			severity: 'ERROR',
+			start: { line: 10, column: 4 },
+			end: { line: 10, column: 40 },
+			cwe: 'CWE-89',
+		};
+		try {
+			let token = store.beginScan('file', 1);
+			assert.strictEqual(store.lastScan?.status, 'running');
+			assert.strictEqual(store.replaceFile(uri, [original], token), true);
+			assert.strictEqual(store.completeScan(token), true);
+			assert.strictEqual(store.lastDelta.added, 1);
+			assert.strictEqual(store.lastScan?.status, 'complete');
+
+			token = store.beginScan('file', 1);
+			const shifted = { ...original, start: { ...original.start, line: 30 }, end: { ...original.end, line: 30 } };
+			store.replaceFile(uri, [shifted], token);
+			store.completeScan(token);
+			assert.deepStrictEqual(store.lastDelta, { added: 0, resolved: 0 });
+
+			token = store.beginScan('file', 1);
+			store.replaceFile(uri, [{ ...shifted, message: 'A changed finding message.' }], token);
+			store.completeScan(token);
+			assert.deepStrictEqual(store.lastDelta, { added: 1, resolved: 1 });
+
+			store.setFilter({ severity: 'INFO' });
+			assert.strictEqual(store.all().length, 0);
+			assert.strictEqual(store.rawAll().length, 1);
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('uses workspace-persistent finding suppressions without changing the finding inventory', async () => {
+		const state = new MockMemento();
+		const suppressionStore = new FindingSuppressionStore(state);
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-suppression-test', 'main.py'));
+		const finding = makeFinding(uri);
+		try {
+			await suppressionStore.ready;
+			assert.strictEqual(suppressionStore.isSuppressed(finding), false);
+			await suppressionStore.suppress(finding, 'Accepted after manual review');
+			assert.strictEqual(suppressionStore.isSuppressed(finding), true);
+			const reloaded = new FindingSuppressionStore(state);
+			await reloaded.ready;
+			assert.strictEqual(reloaded.isSuppressed(finding), true);
+			assert.strictEqual(reloaded.recordFor(finding)?.reason, 'Accepted after manual review');
+			await reloaded.unsuppress(finding);
+			assert.strictEqual(reloaded.isSuppressed(finding), false);
+			reloaded.dispose();
+		} finally {
+			suppressionStore.dispose();
+		}
+	});
+
+	test('finding fingerprints remain stable across line movement and isolated by file', () => {
+		const uriA = vscode.Uri.file(path.join(os.tmpdir(), 'batats-fingerprint-a', 'main.py'));
+		const uriB = vscode.Uri.file(path.join(os.tmpdir(), 'batats-fingerprint-b', 'main.py'));
+		const finding = makeFinding(uriA);
+		const shifted = { ...finding, start: { ...finding.start, line: finding.start.line + 25 } };
+		assert.strictEqual(findingFingerprint(finding), findingFingerprint(shifted));
+		assert.notStrictEqual(findingFingerprint(finding), findingFingerprint({ ...finding, uri: uriB }));
 	});
 
 	test('forwards cancellation to Semgrep and classifies aborted scans', async () => {
