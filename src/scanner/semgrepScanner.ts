@@ -14,6 +14,11 @@ export interface SemgrepFinding {
 	category?: string;
 	confidence?: string;
 	filePath?: string;
+	packId?: string;
+	sensitive?: boolean;
+	maskedValue?: string;
+	technology?: string;
+	references?: string[];
 }
 
 interface SemgrepJsonResult {
