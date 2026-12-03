@@ -31,6 +31,7 @@ export interface SemgrepFinding {
 	technology?: string;
 	references?: string[];
 	analysisMode?: 'pattern' | 'taint';
+	dataflowTraceStatus?: 'available' | 'not-emitted';
 	sourceType?: string;
 	sinkType?: string;
 	dataflow?: SemgrepDataflowTrace;
@@ -135,6 +136,7 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 		const confidence = result.extra?.metadata?.confidence;
 		const dataflow = parseDataflowTrace(result.extra?.dataflow_trace);
 		const analysisMode = dataflow || result.extra?.metadata?.analysisMode === 'taint' ? 'taint' : 'pattern';
+		const dataflowTraceStatus = analysisMode === 'taint' ? (dataflow ? 'available' : 'not-emitted') : undefined;
 		const sourceType = result.extra?.metadata?.sourceType;
 		const sinkType = result.extra?.metadata?.sinkType;
 		return [{
@@ -148,6 +150,7 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 			confidence: typeof confidence === 'string' ? confidence : undefined,
 			filePath: typeof result.path === 'string' ? result.path : undefined,
 			analysisMode,
+			...(dataflowTraceStatus ? { dataflowTraceStatus } : {}),
 			...(typeof sourceType === 'string' ? { sourceType } : {}),
 			...(typeof sinkType === 'string' ? { sinkType } : {}),
 			...(dataflow ? { dataflow } : {}),
