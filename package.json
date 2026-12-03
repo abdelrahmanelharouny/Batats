@@ -590,5 +590,9 @@
   },
   "dependencies": {
     "typescript": "^6.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abdelrahmanelharouny/Batats.git"
   }
 }
