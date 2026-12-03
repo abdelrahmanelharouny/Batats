@@ -19,7 +19,7 @@ const expected = new Map([
 ]);
 
 function ruleMetadata(block) {
-  const lines = block.split(/\\r?\\n/);
+  const lines = block.split(/\r?\n/);
   const index = lines.findIndex((line) => line.trim() === 'metadata:');
   const metadata = index < 0 ? [] : lines.slice(index + 1).filter((line) => line.startsWith('      '));
   const field = (name) => {
@@ -31,15 +31,15 @@ function ruleMetadata(block) {
 
 const declared = (await readFile(rulesPath, 'utf8')).split(/^  - id: /m).slice(1);
 assert.equal(declared.length, expected.size, 'JavaScript/TypeScript pack must contain six rules.');
-const declaredIds = declared.map((block) => block.split(/\\r?\\n/, 1)[0].trim());
+const declaredIds = declared.map((block) => block.split(/\r?\n/, 1)[0].trim());
 assert.equal(new Set(declaredIds).size, declaredIds.length, 'JavaScript/TypeScript rule IDs must be unique.');
 for (const block of declared) {
-  const id = block.split(/\\r?\\n/, 1)[0].trim();
+  const id = block.split(/\r?\n/, 1)[0].trim();
   const { field, lines } = ruleMetadata(block);
   const severity = lines.find((line) => line.startsWith('    severity:'))?.trim().slice('severity:'.length).trim();
   assert.ok(expected.has(id), 'Unexpected JavaScript/TypeScript rule: ' + id);
   assert.ok(['ERROR', 'WARNING', 'INFO'].includes(severity), 'Invalid severity: ' + id);
-  assert.match(field('cwe') ?? '', /^CWE-\\d+$/, 'Missing CWE: ' + id);
+  assert.match(field('cwe') ?? '', /^CWE-\d+$/, 'Missing CWE: ' + id);
   assert.match(field('confidence') ?? '', /^(HIGH|MEDIUM|LOW)$/, 'Missing confidence: ' + id);
   assert.ok(field('category'), 'Missing category: ' + id);
   assert.ok(field('remediation'), 'Missing remediation: ' + id);
@@ -94,7 +94,7 @@ if (tracesEmitted) {
   const engines = [...new Set(taintFindings.map((item) => item.extra?.engine_kind).filter(Boolean))];
   assert.ok(taintFindings.every((item) => item.extra?.metadata?.analysisMode === 'taint'),
     'Expected taint-mode Semgrep findings; matches must not be downgraded to pattern-only findings.');
-  process.stdout.write('Semgrep did not emit line-level traces for this engine (' + (engines.join(', ') || 'engine unspecified') + '); taint rule matches and secure fixtures are still validated.\\n');
+  process.stdout.write('Semgrep did not emit line-level traces for this engine (' + (engines.join(', ') || 'engine unspecified') + '); taint rule matches and secure fixtures are still validated.\n');
 }
 
 const secure = await runSemgrep(securePath);

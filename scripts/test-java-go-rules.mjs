@@ -31,10 +31,10 @@ const expected = new Map([
 function validateRuleFile(rulePath, expectedCount, label) {
   const blocks = readFileSync(rulePath, 'utf8').split(/^  - id: /m).slice(1);
   assert.equal(blocks.length, expectedCount, label + ' rule count changed.');
-  const ids = blocks.map((block) => block.split(/\\r?\\n/, 1)[0].trim());
+  const ids = blocks.map((block) => block.split(/\r?\n/, 1)[0].trim());
   assert.equal(new Set(ids).size, ids.length, label + ' rule IDs must be unique.');
   for (const block of blocks) {
-    const lines = block.split(/\\r?\\n/);
+    const lines = block.split(/\r?\n/);
     const id = lines[0].trim();
     const index = lines.findIndex((line) => line.trim() === 'metadata:');
     const metadata = index < 0 ? [] : lines.slice(index + 1).filter((line) => line.startsWith('      '));
@@ -44,7 +44,7 @@ function validateRuleFile(rulePath, expectedCount, label) {
     };
     const severity = lines.find((line) => line.startsWith('    severity:'))?.trim().slice('severity:'.length).trim();
     assert.ok(['ERROR', 'WARNING', 'INFO'].includes(severity), label + ' invalid severity: ' + id);
-    assert.match(field('cwe') ?? '', /^CWE-\\d+$/, label + ' missing CWE: ' + id);
+    assert.match(field('cwe') ?? '', /^CWE-\d+$/, label + ' missing CWE: ' + id);
     assert.ok(field('category'), label + ' missing category: ' + id);
     assert.match(field('confidence') ?? '', /^(HIGH|MEDIUM|LOW)$/, label + ' missing confidence: ' + id);
     assert.ok(field('technology'), label + ' missing technology: ' + id);
@@ -90,6 +90,6 @@ if (tracesEmitted) {
   if (missingTraces.length) throw new Error('Semgrep emitted traces but omitted configured source-to-sink evidence for: ' + missingTraces.join(', '));
 } else {
   const engines = [...new Set(taintFindings.map((item) => item.extra?.engine_kind).filter(Boolean))];
-  process.stdout.write('Semgrep did not emit line-level traces for this engine (' + (engines.join(', ') || 'engine unspecified') + '); taint rule matches and secure fixtures are still validated.\\n');
+  process.stdout.write('Semgrep did not emit line-level traces for this engine (' + (engines.join(', ') || 'engine unspecified') + '); taint rule matches and secure fixtures are still validated.\n');
 }
 console.log('Java/Go regression passed: ' + vulnerableResults.length + ' expected vulnerable findings, 0 secure findings.');

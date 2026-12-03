@@ -9,14 +9,14 @@ const manifest = JSON.parse(await read('package.json'));
 
 assert.equal(manifest.name, 'batats', 'Unexpected extension package name.');
 assert.equal(manifest.displayName, 'BATATS', 'Unexpected extension display name.');
-assert.ok(/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(manifest.version), 'package.json must contain valid SemVer.');
+assert.ok(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version), 'package.json must contain valid SemVer.');
 assert.ok(manifest.publisher, 'VS Code publisher is required.');
 assert.ok(manifest.engines?.vscode, 'Minimum supported VS Code engine is required.');
 assert.equal(manifest.main, './out/extension.js', 'VSIX entrypoint must point to compiled output.');
 assert.ok(manifest.icon && await read(manifest.icon), 'Marketplace icon must exist.');
 assert.equal(manifest.scripts?.['vscode:prepublish'], 'npm run compile');
 const releaseRef = process.env.GITHUB_REF_NAME ?? process.env.GITHUB_REF?.split('/').pop();
-if (releaseRef && /^v\\d+\\.\\d+\\.\\d+/.test(releaseRef)) {
+if (releaseRef && /^v\d+\.\d+\.\d+/.test(releaseRef)) {
   assert.equal(releaseRef.slice(1), manifest.version, 'Release tag must match package.json version exactly.');
 }
 
@@ -34,10 +34,10 @@ for (const [rulePath, expectedCount] of [
 ]) {
   const blocks = (await read(rulePath)).split(/^  - id: /m).slice(1);
   assert.equal(blocks.length, expectedCount, rulePath + ' rule count changed; update acceptance criteria intentionally.');
-  const ruleIds = blocks.map((block) => block.split(/\\r?\\n/, 1)[0].trim());
+  const ruleIds = blocks.map((block) => block.split(/\r?\n/, 1)[0].trim());
   assert.equal(new Set(ruleIds).size, ruleIds.length, rulePath + ' has duplicate rule IDs.');
   for (const block of blocks) {
-    const lines = block.split(/\\r?\\n/);
+    const lines = block.split(/\r?\n/);
     const id = lines[0].trim();
     const metadataIndex = lines.findIndex((line) => line.trim() === 'metadata:');
     const metadataLines = metadataIndex < 0 ? [] : lines.slice(metadataIndex + 1).filter((line) => line.startsWith('      '));
@@ -47,7 +47,7 @@ for (const [rulePath, expectedCount] of [
     };
     const severity = lines.find((line) => line.startsWith('    severity:'))?.trim().slice('severity:'.length).trim();
     assert.ok(['ERROR', 'WARNING', 'INFO'].includes(severity), id + ' must define severity.');
-    assert.match(field('cwe') ?? '', /^CWE-\\d+$/, id + ' must define a CWE.');
+    assert.match(field('cwe') ?? '', /^CWE-\d+$/, id + ' must define a CWE.');
     assert.ok(field('category'), id + ' must define category.');
     assert.match(field('confidence') ?? '', /^(HIGH|MEDIUM|LOW)$/, id + ' must define confidence.');
     assert.ok(field('remediation'), id + ' must define remediation.');
