@@ -4,6 +4,7 @@ import { findingToDiagnostic } from '../diagnostics';
 import { FindingsStore } from '../findings/findingsStore';
 import { isPathInsideWorkspace } from '../fixes/fixService';
 import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+import { scanSecrets } from '../security/secretsScanner';
 
 type EmptyInput = Record<string, never>;
 type ListFindingsInput = { severity?: 'ERROR' | 'WARNING' | 'INFO'; limit?: number };
@@ -264,6 +265,9 @@ export class CopilotToolService {
 		if (!finding) {
 			throw new Error('Finding not found. Run BATATS scan and list current findings before requesting source context.');
 		}
+		if (finding.sensitive || finding.packId === 'secrets') {
+			throw new Error('BATATS never shares source text for secret findings with Copilot. Review the masked finding locally.');
+		}
 		if (finding.uri.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(finding.uri)) {
 			throw new Error('Source context is restricted to files inside the current trusted workspace.');
 		}
@@ -305,6 +309,9 @@ export class CopilotToolService {
 			endLine,
 			document.lineAt(endLine).text.length,
 		)).slice(0, 8000);
+		if (scanSecrets(snippet, document.fileName).length > 0) {
+			throw new Error('BATATS withheld this context because it contains a detected secret. No source excerpt was returned to Copilot.');
+		}
 		return {
 			finding_id: finding.id,
 			file: relativePath(finding.uri),
