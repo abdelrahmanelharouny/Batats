@@ -714,21 +714,11 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 						}
 						const previouslyKnownInScope = selectedFolderUri
 							? store.knownFileUris().filter((uri) => isPathInsideWorkspace(uri.fsPath, [selectedFolderUri.fsPath]))
-							: [];
+							: store.knownFileUris();
 						if (!store.replaceWorkspace(entries, token, !selectedFolderUri, selectedFolderUri)) {
 							return;
 						}
-						if (selectedFolderUri) {
-							for (const uri of previouslyKnownInScope) {
-								if (!entries.has(uri.toString())) { diagnostics.delete(uri); }
-							}
-						} else {
-							diagnostics.clear();
-						}
-						for (const entry of entries.values()) {
-							const document = await vscode.workspace.openTextDocument(entry.uri);
-							diagnostics.set(entry.uri, entry.findings.map((finding) => findingToDiagnostic(document, finding)));
-						}
+						await refreshPackDiagnostics([...previouslyKnownInScope, ...files]);
 						store.completeScan(token);
 						const count = allFindings.length;
 						const scanLabel = selectedFolderUri ? 'selected folder' : 'workspace';
