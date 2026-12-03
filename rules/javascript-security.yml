@@ -25,47 +25,81 @@ rules:
 
   - id: batats.javascript.command-execution
     languages: [javascript, typescript]
+    mode: taint
     severity: ERROR
-    message: Shell command execution API requires strict review of command and argument control.
+    message: HTTP request data flows into a shell command execution sink.
     metadata:
       category: security
       technology: [javascript, typescript]
       cwe: CWE-78
-      confidence: MEDIUM
+      confidence: HIGH
+      analysisMode: taint
+      sourceType: HTTP request query, route or body parameters
+      sinkType: child_process.exec shell command
       remediation: Prefer execFile or spawn with a fixed executable and separate validated arguments; avoid shell interpretation.
-    pattern-either:
-      - pattern: exec($COMMAND)
-      - pattern: child_process.exec($COMMAND)
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query.$PARAM
+          - pattern: req.params.$PARAM
+          - pattern: req.body.$PARAM
+          - pattern: request.query.$PARAM
+          - pattern: request.params.$PARAM
+          - pattern: request.body.$PARAM
+    pattern-sinks:
+      - pattern-either:
+          - pattern: exec($COMMAND)
+          - pattern: child_process.exec($COMMAND)
 
   - id: batats.javascript.dom-xss
     languages: [javascript, typescript]
+    mode: taint
     severity: ERROR
-    message: Request-controlled data is assigned directly to innerHTML and may create DOM-based cross-site scripting.
+    message: HTTP request data flows into innerHTML without a recognized HTML sanitizer.
     metadata:
       category: security
       technology: [javascript, typescript]
       cwe: CWE-79
       confidence: HIGH
-      remediation: Prefer textContent or a vetted sanitizer for intentionally supported HTML.
-    pattern-either:
-      - pattern: $ELEMENT.innerHTML = req.query.$PARAM
-      - pattern: $ELEMENT.innerHTML = req.params.$PARAM
-      - pattern: $ELEMENT.innerHTML = request.query.$PARAM
-      - pattern: $ELEMENT.innerHTML = request.params.$PARAM
+      analysisMode: taint
+      sourceType: HTTP request query, route or body parameters
+      sinkType: DOM innerHTML assignment
+      remediation: Prefer textContent or sanitize intentionally supported HTML with a vetted sanitizer such as DOMPurify.
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query.$PARAM
+          - pattern: req.params.$PARAM
+          - pattern: req.body.$PARAM
+          - pattern: request.query.$PARAM
+          - pattern: request.params.$PARAM
+          - pattern: request.body.$PARAM
+    pattern-sinks:
+      - pattern: $ELEMENT.innerHTML = $HTML
+    pattern-sanitizers:
+      - pattern: DOMPurify.sanitize($HTML)
+      - pattern: DOMPurify.sanitize($HTML, ...)
 
   - id: batats.javascript.open-redirect
     languages: [javascript, typescript]
+    mode: taint
     severity: WARNING
-    message: Request-controlled URL is passed directly to an Express redirect.
+    message: HTTP request data flows into an Express redirect destination.
     metadata:
       category: security
       technology: [javascript, typescript]
       cwe: CWE-601
       confidence: HIGH
+      analysisMode: taint
+      sourceType: HTTP request query or route parameters
+      sinkType: Express response redirect
       remediation: Validate redirect targets against an explicit allow-list of local paths or trusted origins.
-    pattern-either:
-      - pattern: $RES.redirect(req.query.$PARAM)
-      - pattern: $RES.redirect(req.params.$PARAM)
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.query.$PARAM
+          - pattern: req.params.$PARAM
+          - pattern: request.query.$PARAM
+          - pattern: request.params.$PARAM
+    pattern-sinks:
+      - pattern: $RES.redirect($DESTINATION)
 
   - id: batats.javascript.insecure-tls
     languages: [javascript, typescript]
