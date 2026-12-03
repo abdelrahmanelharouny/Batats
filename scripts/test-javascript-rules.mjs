@@ -45,7 +45,7 @@ for (const rule of expected) {
 assert.equal(found.size, expected.size, 'Unexpected JavaScript/TypeScript findings appeared in vulnerable corpus.');
 const dataflowRuleIds = ['batats.javascript.command-execution', 'batats.javascript.dom-xss', 'batats.javascript.open-redirect'];
 for (const ruleId of dataflowRuleIds) {
-  const finding = vulnerable.find((item) => String(item.check_id).replace(/^rules\\./, '') === ruleId);
+  const finding = vulnerable.find((item) => normalizeRuleId(item.check_id) === ruleId);
   assert.ok(finding?.extra?.dataflow_trace?.taint_source && finding?.extra?.dataflow_trace?.taint_sink, 'Expected source-to-sink trace for ' + ruleId);
 }
 
