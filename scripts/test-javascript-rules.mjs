@@ -40,7 +40,7 @@ function runSemgrep(targetPath) {
 const vulnerable = await runSemgrep(vulnerablePath);
 const found = new Set(vulnerable.map((item) => item.check_id));
 for (const rule of expected) {
-  assert.ok(found.has(rule), 'Vulnerable JavaScript corpus must trigger ' + rule);
+  assert.ok(found.has(rule), 'Vulnerable JavaScript corpus must trigger ' + rule + '. Actual rule IDs: ' + [...found].join(', '));
 }
 assert.equal(found.size, expected.size, 'Unexpected JavaScript/TypeScript findings appeared in vulnerable corpus.');
 
