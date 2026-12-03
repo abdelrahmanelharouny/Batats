@@ -31,7 +31,12 @@
     "onCommand:batats.showAiUsage",
     "onCommand:batats.rescanChangedFiles",
     "onLanguage:python",
-    "onCommand:batats.showFindingDetails"
+    "onCommand:batats.showFindingDetails",
+    "onCommand:batats.scanSecurityPacks",
+    "onCommand:batats.scanSecrets",
+    "onCommand:batats.scanInfrastructure",
+    "onCommand:batats.scanJavaScript",
+    "onCommand:batats.scanDependencies"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -143,6 +148,26 @@
       {
         "command": "batats.rescanChangedFiles",
         "title": "BATATS: Re-scan Changed Python Files"
+      },
+      {
+        "command": "batats.scanSecurityPacks",
+        "title": "BATATS: Scan Enabled Security Packs"
+      },
+      {
+        "command": "batats.scanSecrets",
+        "title": "BATATS: Scan for Secrets"
+      },
+      {
+        "command": "batats.scanInfrastructure",
+        "title": "BATATS: Scan Infrastructure Security"
+      },
+      {
+        "command": "batats.scanJavaScript",
+        "title": "BATATS: Scan JavaScript / TypeScript"
+      },
+      {
+        "command": "batats.scanDependencies",
+        "title": "BATATS: Scan Dependency Vulnerabilities (OSV)"
       }
     ],
     "configuration": {
@@ -197,7 +222,9 @@
             "**/venv/**",
             "**/__pycache__/**",
             "**/dist/**",
-            "**/build/**"
+            "**/build/**",
+            "**/.batats/reports/**",
+            "**/out/**"
           ],
           "items": {
             "type": "string"
@@ -245,6 +272,40 @@
           "minimum": 100,
           "maximum": 2000,
           "description": "Base delay for bounded Retry-After / transient response handling."
+        },
+        "batats.securityPacks.secrets.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable local secret detection with masked values. Secret values are not included in finding messages or AI context."
+        },
+        "batats.securityPacks.sca.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable SCA. Package coordinates and exact pinned versions are sent to OSV only after a separate explicit confirmation."
+        },
+        "batats.securityPacks.infrastructure.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable local Dockerfile, Terraform, Kubernetes and GitHub Actions configuration checks."
+        },
+        "batats.securityPacks.javascript.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the separate JavaScript / TypeScript Semgrep rule pack."
+        },
+        "batats.securityPacks.maxFiles": {
+          "type": "integer",
+          "default": 5000,
+          "minimum": 100,
+          "maximum": 20000,
+          "description": "Maximum number of files included in a local text-based security pack scan."
+        },
+        "batats.securityPacks.maxFileBytes": {
+          "type": "integer",
+          "default": 1048576,
+          "minimum": 16384,
+          "maximum": 5242880,
+          "description": "Maximum file size read by local text-based security packs. Oversized files fail the scan without replacing prior findings."
         }
       }
     },
