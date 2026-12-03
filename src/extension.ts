@@ -226,7 +226,7 @@ export function activate(context: vscode.ExtensionContext): void {
 					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
 					const token = store.beginScan(selectedFolderUri ? 'folder' : 'workspace', files.length);
 					const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
-					status.text = '$(sync~spin) BATATS: Scanning workspace…';
+					status.text = selectedFolderUri ? '$(sync~spin) BATATS: Scanning folder…' : '$(sync~spin) BATATS: Scanning workspace…';
 					try {
 						for (const file of files) {
 							entries.set(file.toString(), { uri: file, findings: [] });
@@ -283,9 +283,11 @@ export function activate(context: vscode.ExtensionContext): void {
 						const count = allFindings.length;
 						const scanLabel = selectedFolderUri ? 'selected folder' : 'workspace';
 						void vscode.window.showInformationMessage(
-							count
-								? `BATATS: ${scanLabel} scan found ${count} issue(s) in ${files.length} Python file(s) across ${folders.length} folder(s).`
-								: `BATATS: No issues were detected by the currently enabled BATATS rules in ${files.length} Python file(s) in the ${scanLabel}.`,
+							files.length === 0
+								? 'BATATS: No supported Python files were found in the selected folder; previous folder findings were cleared.'
+								: count
+									? `BATATS: ${scanLabel} scan found ${count} issue(s) in ${files.length} Python file(s) across ${folders.length} folder(s).`
+									: `BATATS: No issues were detected by the currently enabled BATATS rules in ${files.length} Python file(s) in the ${scanLabel}.`,
 						);
 					} catch (error) {
 						if (error instanceof SemgrepScannerError && error.kind === 'cancelled') {
