@@ -175,7 +175,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		}
 		if (message.type !== 'action' || typeof message.action !== 'string') { return; }
 		const allowed = new Set([
-			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'rescanChangedFiles', 'scanSecurityPacks', 'scanDependencies', 'scanSecrets', 'scanInfrastructure', 'scanJavaScript', 'exportReport',
+			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'rescanChangedFiles', 'scanSecurityPacks', 'scanDependencies', 'scanSecrets', 'scanInfrastructure', 'scanJavaScript', 'saveSecurityBaseline', 'compareSecurityBaseline', 'saveHistoricalReport', 'openReportHistory', 'exportReport',
 			'openFinding', 'explainFinding', 'generateSecureFix', 'suppressFinding',
 			'unsuppressFinding', 'refresh',
 		]);
@@ -192,6 +192,10 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				scanSecrets: 'batats.scanSecrets',
 				scanInfrastructure: 'batats.scanInfrastructure',
 				scanJavaScript: 'batats.scanJavaScript',
+				saveSecurityBaseline: 'batats.saveSecurityBaseline',
+				compareSecurityBaseline: 'batats.compareSecurityBaseline',
+				saveHistoricalReport: 'batats.saveHistoricalReport',
+				openReportHistory: 'batats.openReportHistory',
 				exportReport: 'batats.exportReport',
 			};
 			if (commandMap[message.action]) {
@@ -238,7 +242,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 </head>
 <body>
 <header><img src="${mascot}" alt="BATATS mascot"><div><h1>BATATS Security</h1><small>Local-first Python security overview</small></div></header>
-<div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="exportReport">Export Report</button></div>
+<div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="saveSecurityBaseline">Save Baseline</button><button class="secondary" data-action="compareSecurityBaseline">Compare Baseline</button><button class="secondary" data-action="saveHistoricalReport">Save Report History</button><button class="secondary" data-action="openReportHistory">Open Report History</button><button class="secondary" data-action="exportReport">Export Report</button></div>
 <div id="overview"><div class="muted">Loading security overview…</div></div>
 <div class="section-title">Findings Explorer</div>
 <div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
