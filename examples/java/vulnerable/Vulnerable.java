@@ -1,5 +1,6 @@
 import java.io.ObjectInputStream;
 import java.sql.Statement;
+import javax.servlet.http.HttpServletRequest;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.net.ssl.X509TrustManager;
 
@@ -8,8 +9,10 @@ class Vulnerable {
         return input.readObject();
     }
 
-    void query(Statement statement, String userInput) throws Exception {
-        statement.executeQuery("SELECT * FROM users WHERE name='" + userInput + "'");
+    void query(Statement statement, HttpServletRequest request) throws Exception {
+        String userInput = request.getParameter("name");
+        String query = "SELECT * FROM users WHERE name='" + userInput + "'";
+        statement.executeQuery(query);
     }
 
     void parse(String xml) throws Exception {
@@ -17,9 +20,10 @@ class Vulnerable {
         factory.newDocumentBuilder().parse(xml);
     }
 
-    void run(String input) throws Exception {
-        Runtime.getRuntime().exec(input);
-        new ProcessBuilder("sh", "-c", input).start();
+    void run(HttpServletRequest request) throws Exception {
+        String userCommand = request.getParameter("command");
+        String command = "echo " + userCommand;
+        new ProcessBuilder("sh", "-c", command).start();
     }
 
     String redirect(String target) {
