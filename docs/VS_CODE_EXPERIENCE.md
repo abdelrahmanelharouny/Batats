@@ -5,7 +5,7 @@
 The Activity Bar's BATATS container includes a native Security Dashboard and the existing Security Findings tree. The dashboard shows:
 
 - Total findings and ERROR / WARNING / INFO counts using the actual Semgrep severity labels.
-- A rule-weighted signal after a completed scan: max(0, 100 - 15 × ERROR - 6 × WARNING - 2 × INFO). It is intentionally not presented as a probability, compliance certification, exploitability rating, or proof that the code is secure.
+- A rule-weighted signal after a completed full-workspace scan: max(0, 100 - 15 × ERROR - 6 × WARNING - 2 × INFO). It is intentionally not presented as a probability, compliance certification, exploitability rating, or proof that the code is secure. File and folder scans do not update this project-wide score.
 - Findings by category, recent scans, scan state/progress, and findings added/resolved by the latest scan.
 - Previously scanned Python files that changed after their results were recorded.
 
@@ -29,7 +29,7 @@ No inline action automatically edits a file. The user must review the diff and e
 
 ## Scan management
 
-Use the Dashboard or Command Palette to scan the active file, the entire workspace, or one selected workspace folder. Scan notifications support cancellation. Select Scan Profile chooses the default target for Scan Using Selected Profile (quick for the active file or workspace for all open workspace folders). Re-scan Changed Python Files targets files that changed after a previous BATATS result was recorded. Scan history retains the five most recent scans in the extension session.
+Use the Dashboard or Command Palette to scan the active file, the entire workspace, or any selected folder within an open workspace. A scoped folder scan replaces only findings for that folder, removes stale records for files no longer present there, and preserves findings from the rest of the workspace. Scan notifications support cancellation. Select Scan Profile chooses the default target for Scan Using Selected Profile (quick for the active file or workspace for all open workspace folders). Re-scan Changed Python Files targets files that changed after a previous BATATS result was recorded. Scan history retains the five most recent scans in the extension session.
 
 The changed-file tracker is session-local; a restart clears its in-memory set. Re-run a workspace scan after reopening the project to rebuild the baseline.
 
