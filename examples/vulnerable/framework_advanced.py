@@ -1,4 +1,6 @@
 import shlex
+import subprocess
+from markupsafe import Markup
 import httpx
 from flask import request
 from sqlalchemy import text
@@ -32,3 +34,10 @@ def unsafe_template_compile():
 
 def permissive_cors(app):
     CORS(app, origins="*")
+
+def unsafe_shell_command():
+    command = request.query_params.get("command")
+    return subprocess.run("echo " + command, shell=True)
+
+def unsafe_trusted_markup():
+    return Markup(request.args.get("content"))

@@ -366,9 +366,6 @@ rules:
               - pattern: request.query_params.get(...)
     pattern-sinks:
       - pattern: render_template_string($TEMPLATE, ...)
-      - pattern: jinja2.Template($TEMPLATE, ...)
-      - pattern: Template($TEMPLATE, ...)
-      - pattern: $ENV.from_string($TEMPLATE, ...)
 
   - id: batats.python.xxe-lxml
     languages: [python]

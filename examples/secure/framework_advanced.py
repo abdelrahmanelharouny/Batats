@@ -1,4 +1,7 @@
 import html
+import shlex
+import subprocess
+import markupsafe
 import httpx
 from flask import request
 from sqlalchemy import text
@@ -30,3 +33,10 @@ def static_template():
 
 def restrictive_cors(app):
     CORS(app, origins=["https://app.example.com"])
+
+def shell_quoted_command():
+    command = request.query_params.get("command")
+    return subprocess.run("echo " + shlex.quote(command), shell=True)
+
+def escaped_trusted_markup():
+    return markupsafe.Markup(markupsafe.escape(request.args.get("content")))

@@ -12,8 +12,8 @@ const securePath = path.join(root, 'examples', 'secure');
 const rulesSource = await readFile(rulesPath, 'utf8');
 const ruleBlocks = rulesSource.split(/^  - id: /m).slice(1);
 const ruleIds = ruleBlocks.map((block) => block.split(/\r?\n/, 1)[0].trim());
-if (ruleIds.length !== 20 || new Set(ruleIds).size !== 17) {
-	throw new Error(`Expected 17 unique security rules, found ${ruleIds.length}.`);
+if (ruleIds.length !== 20 || new Set(ruleIds).size !== 20) {
+	throw new Error(`Expected 20 unique security rules, found ${ruleIds.length}.`);
 }
 for (const [index, block] of ruleBlocks.entries()) {
 	const required = ['category', 'cwe', 'confidence', 'remediation'];
