@@ -59,7 +59,7 @@ function shannonEntropy(value: string): number {
 
 function findHighEntropyCredentials(source: string): Array<{ start: number; end: number; value: string }> {
 	const candidates: Array<{ start: number; end: number; value: string }> = [];
-	const assignment = /(?:api[_-]?key|client[_-]?secret|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|credential|aws_secret_access_key)\w*\s*[:=]\s*["']?([A-Za-z0-9_+/=-]{24,})["']?/gi;
+	const assignment = /(?:api[_-]?key|client[_-]?secret|password|passwd|secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|private[_-]?key|credential|token|aws_secret_access_key)\w*\s*[:=]\s*["']?([A-Za-z0-9_+/=-]{24,})["']?/gi;
 	for (const match of source.matchAll(assignment)) {
 		const value = match[1];
 		if (!value || isPlaceholder(value) || shannonEntropy(value) < 3.5) { continue; }
