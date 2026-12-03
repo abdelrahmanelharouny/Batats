@@ -51,7 +51,10 @@ jobs:
       - name: Install Semgrep
         run: python -m pip install --disable-pip-version-check semgrep==1.187.0
 
-      - name: Run Python and JavaScript/TypeScript SAST
+      - name: Validate Java and Go vulnerable/secure regression corpora
+        run: node scripts/test-java-go-rules.mjs
+
+      - name: Run Python, JavaScript/TypeScript, Java and Go SAST
         id: semgrep
         run: |
           semgrep scan \
