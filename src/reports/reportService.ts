@@ -164,7 +164,8 @@ export function createHtmlReport(
 		const traceStatus = finding.analysisMode === 'taint' ? '<p class="muted"><strong>Line-level trace:</strong> ' + (finding.dataflowTraceStatus === 'available' ? 'available' : 'not emitted by the active Semgrep engine') + '</p>' : '';
 		const flow = finding.dataflow?.source && finding.dataflow?.sink
 			? '<p class="muted"><strong>Observed dataflow:</strong> source ' + finding.dataflow.source.line + ':' + finding.dataflow.source.column + ' → sink ' + finding.dataflow.sink.line + ':' + finding.dataflow.sink.column + ' · ' + finding.dataflow.intermediate.length + ' intermediate step(s)</p>'
-			: '<p class="muted"><strong>Analysis:</strong> ' + htmlEscape(finding.analysisMode ?? 'pattern') + '</p>' + traceStatus;
+			: '<p class="muted"><strong>Analysis:</strong> ' + htmlEscape(finding.analysisMode ?? 'pattern') + '</p>';
+		const traceStatusHtml = traceStatus;
 		const references = finding.references.map((url) => {
 			if (!/^https?:\/\//i.test(url)) { return ''; }
 			return '<a href="' + htmlEscape(url) + '" rel="noopener noreferrer">' + htmlEscape(url) + '</a>';
@@ -172,7 +173,7 @@ export function createHtmlReport(
 		return '<tr><td><span class="severity ' + severityClass + '">' + htmlEscape(finding.severity) + '</span></td>'
 			+ '<td><strong>' + htmlEscape(finding.ruleId) + '</strong><p class="muted">' + htmlEscape(finding.packId) + ' · ' + htmlEscape(finding.technology ?? 'Technology not mapped') + '</p></td>'
 			+ '<td>' + htmlEscape(finding.file) + ':' + finding.line + '<p class="muted">' + htmlEscape(finding.cwe ?? 'CWE not mapped') + ' · confidence ' + htmlEscape(finding.confidence ?? 'Unknown') + '</p></td>'
-			+ '<td><p>' + htmlEscape(finding.message) + '</p>' + model + flow + masked + (references ? '<p class="references">' + references + '</p>' : '') + '</td></tr>';
+			+ '<td><p>' + htmlEscape(finding.message) + '</p>' + model + flow + traceStatusHtml + masked + (references ? '<p class="references">' + references + '</p>' : '') + '</td></tr>';
 	}).join('');
 	const scan = store.lastScan;
 	const scanHtml = scan
