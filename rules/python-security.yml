@@ -21,6 +21,7 @@ rules:
           - pattern: request.headers.get(...)
           - pattern: request.GET.get(...)
           - pattern: request.POST.get(...)
+          - pattern: request.data
           - pattern: request.GET[...]
           - pattern: request.POST[...]
     pattern-sinks:
@@ -48,6 +49,7 @@ rules:
           - pattern: request.headers.get(...)
           - pattern: request.GET.get(...)
           - pattern: request.POST.get(...)
+          - pattern: request.data
           - pattern: request.GET[...]
           - pattern: request.POST[...]
     pattern-sinks:
@@ -81,6 +83,7 @@ rules:
           - pattern: request.headers.get(...)
           - pattern: request.GET.get(...)
           - pattern: request.POST.get(...)
+          - pattern: request.data
           - pattern: request.GET[...]
           - pattern: request.POST[...]
     pattern-sinks:
@@ -109,6 +112,7 @@ rules:
           - pattern: request.headers.get(...)
           - pattern: request.GET.get(...)
           - pattern: request.POST.get(...)
+          - pattern: request.data
           - pattern: request.GET[...]
           - pattern: request.POST[...]
     pattern-sinks:
@@ -142,6 +146,7 @@ rules:
           - pattern: request.headers.get(...)
           - pattern: request.GET.get(...)
           - pattern: request.POST.get(...)
+          - pattern: request.data
           - pattern: request.GET[...]
           - pattern: request.POST[...]
     pattern-sinks:
