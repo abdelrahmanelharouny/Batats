@@ -28,6 +28,12 @@ interface OsvQueryResult {
 	next_page_token?: string;
 }
 
+interface OsvPackageQuery {
+	package: { name: string; ecosystem: PackageEcosystem };
+	version: string;
+	page_token?: string;
+}
+
 interface OsvQueryResponse {
 	results?: OsvQueryResult[];
 }
@@ -247,7 +253,7 @@ export async function queryOsv(dependencies: readonly DependencyRecord[], option
 
 	for (let offset = 0; offset < dependencies.length; offset += chunkSize) {
 		const chunk = dependencies.slice(offset, offset + chunkSize);
-		let pending = chunk.map((dependency, index) => ({
+		let pending: Array<{ dependencyIndex: number; query: OsvPackageQuery }> = chunk.map((dependency, index) => ({
 			dependencyIndex: offset + index,
 			query: {
 				package: { name: dependency.name, ecosystem: dependency.ecosystem },
