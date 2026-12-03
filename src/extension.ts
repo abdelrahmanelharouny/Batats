@@ -354,6 +354,91 @@ export function activate(context: vscode.ExtensionContext): void {
 	};
 
 	
+
+	const scanChangedFile = async (
+		uri: vscode.Uri,
+		signal: AbortSignal,
+	): Promise<{ error?: string; cancelled?: boolean; needsSca?: boolean; added: number; resolved: number }> => {
+		const extension = path.extname(uri.fsPath).toLowerCase();
+		const fileName = path.basename(uri.fsPath).toLowerCase();
+		const isPython = extension === '.py';
+		const isJavaScript = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'].includes(extension);
+		const isDependencyManifest = fileName === 'requirements.txt'
+			|| fileName.endsWith('.requirements.txt')
+			|| fileName === 'package-lock.json'
+			|| fileName === 'npm-shrinkwrap.json'
+			|| fileName === 'pipfile.lock';
+		let added = 0;
+		let resolved = 0;
+		let scannedAny = false;
+
+		if (signal.aborted) { return { cancelled: true, added, resolved }; }
+
+		if (isPython) {
+			const document = await vscode.workspace.openTextDocument(uri);
+			const result = await scanFileWithStatus(document, signal);
+			if (result.cancelled) { return { cancelled: true, added, resolved }; }
+			if (result.error) { return { error: result.error, added, resolved }; }
+			added += store.lastDelta.added;
+			resolved += store.lastDelta.resolved;
+			scannedAny = true;
+		}
+
+		const textEligible = /\.(?:py|js|jsx|mjs|cjs|ts|tsx|mts|cts|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|sh|ps1|xml|gradle|txt)$/i.test(uri.fsPath)
+			|| fileName.startsWith('.env')
+			|| fileName.startsWith('dockerfile');
+		if (textEligible && packEnabled('secrets')) {
+			const maxBytes = Math.max(16384, Math.min(5 * 1024 * 1024, vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFileBytes', 1048576)));
+			const stat = await vscode.workspace.fs.stat(uri);
+			if (stat.size > maxBytes) { return { error: 'File exceeds the configured security pack size limit.', added, resolved }; }
+			const bytes = await vscode.workspace.fs.readFile(uri);
+			if (bytes.includes(0)) { return { error: 'Binary file was not re-scanned as text.', added, resolved }; }
+			const source = Buffer.from(bytes).toString('utf8');
+			store.replacePackFile('secrets', uri, scanSecrets(source, uri.fsPath));
+			added += store.lastDelta.added;
+			resolved += store.lastDelta.resolved;
+			scannedAny = true;
+
+			if (packEnabled('infrastructure') && isInfrastructureFile(uri.fsPath)) {
+				store.replacePackFile('infrastructure', uri, scanInfrastructure(source, uri.fsPath));
+				added += store.lastDelta.added;
+				resolved += store.lastDelta.resolved;
+				scannedAny = true;
+			}
+		} else if (packEnabled('infrastructure') && isInfrastructureFile(uri.fsPath)) {
+			const bytes = await vscode.workspace.fs.readFile(uri);
+			const source = Buffer.from(bytes).toString('utf8');
+			store.replacePackFile('infrastructure', uri, scanInfrastructure(source, uri.fsPath));
+			added += store.lastDelta.added;
+			resolved += store.lastDelta.resolved;
+			scannedAny = true;
+		}
+
+		if (isJavaScript && packEnabled('javascript')) {
+			const targetFindings = await scanWithSemgrep({
+				executable: semgrepExecutable(),
+				rulesPath: path.join(context.extensionPath, 'rules', 'javascript-security.yml'),
+				targetPath: uri.fsPath,
+				signal,
+			});
+			store.replacePackFile('javascript', uri, targetFindings.map((finding) => ({
+				...finding,
+				filePath: uri.fsPath,
+				technology: ['.ts', '.tsx', '.mts', '.cts'].includes(extension) ? 'TypeScript' : 'JavaScript',
+			})));
+			added += store.lastDelta.added;
+			resolved += store.lastDelta.resolved;
+			scannedAny = true;
+		}
+
+		await refreshPackDiagnostics([uri]);
+		if (isDependencyManifest && packEnabled('sca')) {
+			return { needsSca: true, added, resolved };
+		}
+		if (scannedAny) { store.clearChanged(uri); }
+		return { added, resolved, ...(scannedAny ? {} : { error: 'No enabled security pack supports this changed file type.' }) };
+	};
+
 	const saveHistoricalReports = async (): Promise<void> => {
 		const workspace = vscode.workspace.workspaceFolders?.[0];
 		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before saving historical reports.'); return; }
@@ -698,7 +783,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		vscode.commands.registerCommand('batats.rescanChangedFiles', async () => {
 			const changed = store.changedFiles();
 			if (!changed.length) {
-				void vscode.window.showInformationMessage('BATATS: No previously scanned Python files have changed.');
+				void vscode.window.showInformationMessage('BATATS: No previously scanned files have changed.');
 				return;
 			}
 			await vscode.window.withProgress(
@@ -710,23 +795,35 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 					let failed = 0;
 					let added = 0;
 					let resolved = 0;
+					let needsScaRescan = false;
 					try {
 						for (const uri of changed) {
 							if (controller.signal.aborted) { break; }
 							try {
-								const document = await vscode.workspace.openTextDocument(uri);
-								const result = await scanFileWithStatus(document, controller.signal);
-								if (result.error) { failed++; }
-								else { added += store.lastDelta.added; resolved += store.lastDelta.resolved; }
+								const result = await scanChangedFile(uri, controller.signal);
 								if (result.cancelled) { break; }
+								if (result.error) { failed++; }
+								if (result.needsSca) { needsScaRescan = true; }
+								added += result.added;
+								resolved += result.resolved;
 							} catch {
 								failed++;
 							}
 							completed++;
-							progress.report({ increment: changed.length ? 100 / changed.length : 0, message: 'Re-scanned ' + completed + ' of ' + changed.length + ' changed files' });
+							progress.report({
+								increment: changed.length ? 100 / changed.length : 0,
+								message: 'Re-scanned ' + completed + ' of ' + changed.length + ' changed files',
+							});
 						}
 						store.setLastDelta({ added, resolved });
-						void vscode.window.showInformationMessage('BATATS: Re-scan finished. ' + completed + ' processed, ' + failed + ' failed, ' + store.changedFiles().length + ' still pending. New: ' + added + ', resolved: ' + resolved + '.');
+						if (needsScaRescan && !controller.signal.aborted) {
+							void vscode.window.showInformationMessage('BATATS: Dependency manifests changed. SCA requires a fresh OSV consent prompt.');
+							await scanDependencyPack();
+						}
+						void vscode.window.showInformationMessage(
+							'BATATS: Changed-file re-scan finished. ' + completed + ' processed, ' + failed + ' failed, '
+							+ store.changedFiles().length + ' still pending. New: ' + added + ', resolved: ' + resolved + '.',
+						);
 					} finally {
 						cancellation.dispose();
 					}
