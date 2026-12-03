@@ -9,7 +9,9 @@ BATATS keeps security scanners independently versioned and independently replace
 | Secret Detection | Local patterns + entropy heuristics | AWS, GitHub, GitLab, Slack, Google, Groq, OpenRouter, Stripe, npm, Discord, SendGrid, Twilio, PyPI and Azure key formats; private-key blocks; credential assignments; high-entropy values in credential contexts | No |
 | Software Composition Analysis (SCA) | Exact-version parsers + OSV API | PyPI and npm package versions from supported requirements/lockfiles | Yes, only after explicit confirmation |
 | Infrastructure Security | Local line and block-aware checks | Docker final-stage user, Docker risky build commands/tags, multi-line Terraform ingress blocks, Kubernetes pod/container hardening, GitHub Actions permissions and immutable action references | No |
-| JavaScript / TypeScript SAST | Separate Semgrep rule pack | Dynamic eval/Function, command execution, DOM XSS, Express open redirects and disabled TLS verification | No |\n| Java SAST | Separate Semgrep rule pack | Runtime/process execution, JDBC SQL concatenation, native deserialization, XML parser hardening, trust managers and Spring redirects | No |\n| Go SAST | Separate Semgrep rule pack | Shell execution, SQL concatenation, TLS verification, filesystem paths, weak hashes and HTTP server timeouts | No |
+| JavaScript / TypeScript SAST | Separate Semgrep rule pack | Dynamic eval/Function, command execution, DOM XSS, Express open redirects and disabled TLS verification | No |
+| Java SAST | Separate Semgrep rule pack | Runtime/process execution, JDBC SQL concatenation, native deserialization, XML parser hardening, trust managers and Spring redirects | No |
+| Go SAST | Separate Semgrep rule pack | Shell execution, SQL concatenation, TLS verification, filesystem paths, weak hashes and HTTP server timeouts | No |
 
 ### Secret Detection
 
@@ -39,25 +41,37 @@ The local configuration pack now combines line checks with bounded structural co
 
 The six-rule Semgrep pack is separate from the shipped Python rule pack. CI regression tests run a vulnerable corpus that must trigger the expected rules and a secure corpus that must produce zero findings. The current rule set covers a deliberately bounded set of high-signal patterns; it is not a full JavaScript/TypeScript taint engine or framework inventory. The scan uses Semgrep installed on PATH or the configured Semgrep executable.
 
-### Java and Go SAST\n\nJava and Go now have independent Semgrep rule packs, settings, commands, CI regression fixtures and Code Scanning/SARIF coverage. Java rules cover common Runtime/ProcessBuilder command execution, JDBC SQL concatenation, ObjectInputStream deserialization, XML parser hardening, permissive X509TrustManager implementations and Spring redirect concatenation. Go rules cover shell execution, database/sql query concatenation, InsecureSkipVerify, direct filesystem paths, MD5/SHA-1 use and HTTP server timeout omissions.\n\nThese are static pattern rules, not full interprocedural taint analysis or whole-program verification. Aliases, wrappers, indirect data flows, framework-specific sinks, generated code, reflection and build-tag-specific paths may be missed. Some rules deliberately produce review findings that depend on application context. A clean scan is not proof of safety. See [Java and Go Security](JAVA_GO_SECURITY.md).\n\n## Independent settings and scan commands
+### Java and Go SAST
+
+Java and Go now have independent Semgrep rule packs, settings, commands, CI regression fixtures and Code Scanning/SARIF coverage. Java rules cover common Runtime/ProcessBuilder command execution, JDBC SQL concatenation, ObjectInputStream deserialization, XML parser hardening, permissive X509TrustManager implementations and Spring redirect concatenation. Go rules cover shell execution, database/sql query concatenation, InsecureSkipVerify, direct filesystem paths, MD5/SHA-1 use and HTTP server timeout omissions.
+
+These are static pattern rules, not full interprocedural taint analysis or whole-program verification. Aliases, wrappers, indirect data flows, framework-specific sinks, generated code, reflection and build-tag-specific paths may be missed. Some rules deliberately produce review findings that depend on application context. A clean scan is not proof of safety. See [Java and Go Security](JAVA_GO_SECURITY.md).
+
+## Independent settings and scan commands
 
 Each pack can be enabled/disabled separately:
 
 - BATATS › Security Packs › Secrets › Enabled.
 - BATATS › Security Packs › SCA › Enabled.
 - BATATS › Security Packs › Infrastructure › Enabled.
-- BATATS › Security Packs › Javascript › Enabled.\n- BATATS › Security Packs › Java › Enabled.\n- BATATS › Security Packs › Go › Enabled.
+- BATATS › Security Packs › Javascript › Enabled.
+- BATATS › Security Packs › Java › Enabled.
+- BATATS › Security Packs › Go › Enabled.
 
 Commands:
 
 - BATATS: Scan for Secrets.
 - BATATS: Scan Dependency Vulnerabilities (OSV).
 - BATATS: Scan Infrastructure Security.
-- BATATS: Scan JavaScript / TypeScript.\n- BATATS: Scan Java Security.\n- BATATS: Scan Go Security.
+- BATATS: Scan JavaScript / TypeScript.
+- BATATS: Scan Java Security.
+- BATATS: Scan Go Security.
 - BATATS: Scan Enabled Security Packs.
 
 SCA always asks for separate consent even when its setting is enabled. A cancelled, failed or incomplete pack scan keeps that pack's last successful results. Updating one pack does not erase results from other packs.
 
 BATATS limits local text scans by configurable maximum file count and bytes per file. Large or binary files cause the pack scan to fail closed rather than silently replacing the previous result set with incomplete findings. Adjust the settings or the project's exclude list deliberately.
 
-## Coverage roadmap\n\nJava and Go are now implemented as dedicated, independently enabled Semgrep packs. Their rule coverage is intentionally bounded and documented in [Java and Go Security](JAVA_GO_SECURITY.md). New language support should only be marked implemented after rule validation, secure/vulnerable fixtures and CI integration pass.\n
+## Coverage roadmap
+
+Java and Go are now implemented as dedicated, independently enabled Semgrep packs. Their rule coverage is intentionally bounded and documented in [Java and Go Security](JAVA_GO_SECURITY.md). New language support should only be marked implemented after rule validation, secure/vulnerable fixtures and CI integration pass.
