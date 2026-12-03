@@ -535,24 +535,7 @@ export function activate(context: vscode.ExtensionContext): void {
 				semgrepExecutable: semgrepExecutable(),
 			});
 		}),
-		vscode.commands.registerCommand('batats.showFindingDetails', async (value?: FindingNode | StoredFinding) => {
-			const finding = selectedFinding(value);
-			if (!finding) { return; }
-			const detail = [
-				finding.ruleId,
-				'Severity: ' + finding.severity,
-				'CWE: ' + (finding.cwe ?? 'Not mapped'),
-				'Category: ' + (finding.category ?? 'Uncategorized'),
-				'Confidence: ' + (finding.confidence ?? 'Unknown'),
-				'Location: ' + vscode.workspace.asRelativePath(finding.uri, false) + ':' + finding.start.line,
-				'',
-				finding.message,
-			].join('\\n');
-			const choice = await vscode.window.showInformationMessage(detail, { modal: true }, 'Open Finding', 'Explain');
-			if (choice === 'Open Finding') { await openFinding(finding); }
-			if (choice === 'Explain') { await vscode.commands.executeCommand('batats.explainFinding', finding); }
-		}),
-		vscode.commands.registerCommand('batats.exportReport', () => exportReport(store)),
+				vscode.commands.registerCommand('batats.exportReport', () => exportReport(store)),
 		vscode.commands.registerCommand('batats.clearHistory', async () => {
 			await context.workspaceState.update('batats.history', undefined);
 			void vscode.window.showInformationMessage('BATATS: Security history cleared.');
