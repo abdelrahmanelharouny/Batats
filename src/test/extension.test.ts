@@ -26,7 +26,7 @@ import {
 } from '../fixes/fixService';
 import { createReport } from '../reports/reportService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
-import { parseSecurityRuleMetadata, redactSourceForCopilot } from '../copilot/copilotTools';
+import { CopilotToolService, parseSecurityRuleMetadata, redactSourceForCopilot } from '../copilot/copilotTools';
 
 class MockSecretStorage implements vscode.SecretStorage {
 	private readonly storeMap = new Map<string, string>();
@@ -716,15 +716,55 @@ suite('BATATS Automated Test Suite', () => {
 				'password = "correct-horse-battery-staple"',
 				'headers = {"Authorization": "Bearer gsk_secretvalue123456"}',
 				'url = "https://example.com"',
+				'aws_key = "AKIA1234567890ABCDEF"',
 			].join('\n');
 			const redacted = redactSourceForCopilot(source);
 			assert.ok(!redacted.includes('supersecretvalue123'));
 			assert.ok(!redacted.includes('correct-horse-battery-staple'));
 			assert.ok(!redacted.includes('gsk_secretvalue123456'));
+			assert.ok(!redacted.includes('AKIA1234567890ABCDEF'));
 			assert.ok(redacted.includes('[REDACTED]'));
 			assert.ok(redacted.includes('https://example.com'));
 		});
 
+		test('lists finding metadata with severity filters and a hard 50-item cap', () => {
+			const store = new FindingsStore();
+			const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-copilot-list', 'sample.py'));
+			const diagnostics = vscode.languages.createDiagnosticCollection('batats-copilot-list');
+			try {
+				const findings = Array.from({ length: 60 }, (_, index): SemgrepFinding => ({
+					ruleId: index % 2 ? 'batats.python.sql-injection' : 'batats.python.open-redirect',
+					message: 'Finding ' + index,
+					severity: index % 2 ? 'ERROR' : 'WARNING',
+					start: { line: index + 1, column: 1 },
+					end: { line: index + 1, column: 10 },
+					cwe: index % 2 ? 'CWE-89' : 'CWE-601',
+					category: 'security',
+					confidence: 'MEDIUM',
+				}));
+				const scanToken = store.beginScan('file', findings.length);
+				assert.strictEqual(store.replaceFile(uri, findings, scanToken), true);
+				store.completeScan(scanToken);
+				const service = new CopilotToolService({
+					store,
+					diagnostics,
+					rulesPath: () => 'unused',
+					semgrepExecutable: () => 'semgrep',
+				});
+				const all = service.listFindings({ limit: 100 }) as { total: number; returned: number; truncated: boolean; items: Array<Record<string, unknown>> };
+				assert.strictEqual(all.total, 60);
+				assert.strictEqual(all.returned, 50);
+				assert.strictEqual(all.truncated, true);
+				assert.ok(all.items.every((item) => !('source' in item) && !('source_excerpt' in item)));
+				const errors = service.listFindings({ severity: 'ERROR', limit: 5 }) as { total: number; returned: number; items: Array<Record<string, unknown>> };
+				assert.strictEqual(errors.total, 30);
+				assert.strictEqual(errors.returned, 5);
+				assert.ok(errors.items.every((item) => item.severity === 'ERROR'));
+			} finally {
+				diagnostics.dispose();
+				store.dispose();
+			}
+		});
 		test('does not expose the existing Groq/OpenRouter secret storage keys in tool metadata', () => {
 			const tools = vscode.lm.tools.filter((tool) => tool.name.startsWith('batats_'));
 			const descriptions = tools.map((tool) => tool.description).join('\n');
