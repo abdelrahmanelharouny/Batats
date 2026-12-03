@@ -32,12 +32,14 @@ jobs:
       - name: Require a real package version change and an unused tag
         id: version
         shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
           TAG="v${VERSION}"
-          if ! git diff HEAD^ HEAD --quiet -- package.json; then
-            PREVIOUS_VERSION="$(git show HEAD^:package.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).version));")"
+          if ! git diff "$BEFORE_SHA" "$GITHUB_SHA" --quiet -- package.json; then
+            PREVIOUS_VERSION="$(git show "$BEFORE_SHA:package.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).version));")"
           else
             echo "No package.json change in this push; skipping publication."
             echo "publish=false" >> "$GITHUB_OUTPUT"
