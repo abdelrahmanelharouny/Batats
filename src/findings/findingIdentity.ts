@@ -18,6 +18,6 @@ export function findingFingerprint(finding: FindingIdentityInput, includeFile = 
 		? path.normalize(filePath).replace(/\\/g, process.platform === 'win32' ? '/' : path.sep)
 		: '';
 	const normalizedMessage = finding.message.trim().replace(/\s+/g, ' ').toLowerCase();
-	const identity = [normalizedFile, finding.ruleId, finding.cwe ?? '', normalizedMessage, String(finding.start.column)].join('\0');
+	const identity = [normalizedFile, finding.ruleId, finding.cwe ?? '', normalizedMessage].join('\0');
 	return createHash('sha256').update(identity, 'utf8').digest('hex');
 }
