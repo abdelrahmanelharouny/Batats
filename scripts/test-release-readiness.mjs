@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => readFile(path.join(root, relativePath), 'utf8');
 const manifest = JSON.parse(await read('package.json'));
+assert.equal(manifest.repository?.url, 'https://github.com/abdelrahmanelharouny/Batats.git', 'VSCE needs the canonical repository URL to resolve README documentation links.');
 
 assert.equal(manifest.name, 'batats', 'Unexpected extension package name.');
 assert.equal(manifest.displayName, 'BATATS', 'Unexpected extension display name.');
