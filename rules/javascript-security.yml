@@ -1,0 +1,76 @@
+rules:
+  - id: batats.javascript.dynamic-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Untrusted data is evaluated as JavaScript. Avoid eval and parse structured input with a data parser.
+    metadata:
+      category: security
+      technology: [javascript, typescript]
+      cwe: CWE-95
+      confidence: HIGH
+      remediation: Replace eval with JSON.parse or an explicit parser and validate the resulting data.
+    pattern: eval($CODE)
+
+  - id: batats.javascript.dynamic-function
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dynamic Function constructor compiles a string as executable code.
+    metadata:
+      category: security
+      technology: [javascript, typescript]
+      cwe: CWE-95
+      confidence: HIGH
+      remediation: Replace dynamic code generation with explicit functions or safe dispatch tables.
+    pattern: new Function(...)
+
+  - id: batats.javascript.command-execution
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Shell command execution API requires strict review of command and argument control.
+    metadata:
+      category: security
+      technology: [javascript, typescript]
+      cwe: CWE-78
+      confidence: MEDIUM
+      remediation: Prefer execFile or spawn with a fixed executable and separate validated arguments; avoid shell interpretation.
+    pattern-either:
+      - pattern: exec($COMMAND)
+      - pattern: child_process.exec($COMMAND)
+
+  - id: batats.javascript.dom-xss
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Data is assigned to innerHTML and may create DOM-based cross-site scripting.
+    metadata:
+      category: security
+      technology: [javascript, typescript]
+      cwe: CWE-79
+      confidence: HIGH
+      remediation: Prefer textContent or a vetted sanitizer for intentionally supported HTML.
+    pattern: $ELEMENT.innerHTML = $DATA
+
+  - id: batats.javascript.open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Request-controlled URL is passed directly to an Express redirect.
+    metadata:
+      category: security
+      technology: [javascript, typescript]
+      cwe: CWE-601
+      confidence: HIGH
+      remediation: Validate redirect targets against an explicit allow-list of local paths or trusted origins.
+    pattern-either:
+      - pattern: $RES.redirect(req.query.$PARAM)
+      - pattern: $RES.redirect(req.params.$PARAM)
+
+  - id: batats.javascript.insecure-tls
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate verification is disabled.
+    metadata:
+      category: security
+      technology: [javascript, typescript]
+      cwe: CWE-295
+      confidence: HIGH
+      remediation: Keep certificate verification enabled and configure a trusted CA where required.
+    pattern: rejectUnauthorized: false
