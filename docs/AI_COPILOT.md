@@ -2,6 +2,8 @@
 
 BATATS AI Copilot v2 exposes the deterministic local security engine as native VS Code Language Model Tools. GitHub Copilot Agent mode can call BATATS tools during a conversation without a deprecated Chat Participant and without routing workspace source through BATATS' Groq/OpenRouter adapter.
 
+The in-extension analysis and developer-approved patch lifecycle are documented separately in [AI Security Copilot v2](AI_SECURITY_COPILOT_V2.md). The dashboard and developer workflow are described in [VS Code Experience](VS_CODE_EXPERIENCE.md).
+
 ## Available Agent tools
 
 | Tool | Purpose | Source code returned? |
