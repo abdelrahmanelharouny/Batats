@@ -38,7 +38,7 @@ function runSemgrep(targetPath) {
 }
 
 const vulnerable = await runSemgrep(vulnerablePath);
-const found = new Set(vulnerable.map((item) => item.check_id));
+const found = new Set(vulnerable.map((item) => String(item.check_id).replace(/^rules\./, '')));
 for (const rule of expected) {
   assert.ok(found.has(rule), 'Vulnerable JavaScript corpus must trigger ' + rule + '. Actual rule IDs: ' + [...found].join(', '));
 }
