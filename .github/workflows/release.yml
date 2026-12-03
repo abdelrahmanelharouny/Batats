@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: batats-v1-release
+  group: batats-release
   cancel-in-progress: false
 
 jobs:
@@ -45,11 +45,23 @@ jobs:
       - name: Run extension-host tests
         run: xvfb-run -a npm test
 
-      - name: Test Semgrep rules
+      - name: Test Python Semgrep rules
         run: npm run test:rules
+
+      - name: Test JavaScript, Java and Go security packs
+        run: npm run test:security-packs
+
+      - name: Test SARIF policy gate
+        run: npm run test:policy
+
+      - name: Validate release metadata and V2 acceptance inputs
+        run: npm run test:release
 
       - name: Package VS Code extension
         run: npx --yes @vscode/vsce@3 package --out BATATS.vsix
+
+      - name: Verify VSIX artifact was created
+        run: test -s BATATS.vsix
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

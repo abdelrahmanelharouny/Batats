@@ -67,3 +67,10 @@ A finding disappearing only means the enabled rules did not report that fingerpr
 - The separate VS Code Language Model Tools for Copilot Agent mode are read-only. They return scan metadata and, after confirmation, a bounded source excerpt; they do not write or patch files.
 - The VS Code editor or another agent extension may have its own permissions outside BATATS. Review those separate controls independently.
 - Model responses, secure-code examples, and fix-safety explanations are untrusted recommendations, not security certification.
+
+
+## Multi-language Copilot Agent tools
+
+The separate native Copilot Agent tools scan Python, JavaScript/TypeScript, Java and Go using the installed local rule pack for the active file or workspace. Confirmed source-context retrieval re-runs the matching Semgrep pack against the saved file, verifies the same rule and location, and refuses Secret Detection findings or excerpts that trigger the local secret detector. Workspace scans stage all four SAST pack results and commit them only after every scan and document read succeeds, preventing a later pack failure from leaving a partial refresh.
+
+This does not expand the AI patch lifecycle. Structured fix proposals, isolated whole-file syntax parsing, diff approval and post-fix verification remain Python-only. BATATS does not use Python AST parsing to validate JavaScript, Java or Go patches and does not claim those languages have safe patch-application support in V2.
