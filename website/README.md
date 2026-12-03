@@ -1,23 +1,30 @@
 # BATATS product website
 
-Static, responsive product landing page for BATATS v1.0. No build step or runtime dependencies are required.
+Static, responsive product website for BATATS. No build step or runtime dependencies are required.
 
 ## Deploy
 
-Set the Vercel project root directory to `website`. The site is plain HTML, CSS, and JavaScript.
+The Vercel project is linked to this repository with `website` as its root directory. Pushes to `main` deploy the site automatically.
+
+## Brand assets
+
+- `assets/batats-mark.svg` — compact potato guardian mark for the header and favicon.
+- `assets/batats-mascot.png` — full-colour mascot used in the hero.
+- `assets/potato-pattern.svg` — subtle repeating potato-outline background.
+
+The extension uses `media/batats-icon.png` for its Marketplace icon and `media/batats.svg` for the theme-aware Activity Bar glyph.
 
 ## Download link
 
-The Download buttons target the latest GitHub Release asset:
+The Download buttons target the latest published GitHub Release asset:
 
 `https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix`
 
-Create a GitHub Release tagged `v1.0.0` and upload the locally generated `BATATS.vsix` file before announcing the public download. The VSIX is intentionally excluded from the source repository.
+Version releases are built and published by GitHub Actions from version tags.
 
 ## Files
 
 - `index.html` — landing page.
-- `styles.css` — responsive visual system.
-- `script.js` — nav behavior and link configuration.
+- `styles.css` — responsive visual system and potato brand layer.
+- `script.js` — navigation and download-link behavior.
 - `site-config.js` — canonical repository and release URL.
-- `assets/batats-mark.svg` — favicon mark.
