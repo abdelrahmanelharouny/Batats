@@ -3,16 +3,10 @@
  * This is not a complete secret scanner; BATATS still requires per-request consent.
  */
 export function redactSourceSecrets(source: string): string {
-  let result = source.replace(
-    /((?:api[_-]?key|client[_-]?secret|password|passwd|secret|secret[_-]?key|private[_-]?key|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|jwt)\s*[:=]\s*)(['"])[^'"
-]{4,}\2/gi,
-    '$1$2[REDACTED]$2',
-  );
-  result = result.replace(
-    /(["'](?:api[_-]?key|client[_-]?secret|password|passwd|secret|secret[_-]?key|private[_-]?key|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|jwt)["']\s*:\s*)(['"])[^'"
-]{4,}\2/gi,
-    '$1$2[REDACTED]$2',
-  );
+  const keyValuePattern = /((?:api[_-]?key|client[_-]?secret|password|passwd|secret|secret[_-]?key|private[_-]?key|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|jwt)\s*[:=]\s*)(['"])[^'"\r\n]{4,}\2/gi;
+  const jsonPattern = /(["'](?:api[_-]?key|client[_-]?secret|password|passwd|secret|secret[_-]?key|private[_-]?key|access[_-]?(?:token|key)|refresh[_-]?token|auth[_-]?token|jwt)["']\s*:\s*)(['"])[^'"\r\n]{4,}\2/gi;
+  let result = source.replace(keyValuePattern, '$1$2[REDACTED]$2');
+  result = result.replace(jsonPattern, '$1$2[REDACTED]$2');
   result = result.replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, 'Bearer [REDACTED]');
   result = result.replace(/\b(?:gsk_[A-Za-z0-9._-]{8,}|sk-or-v1-[A-Za-z0-9._-]{8,}|gh[pousr]_[A-Za-z0-9]{20,})\b/g, '[REDACTED]');
   result = result.replace(/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED]');
