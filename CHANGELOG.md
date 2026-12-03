@@ -12,6 +12,18 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Added automated policy-gate tests, CI validation, and GitHub Code Scanning integration guidance.
 
 
+### AI Security Copilot v2 — Product Phase 4
+- Expanded AI analysis with context-aware root-cause reasoning, attacker-controlled inputs, attack preconditions, conditional impact, framework-specific guidance, secure alternatives, and explicit limitations.
+- Added Groq/OpenRouter provider adapters, bounded cancellation-aware retries for transient HTTP responses, provider-reported token usage, and session latency/failure metrics.
+- Added configurable bounded context, best-effort source redaction, prompt-injection resistance framing/tests, and a guard for likely secrets in fix source.
+- Hardened the developer-approved patch lifecycle with Python AST syntax validation, post-validation stale-buffer checks, stable finding fingerprints, and before/after Semgrep verification. No AI-generated code or commands are executed or applied automatically.
+
+### Phase 5 — VS Code Experience Redesign
+- Added the native Security Dashboard and Findings Explorer with severity metrics, a documented heuristic score, category insights, search, filters, grouping, details, and workspace suppression management.
+- Added scan progress/history, active-file/workspace/arbitrary-folder scans, scan profiles, changed-file tracking and re-scan, Python Code Actions, and CodeLens.
+- Added restrained BATATS mascot states while keeping website changes, site tests, and Vercel Production deployment for the final release stage.
+
+
 ### AI Copilot v2
 - Exposed local Semgrep scanning, finding inventory, source-context review, and rule coverage as native VS Code Language Model Tools for Copilot Agent mode.
 - Added explicit source-context confirmation, bounded excerpts with common credential redaction, read-only tool behavior, and multi-root/cancellation-safe workspace scans.
