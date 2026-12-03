@@ -145,6 +145,32 @@ suite('BATATS Automated Test Suite', () => {
 		assert.strictEqual(findings[0].start.line, 3);
 	});
 
+	test('parses taint traces as coordinate-only evidence and discards source snippets', () => {
+		const findings = parseSemgrepJson(JSON.stringify({
+			results: [{
+				check_id: 'batats.java.taint-sql-injection',
+				extra: {
+					message: 'Untrusted request input reaches a SQL sink.',
+					severity: 'ERROR',
+					metadata: { cwe: 'CWE-89', category: 'security', confidence: 'HIGH', analysisMode: 'taint' },
+					dataflow_trace: {
+						taint_source: ['CliLoc', [{ path: 'src/App.java', start: { line: 4, col: 18 }, end: { line: 4, col: 44 } }, 'request.getParameter("id")']],
+						intermediate_vars: [[{ start: { line: 5, col: 5 }, end: { line: 5, col: 24 } }, 'query = "SELECT " + id']],
+						taint_sink: ['CliLoc', [{ path: 'src/App.java', start: { line: 6, col: 9 }, end: { line: 6, col: 42 } }, 'statement.executeQuery(query) // API_KEY="super-secret-trace-value"']],
+					},
+				},
+				path: 'src/App.java',
+				start: { line: 6, col: 9 },
+				end: { line: 6, col: 42 },
+			}],
+		}));
+		assert.strictEqual(findings[0].analysisMode, 'taint');
+		assert.deepStrictEqual(findings[0].dataflow?.source, { line: 4, column: 18 });
+		assert.deepStrictEqual(findings[0].dataflow?.sink, { line: 6, column: 9 });
+		assert.deepStrictEqual(findings[0].dataflow?.intermediate, [{ line: 5, column: 5 }]);
+		assert.ok(!JSON.stringify(findings).includes('super-secret-trace-value'));
+	});
+
 	test('redacts common secret patterns without claiming complete detection', () => {
 		const source = [
 			'API_KEY = "gsk_abcdefghijklmnop123456"',
@@ -169,13 +195,16 @@ suite('BATATS Automated Test Suite', () => {
 	});
 
 	test('uses valid JSON from a non-zero Semgrep execution and reports ENOENT', async () => {
+		let capturedArgs: string[] = [];
 		const result = await scanWithSemgrep(
 			{ executable: 'semgrep', rulesPath: 'rules.yml', targetPath: 'file.py' },
-			async () => {
+			async (_file, args) => {
+				capturedArgs = args;
 				throw Object.assign(new Error('findings'), { code: 1, stdout: '{"results":[]}' });
 			},
 		);
 		assert.deepStrictEqual(result, []);
+		assert.ok(capturedArgs.includes('--dataflow-traces'));
 
 		await assert.rejects(
 			scanWithSemgrep(
