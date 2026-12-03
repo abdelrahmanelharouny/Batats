@@ -17,6 +17,7 @@ interface ReportFinding {
 	maskedValue?: string;
 	references: string[];
 	analysisMode?: string;
+	dataflowTraceStatus?: string;
 	sourceType?: string;
 	sinkType?: string;
 	dataflow?: { source?: { line: number; column: number }; sink?: { line: number; column: number }; intermediate: Array<{ line: number; column: number }> };
@@ -37,6 +38,7 @@ function reportFindings(store: FindingsStore): ReportFinding[] {
 		maskedValue: finding.maskedValue,
 		references: finding.references ?? [],
 		analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+		dataflowTraceStatus: finding.dataflowTraceStatus ?? (finding.dataflow ? 'available' : (finding.analysisMode === 'taint' ? 'not-emitted' : 'not-applicable')),
 		sourceType: finding.sourceType,
 		sinkType: finding.sinkType,
 		...(finding.dataflow ? { dataflow: finding.dataflow } : {}),
@@ -107,7 +109,7 @@ export function createReport(
 			+ (finding.cwe ? ' (' + finding.cwe + ')' : '')
 			+ ' — ' + finding.file + ':' + finding.line + ' — ' + finding.message
 			+ ' — analysis: ' + (finding.analysisMode ?? 'pattern')
-			+ (finding.analysisMode === 'taint' ? ' — source: ' + (finding.sourceType ?? 'modeled source') + ' → sink: ' + (finding.sinkType ?? 'modeled sink') : '')
+			+ (finding.analysisMode === 'taint' ? ' — modeled source: ' + (finding.sourceType ?? 'source not specified') + ' → modeled sink: ' + (finding.sinkType ?? 'sink not specified') + ' — line-level trace: ' + (finding.dataflowTraceStatus === 'available' ? 'available' : 'not emitted by active engine') : '')
 			+ (finding.dataflow?.source && finding.dataflow?.sink ? ' — dataflow: source ' + finding.dataflow.source.line + ' → sink ' + finding.dataflow.sink.line + ' (' + finding.dataflow.intermediate.length + ' intermediate step(s))' : '')
 			+ (finding.maskedValue ? ' — masked value: ' + finding.maskedValue : ''))
 		: ['No findings are currently recorded.'];
@@ -159,9 +161,10 @@ export function createHtmlReport(
 			? '<p class="masked"><strong>Masked value:</strong> <code>' + htmlEscape(finding.maskedValue) + '</code></p>'
 			: '';
 		const model = finding.analysisMode === 'taint' ? '<p class="muted"><strong>Modeled source:</strong> ' + htmlEscape(finding.sourceType ?? 'Not specified') + ' · <strong>Sink:</strong> ' + htmlEscape(finding.sinkType ?? 'Not specified') + '</p>' : '';
+		const traceStatus = finding.analysisMode === 'taint' ? '<p class="muted"><strong>Line-level trace:</strong> ' + (finding.dataflowTraceStatus === 'available' ? 'available' : 'not emitted by the active Semgrep engine') + '</p>' : '';
 		const flow = finding.dataflow?.source && finding.dataflow?.sink
 			? '<p class="muted"><strong>Observed dataflow:</strong> source ' + finding.dataflow.source.line + ':' + finding.dataflow.source.column + ' → sink ' + finding.dataflow.sink.line + ':' + finding.dataflow.sink.column + ' · ' + finding.dataflow.intermediate.length + ' intermediate step(s)</p>'
-			: '<p class="muted"><strong>Analysis:</strong> ' + htmlEscape(finding.analysisMode ?? 'pattern') + '</p>';
+			: '<p class="muted"><strong>Analysis:</strong> ' + htmlEscape(finding.analysisMode ?? 'pattern') + '</p>' + traceStatus;
 		const references = finding.references.map((url) => {
 			if (!/^https?:\/\//i.test(url)) { return ''; }
 			return '<a href="' + htmlEscape(url) + '" rel="noopener noreferrer">' + htmlEscape(url) + '</a>';
