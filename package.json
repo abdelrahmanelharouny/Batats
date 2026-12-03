@@ -29,7 +29,9 @@
     "onCommand:batats.scanUsingProfile",
     "onCommand:batats.selectScanProfile",
     "onCommand:batats.showAiUsage",
-    "onCommand:batats.rescanChangedFiles"
+    "onCommand:batats.rescanChangedFiles",
+    "onLanguage:python",
+    "onCommand:batats.showFindingDetails"
   ],
   "main": "./out/extension.js",
   "contributes": {
