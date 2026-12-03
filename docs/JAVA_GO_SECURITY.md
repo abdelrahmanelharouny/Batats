@@ -23,7 +23,7 @@ BATATS ships dedicated Java and Go Semgrep packs with both pattern rules and bou
 
 **Pattern / configuration checks**
 - `tls.Config.InsecureSkipVerify: true` (CWE-295)
-- MD5 and SHA-1 construction (CWE-328); low confidence because usage may be non-security-sensitive
+- MD5 and SHA-1 construction (CWE-328); LOW confidence because usage may be non-security-sensitive
 - HTTP servers without explicit read/write/idle timeout fields (CWE-400)
 
 ## Dataflow evidence
