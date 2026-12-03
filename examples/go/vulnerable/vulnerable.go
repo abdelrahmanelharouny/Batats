@@ -1,6 +1,8 @@
 package vulnerable
 
 import (
+    "crypto/md5"
+    "crypto/sha1"
     "crypto/tls"
     "database/sql"
     "net/http"
@@ -16,6 +18,11 @@ func run(input string) error {
 
 func query(db *sql.DB, input string) {
     _, _ = db.Query("SELECT * FROM users WHERE name = '" + input + "'")
+}
+
+func hashes() {
+    _ = md5.New()
+    _ = sha1.New()
 }
 
 var insecureTLS = &tls.Config{InsecureSkipVerify: true}
