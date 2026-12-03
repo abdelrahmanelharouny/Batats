@@ -82,6 +82,9 @@ export function createSarifLog(
 				category: finding.category ?? 'security',
 				packId: finding.packId ?? 'python-sast',
 				technology: finding.technology,
+				analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				sourceType: finding.sourceType,
+				sinkType: finding.sinkType,
 				cwe: finding.cwe,
 			},
 		};
