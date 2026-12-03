@@ -1,9 +1,15 @@
 import * as vscode from 'vscode';
+import { findingFingerprint } from './findingIdentity';
 import { SemgrepFinding } from '../scanner/semgrepScanner';
 
 export interface StoredFinding extends SemgrepFinding {
 	uri: vscode.Uri;
 	id: string;
+}
+
+export interface FindingDelta {
+	added: number;
+	resolved: number;
 }
 
 export interface ScanSummary {
@@ -12,6 +18,7 @@ export interface ScanSummary {
 	completedAt?: string;
 	filesScanned: number;
 	error?: string;
+	status: 'running' | 'complete' | 'failed' | 'cancelled';
 }
 
 export class FindingsStore implements vscode.Disposable {
@@ -20,48 +27,120 @@ export class FindingsStore implements vscode.Disposable {
 	private generation = 0;
 	private filter: { severity?: string; category?: string } = {};
 	private _lastScan?: ScanSummary;
+	private _lastDelta: FindingDelta = { added: 0, resolved: 0 };
 	readonly onDidChange = this.emitter.event;
 
 	get lastScan(): ScanSummary | undefined { return this._lastScan; }
+	get lastDelta(): Readonly<FindingDelta> { return this._lastDelta; }
+
 	beginScan(scope: 'file' | 'workspace', filesScanned: number): number {
-		this._lastScan = { scope, startedAt: new Date().toISOString(), filesScanned };
+		this._lastScan = { scope, startedAt: new Date().toISOString(), filesScanned, status: 'running' };
+		this.emitter.fire();
 		return ++this.generation;
 	}
+
 	completeScan(token: number, summary: Partial<ScanSummary> = {}): boolean {
 		if (token !== this.generation || !this._lastScan) { return false; }
-		this._lastScan = { ...this._lastScan, ...summary, completedAt: new Date().toISOString() };
+		const error = summary.error;
+		const status: ScanSummary['status'] = !error
+			? 'complete'
+			: /cancel/i.test(error) ? 'cancelled' : 'failed';
+		this._lastScan = { ...this._lastScan, ...summary, status, completedAt: new Date().toISOString() };
 		this.emitter.fire();
 		return true;
 	}
+
 	replaceFile(uri: vscode.Uri, findings: SemgrepFinding[], token?: number): boolean {
 		if (token !== undefined && token !== this.generation) { return false; }
-		this.byFile.set(uri.toString(), findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) })));
+		const previous = this.byFile.get(uri.toString()) ?? [];
+		const next = findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) }));
+		this._lastDelta = this.compare(previous, next);
+		this.byFile.set(uri.toString(), next);
 		this.emitter.fire();
 		return true;
 	}
+
 	replaceWorkspace(entries: Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>, token: number): boolean {
 		if (token !== this.generation) { return false; }
+		const previous = this.rawAll();
+		const next = [...entries.values()].flatMap(({ uri, findings }) =>
+			findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) })),
+		);
+		this._lastDelta = this.compare(previous, next);
 		this.byFile.clear();
-		for (const { uri, findings } of entries.values()) { this.byFile.set(uri.toString(), findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) }))); }
+		for (const finding of next) {
+			const key = finding.uri.toString();
+			const current = this.byFile.get(key) ?? [];
+			current.push(finding);
+			this.byFile.set(key, current);
+		}
 		this.emitter.fire();
 		return true;
 	}
-	clearFile(uri: vscode.Uri): void { this.byFile.delete(uri.toString()); this.emitter.fire(); }
-	clear(): void { this.byFile.clear(); this.emitter.fire(); }
-	removeMissingFile(uri: vscode.Uri): void { if (this.byFile.delete(uri.toString())) { this.emitter.fire(); } }
+
+	clearFile(uri: vscode.Uri): void {
+		this.byFile.delete(uri.toString());
+		this.emitter.fire();
+	}
+	clear(): void {
+		this.byFile.clear();
+		this._lastDelta = { added: 0, resolved: 0 };
+		this.emitter.fire();
+	}
+	removeMissingFile(uri: vscode.Uri): void {
+		if (this.byFile.delete(uri.toString())) { this.emitter.fire(); }
+	}
 	setFilter(filter: { severity?: string; category?: string }): void { this.filter = filter; this.emitter.fire(); }
 	clearFilter(): void { this.filter = {}; this.emitter.fire(); }
+
+	/** Findings before the active tree filters are applied. */
+	rawAll(): StoredFinding[] { return [...this.byFile.values()].flat(); }
+
 	all(): StoredFinding[] {
-		return [...this.byFile.values()].flat().filter((finding) => (!this.filter.severity || finding.severity === this.filter.severity) && (!this.filter.category || finding.category === this.filter.category));
+		return this.rawAll().filter((finding) =>
+			(!this.filter.severity || finding.severity === this.filter.severity)
+			&& (!this.filter.category || finding.category === this.filter.category),
+		);
 	}
+
 	forFile(uri: vscode.Uri): StoredFinding[] {
 		return [...(this.byFile.get(uri.toString()) ?? [])];
 	}
+
 	counts(): Record<'ERROR' | 'WARNING' | 'INFO', number> {
 		const counts = { ERROR: 0, WARNING: 0, INFO: 0 };
 		for (const finding of this.all()) { counts[finding.severity]++; }
 		return counts;
 	}
-	private idFor(uri: vscode.Uri, finding: SemgrepFinding): string { return `${uri.toString()}|${finding.ruleId}|${finding.start.line}|${finding.start.column}`; }
-	dispose(): void { this.emitter.dispose(); this.byFile.clear(); }
+
+	private compare(before: readonly StoredFinding[], after: readonly StoredFinding[]): FindingDelta {
+		const count = (items: readonly StoredFinding[]) => {
+			const values = new Map<string, number>();
+			for (const item of items) {
+				const fingerprint = findingFingerprint(item);
+				values.set(fingerprint, (values.get(fingerprint) ?? 0) + 1);
+			}
+			return values;
+		};
+		const oldCounts = count(before);
+		const newCounts = count(after);
+		let added = 0;
+		let resolved = 0;
+		for (const [fingerprint, amount] of newCounts) {
+			added += Math.max(0, amount - (oldCounts.get(fingerprint) ?? 0));
+		}
+		for (const [fingerprint, amount] of oldCounts) {
+			resolved += Math.max(0, amount - (newCounts.get(fingerprint) ?? 0));
+		}
+		return { added, resolved };
+	}
+
+	private idFor(uri: vscode.Uri, finding: SemgrepFinding): string {
+		return findingFingerprint({ ...finding, uri });
+	}
+
+	dispose(): void {
+		this.emitter.dispose();
+		this.byFile.clear();
+	}
 }
