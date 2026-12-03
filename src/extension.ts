@@ -408,7 +408,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			scannedAny = true;
 		}
 
-		const textEligible = /\.(?:py|js|jsx|mjs|cjs|ts|tsx|mts|cts|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|sh|ps1|xml|gradle|txt)$/i.test(uri.fsPath)
+		const textEligible = /\.(?:py|js|jsx|mjs|cjs|ts|tsx|mts|cts|java|go|json|ya?ml|toml|ini|cfg|conf|properties|tf|tfvars|sh|ps1|xml|gradle|txt)$/i.test(uri.fsPath)
 			|| fileName.startsWith('.env')
 			|| fileName.startsWith('dockerfile');
 		if (textEligible && packEnabled('secrets')) {
@@ -565,7 +565,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		}
 		for (const pack of active) {
 			if (pack.id === 'secrets') {
-				await scanLocalTextPack('secrets', ['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'], scanSecrets);
+				await scanLocalTextPack('secrets', ['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,java,go,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'], scanSecrets);
 			} else if (pack.id === 'infrastructure') {
 				await scanLocalTextPack('infrastructure', ['**/Dockerfile*', '**/*.tf', '**/*.tfvars', '**/*.yaml', '**/*.yml'], scanInfrastructure);
 			} else if (pack.id === 'javascript') {
@@ -1063,7 +1063,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		vscode.commands.registerCommand('batats.scanSecurityPacks', () => scanEnabledSecurityPacks()),
 		vscode.commands.registerCommand('batats.scanSecrets', () => scanLocalTextPack(
 			'secrets',
-			['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'],
+			['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,java,go,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'],
 			scanSecrets,
 		)),
 		vscode.commands.registerCommand('batats.scanInfrastructure', () => scanLocalTextPack(
