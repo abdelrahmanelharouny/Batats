@@ -1,8 +1,8 @@
-# BATATS V2 Acceptance — Phase 12
+# BATATS V2 Acceptance — Final Release
 
 ## Release boundary
 
-Phases 10 and 12 close engineering hardening and define the verifiable product boundary for V2. Phase 12 adds the multi-language AI Fix Engine; it does not publish V2.0.0 or redesign the product website. Website refresh, version bump, Git tag and public release remain Phase 11 work.
+Phases 10 and 12 close engineering hardening and define the verifiable product boundary for V2. Phase 11 delivers the V2 product website, version alignment, release automation and public V2.0.0 VSIX distribution. The acceptance boundary below remains explicit about what the shipped checks do and do not prove.
 
 ## Implemented product scope
 
