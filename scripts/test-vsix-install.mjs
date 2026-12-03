@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { downloadAndUnzipVSCode } from "@vscode/test-electron";
+import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath } from "@vscode/test-electron";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
@@ -17,8 +17,9 @@ try {
   const executable = process.env.VSCODE_EXECUTABLE_PATH ||
     await downloadAndUnzipVSCode({ version: "stable" });
 
+  const [cliPath, ...cliBaseArgs] = resolveCliArgsFromVSCodeExecutablePath(executable, { reuseMachineInstall: true });
   const runCli = (args) => {
-    const result = spawnSync(executable, args, {
+    const result = spawnSync(cliPath, [...cliBaseArgs, ...args], {
       cwd: root,
       encoding: "utf8",
       timeout: 120_000,
