@@ -1114,7 +1114,7 @@ suite('Phase 6 — Independent Security Packs', () => {
 		assert.ok(!serialized.includes(password));
 		assert.ok(!serialized.includes('A'.repeat(48)));
 		assert.ok(serialized.includes('[MASKED]') || serialized.includes('•'));
-		const extra = scanSecrets('NPM_TOKEN=npm_1234567890abcdefghijklmnopqrstuvwx1234\\nSERVICE_TOKEN="aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY"', '/repo/.env');
+		const extra = scanSecrets('NPM_TOKEN=npm_1234567890abcdefghijklmnopqrstuvwx1234\nSERVICE_TOKEN="aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY"', '/repo/.env');
 		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.npm-token'));
 		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.high-entropy-credential'));
 		assert.ok(!JSON.stringify(extra).includes('aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY'));
@@ -1159,17 +1159,17 @@ suite('Phase 6 — Independent Security Packs', () => {
 			'    ]',
 			'  }',
 			'}',
-		].join('\\n'), '/repo/security.tf');
+		].join('\n'), '/repo/security.tf');
 		assert.ok(multilineTerraform.some((item) => item.ruleId === 'batats.infra.terraform-ingress-world-open-block'));
 
-		const dockerNoUser = scanInfrastructure('FROM node:22\\nWORKDIR /app\\nCMD ["node", "server.js"]', '/repo/Dockerfile');
+		const dockerNoUser = scanInfrastructure('FROM node:22\nWORKDIR /app\nCMD ["node", "server.js"]', '/repo/Dockerfile');
 		assert.ok(dockerNoUser.some((item) => item.ruleId === 'batats.infra.docker-final-stage-no-nonroot-user'));
 
-		const workload = scanInfrastructure('apiVersion: v1\\nkind: Pod\\nspec:\\n  containers:\\n    - name: app\\n      image: app:1', '/repo/pod.yaml');
+		const workload = scanInfrastructure('apiVersion: v1\nkind: Pod\nspec:\n  containers:\n    - name: app\n      image: app:1', '/repo/pod.yaml');
 		assert.ok(workload.some((item) => item.ruleId === 'batats.infra.kubernetes-missing-run-as-non-root'));
 		assert.ok(workload.some((item) => item.ruleId === 'batats.infra.kubernetes-missing-readonly-rootfs'));
 
-		const pinned = scanInfrastructure('steps:\\n  - uses: actions/checkout@v4', '/repo/.github/workflows/ci.yml');
+		const pinned = scanInfrastructure('steps:\n  - uses: actions/checkout@v4', '/repo/.github/workflows/ci.yml');
 		assert.ok(pinned.some((item) => item.ruleId === 'batats.infra.github-actions-unpinned-action'));
 
 		assert.strictEqual(isInfrastructureFile('/repo/.github/workflows/deploy.yml'), true);
