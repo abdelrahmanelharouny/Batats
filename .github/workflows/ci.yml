@@ -45,6 +45,7 @@ jobs:
         run: npm ci
 
       - name: Install Semgrep
+        if: matrix.os != 'macos-15-intel'
         run: python -m pip install --disable-pip-version-check semgrep==1.187.0
 
       - name: Compile
@@ -54,6 +55,7 @@ jobs:
         run: npm run lint
 
       - name: Test Semgrep rules
+        if: matrix.os != 'macos-15-intel'
         run: npm run test:rules
 
       - name: Run extension-host tests (Linux)
