@@ -1,12 +1,27 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.BATATS_SEMGREP_PATH || 'semgrep';
 const rulesPath = path.join(root, 'rules', 'python-security.yml');
 const vulnerablePath = path.join(root, 'examples', 'vulnerable');
 const securePath = path.join(root, 'examples', 'secure');
+
+const rulesSource = await readFile(rulesPath, 'utf8');
+const ruleBlocks = rulesSource.split(/^  - id: /m).slice(1);
+const ruleIds = ruleBlocks.map((block) => block.split(/\\r?\\n/, 1)[0].trim());
+if (ruleIds.length !== 17 || new Set(ruleIds).size !== 17) {
+	throw new Error(`Expected 17 unique security rules, found ${ruleIds.length}.`);
+}
+for (const [index, block] of ruleBlocks.entries()) {
+	const required = ['category', 'cwe', 'confidence', 'remediation'];
+	const missing = required.filter((field) => !new RegExp(`^\\s+${field}:`, 'm').test(block));
+	if (missing.length > 0 || !/^\\s+confidence: (HIGH|MEDIUM|LOW)\\s*$/m.test(block)) {
+		throw new Error(`Rule ${ruleIds[index]} has incomplete or invalid metadata: ${missing.join(', ') || 'confidence'}.`);
+	}
+}
 
 const expectedFindings = [
 	['sql_injection.py', 'batats.python.sql-injection', 'ERROR', 'CWE-89'],

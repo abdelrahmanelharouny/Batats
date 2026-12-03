@@ -25,17 +25,9 @@ Workspace scans exclude `.git`, dependency folders, virtual environments, caches
 
 ## Current detection coverage
 
-| Rule | CWE | Severity |
-| --- | --- | --- |
-| SQL injection | CWE-89 | Error |
-| OS command injection | CWE-78 | Error |
-| Dynamic code execution | CWE-95 | Error |
-| Path traversal | CWE-22 | Error |
-| Unsafe deserialization | CWE-502 | Error |
-| Disabled TLS verification | CWE-295 | Warning |
-| Weak MD5/SHA-1 use | CWE-328 | Warning |
+BATATS currently ships 17 local Python security rules covering SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, and insecure token randomness.
 
-A clean scan means the enabled rules did not match; it is not proof that code is secure.
+See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink coverage, remediation guidance, and known limitations. Detection is pattern-based: a clean scan means the enabled rules did not match, not that code is secure.
 
 ## Optional AI analysis and fixes
 

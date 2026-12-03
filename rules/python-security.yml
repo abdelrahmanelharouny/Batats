@@ -10,7 +10,19 @@ rules:
       confidence: HIGH
       remediation: Pass values as query parameters instead of interpolating them into SQL.
     pattern-sources:
-      - pattern: input(...)
+      - pattern-either:
+          - pattern: input(...)
+          - pattern: request.args.get(...)
+          - pattern: request.form.get(...)
+          - pattern: request.values.get(...)
+          - pattern: request.json.get(...)
+          - pattern: request.query_params.get(...)
+          - pattern: request.path_params.get(...)
+          - pattern: request.headers.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.POST.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST[...]
     pattern-sinks:
       - pattern: $DB.execute($QUERY)
 
@@ -25,12 +37,27 @@ rules:
       confidence: HIGH
       remediation: Use an argument list with shell=False and avoid constructing shell command strings.
     pattern-sources:
-      - pattern: input(...)
+      - pattern-either:
+          - pattern: input(...)
+          - pattern: request.args.get(...)
+          - pattern: request.form.get(...)
+          - pattern: request.values.get(...)
+          - pattern: request.json.get(...)
+          - pattern: request.query_params.get(...)
+          - pattern: request.path_params.get(...)
+          - pattern: request.headers.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.POST.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST[...]
     pattern-sinks:
       - pattern: os.system($COMMAND)
       - pattern: subprocess.run($COMMAND, shell=True, ...)
       - pattern: subprocess.call($COMMAND, shell=True, ...)
       - pattern: subprocess.Popen($COMMAND, shell=True, ...)
+      - pattern: subprocess.check_output($COMMAND, shell=True, ...)
+      - pattern: subprocess.check_call($COMMAND, shell=True, ...)
+      - pattern: os.popen($COMMAND)
 
   - id: batats.python.dynamic-code-execution
     languages: [python]
@@ -43,7 +70,19 @@ rules:
       confidence: HIGH
       remediation: Parse untrusted data with a non-executing format parser instead of eval or exec.
     pattern-sources:
-      - pattern: input(...)
+      - pattern-either:
+          - pattern: input(...)
+          - pattern: request.args.get(...)
+          - pattern: request.form.get(...)
+          - pattern: request.values.get(...)
+          - pattern: request.json.get(...)
+          - pattern: request.query_params.get(...)
+          - pattern: request.path_params.get(...)
+          - pattern: request.headers.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.POST.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST[...]
     pattern-sinks:
       - pattern: eval($CODE)
       - pattern: exec($CODE)
@@ -59,11 +98,27 @@ rules:
       confidence: MEDIUM
       remediation: Resolve untrusted paths against an allowlisted base directory and reject paths that escape it.
     pattern-sources:
-      - pattern: input(...)
+      - pattern-either:
+          - pattern: input(...)
+          - pattern: request.args.get(...)
+          - pattern: request.form.get(...)
+          - pattern: request.values.get(...)
+          - pattern: request.json.get(...)
+          - pattern: request.query_params.get(...)
+          - pattern: request.path_params.get(...)
+          - pattern: request.headers.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.POST.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST[...]
     pattern-sinks:
       - pattern: open($PATH, ...)
       - pattern: pathlib.Path($PATH).read_text(...)
       - pattern: pathlib.Path($PATH).write_text(...)
+      - pattern: pathlib.Path($PATH).read_bytes(...)
+      - pattern: pathlib.Path($PATH).write_bytes(...)
+      - pattern: pathlib.Path($PATH).open(...)
+      - pattern: os.open($PATH, ...)
 
   - id: batats.python.unsafe-deserialization
     languages: [python]
@@ -76,12 +131,27 @@ rules:
       confidence: HIGH
       remediation: Use safe data formats and safe loaders; never unpickle data from an untrusted source.
     pattern-sources:
-      - pattern: input(...)
+      - pattern-either:
+          - pattern: input(...)
+          - pattern: request.args.get(...)
+          - pattern: request.form.get(...)
+          - pattern: request.values.get(...)
+          - pattern: request.json.get(...)
+          - pattern: request.query_params.get(...)
+          - pattern: request.path_params.get(...)
+          - pattern: request.headers.get(...)
+          - pattern: request.GET.get(...)
+          - pattern: request.POST.get(...)
+          - pattern: request.GET[...]
+          - pattern: request.POST[...]
     pattern-sinks:
       - pattern: pickle.load($DATA)
       - pattern: pickle.loads($DATA)
       - pattern: yaml.load($DATA)
-      - pattern: yaml.load($DATA, Loader=$LOADER)
+      - pattern: yaml.load($DATA, Loader=yaml.Loader)
+      - pattern: yaml.load($DATA, Loader=yaml.UnsafeLoader)
+      - pattern: yaml.load($DATA, Loader=Loader)
+      - pattern: yaml.load($DATA, Loader=UnsafeLoader)
 
   - id: batats.python.insecure-tls-verification
     languages: [python]
@@ -131,6 +201,9 @@ rules:
           - pattern: markupsafe.Markup(request.form.get(...))
           - pattern: Markup(request.args.get(...))
           - pattern: Markup(request.form.get(...))
+          - pattern: mark_safe(request.args.get(...))
+          - pattern: mark_safe(request.POST.get(...))
+          - pattern: markupsafe.Markup(request.query_params.get(...))
 
   - id: batats.python.ssrf-requests
     languages: [python]
@@ -158,6 +231,15 @@ rules:
           - pattern: requests.post($URL, ...)
           - pattern: httpx.get($URL, ...)
           - pattern: httpx.AsyncClient(...).get($URL, ...)
+          - pattern: requests.put($URL, ...)
+          - pattern: requests.patch($URL, ...)
+          - pattern: requests.delete($URL, ...)
+          - pattern: requests.request(..., url=$URL, ...)
+          - pattern: httpx.post($URL, ...)
+          - pattern: httpx.put($URL, ...)
+          - pattern: httpx.patch($URL, ...)
+          - pattern: httpx.delete($URL, ...)
+          - pattern: httpx.request(..., url=$URL, ...)
 
   - id: batats.python.ssti-flask
     languages: [python]
@@ -215,6 +297,8 @@ rules:
               - pattern: request.args.get(...)
               - pattern: request.GET.get(...)
               - pattern: request.form.get(...)
+              - pattern: request.query_params.get(...)
+              - pattern: request.values.get(...)
     pattern-sinks:
       - pattern-either:
           - pattern: redirect($DESTINATION, ...)
