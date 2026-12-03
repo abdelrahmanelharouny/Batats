@@ -210,11 +210,14 @@ export function activate(context: vscode.ExtensionContext): void {
 		const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
 		const excludeGlob = excludes.length ? '{' + excludes.join(',') + '}' : undefined;
 		const pattern = '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
+		const configuredMaxFiles = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFiles', 5000);
+		const maxFiles = Math.max(100, Math.min(20000, Number.isFinite(configuredMaxFiles) ? Math.floor(configuredMaxFiles) : 5000));
 		const filesByFolder = await Promise.all(folders.map(async (folder) => ({
 			folder,
-			files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob),
+			files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob, maxFiles),
 		})));
 		const files = filesByFolder.flatMap((item) => item.files);
+		if (files.length > maxFiles) { void vscode.window.showErrorMessage('BATATS: JavaScript/TypeScript scan exceeds batats.securityPacks.maxFiles (' + maxFiles + '). Narrow the workspace or adjust the limit.'); return; }
 		const previousUris = store.knownFileUris();
 		await vscode.window.withProgress(
 			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning JavaScript/TypeScript…', cancellable: true },
