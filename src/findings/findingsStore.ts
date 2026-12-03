@@ -65,11 +65,15 @@ export class FindingsStore implements vscode.Disposable {
 	}
 
 	replaceFile(uri: vscode.Uri, findings: SemgrepFinding[], token?: number): boolean {
+		return this.replacePackFile('python-sast', uri, findings, token);
+	}
+
+	replacePackFile(packId: string, uri: vscode.Uri, findings: SemgrepFinding[], token?: number): boolean {
 		if (token !== undefined && token !== this.generation) { return false; }
 		const previous = this.rawAll();
 		const key = uri.toString();
-		const preserved = (this.byFile.get(key) ?? []).filter((finding) => finding.packId !== 'python-sast');
-		const next = findings.map((finding) => ({ ...finding, uri, packId: 'python-sast', id: this.idFor(uri, finding) }));
+		const preserved = (this.byFile.get(key) ?? []).filter((finding) => finding.packId !== packId);
+		const next = findings.map((finding) => ({ ...finding, uri, packId, id: this.idFor(uri, finding) }));
 		this.byFile.set(key, [...preserved, ...next]);
 		this._lastDelta = this.compare(previous, this.rawAll());
 		this.changed.delete(key);
