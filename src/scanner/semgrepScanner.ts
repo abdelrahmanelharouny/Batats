@@ -54,6 +54,7 @@ export interface SemgrepRunOptions {
 	timeoutMs?: number;
 	maxBuffer?: number;
 	exclude?: string[];
+	dataflowTraces?: boolean;
 	signal?: AbortSignal;
 }
 
