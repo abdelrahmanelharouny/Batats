@@ -440,7 +440,7 @@ export class AiService {
 		const lastLine = Math.max(boundedStart, endExclusive - 1);
 		const range = new vscode.Range(boundedStart, 0, lastLine, document.lineAt(lastLine).text.length);
 		const safe = redactSourceSecrets(document.getText(range));
-		const marker = '\\n# [BATATS: context truncated by configured character limit]';
+		const marker = '\n# [BATATS: context truncated]';
 		return safe.length > maxCharacters ? safe.slice(0, Math.max(0, maxCharacters - marker.length)) + marker : safe;
 	}
 
