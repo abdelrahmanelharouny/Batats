@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 
 const executable = process.env.SEMGREP_BIN || 'semgrep';
 const vulnerable = [
@@ -11,14 +10,21 @@ const secure = [
   ['go', 'examples/go/secure/secure.go'],
 ];
 const expected = [
+  'batats.java.command-injection-runtime',
+  'batats.java.command-injection-processbuilder',
+  'batats.java.sql-string-concatenation',
   'batats.java.unsafe-deserialization',
   'batats.java.sql-string-concatenation',
   'batats.java.xml-external-entity',
+  'batats.java.insecure-tls-trust-manager',
+  'batats.java.spring-open-redirect',
   'batats.go.command-injection-shell',
   'batats.go.sql-string-concatenation',
   'batats.go.tls-insecure-skip-verify',
   'batats.go.path-traversal-file-open',
   'batats.go.http-server-no-timeouts',
+  'batats.go.weak-md5',
+  'batats.go.weak-sha1',
 ];
 
 function scan(files) {
