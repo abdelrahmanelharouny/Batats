@@ -34,7 +34,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Go
-    pattern: tls.Config{..., InsecureSkipVerify: true, ...}
+    pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
   - id: batats.go.path-traversal-file-open
     languages: [go]
     severity: WARNING
