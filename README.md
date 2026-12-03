@@ -1,6 +1,6 @@
 # BATATS
 
-BATATS is a local-first VS Code security assistant with independent Python, JavaScript/TypeScript, secrets, dependency and infrastructure security packs. Local scans do not upload source code. Optional OSV SCA sends package coordinates and exact versions only after a separate explicit confirmation; optional AI analysis requires per-request consent.
+BATATS is a local-first VS Code security assistant with independent Python, JavaScript/TypeScript, Java, Go, secrets, dependency and infrastructure security packs. Local scans do not upload source code. Optional OSV SCA sends package coordinates and exact versions only after a separate explicit confirmation; optional AI analysis requires per-request consent.
 
 ## Product website
 
@@ -10,15 +10,15 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 
 ## Features
 
-- Scan Python and JavaScript/TypeScript with separate Semgrep rule packs and regression corpora.
+- Scan Python, JavaScript/TypeScript, Java and Go with separate Semgrep rule packs and vulnerable/secure regression corpora.
 - Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
 - Inspect exact-pinned PyPI and npm dependencies in requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json against OSV after explicit consent.
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
-- Enable or disable Secret Detection, SCA, Infrastructure Security and JavaScript/TypeScript packs independently.
+- Enable or disable Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
 - Search, filter, group by severity/category/file/CWE, inspect Finding Details, and manage workspace-persistent suppression notes.
 - Use Python Code Actions and CodeLens to explain a finding, open its details, or propose a focused secure fix preview.
-- Re-scan changed Python, JavaScript/TypeScript, secret and infrastructure files; dependency manifests trigger a fresh OSV consent prompt.
+- Re-scan changed Python, JavaScript/TypeScript, Java, Go, secret and infrastructure files; dependency manifests trigger a fresh OSV consent prompt.
 - Save and compare local security baselines; export JSON, Markdown, self-contained HTML or SARIF 2.1.0; archive historical reports under .batats/reports.
 - Run the separate BATATS Security Gate GitHub Actions workflow to enforce SARIF thresholds and upload findings to GitHub Code Scanning.
 - Optionally configure Groq or OpenRouter for root-cause analysis, attack preconditions, conditional impact, framework guidance, and narrow fix proposals. Secret findings and secret-bearing context are withheld from AI.
@@ -44,13 +44,13 @@ Workspace scans exclude `.git`, dependency folders, virtual environments, caches
 
 ## Current detection coverage
 
-BATATS currently ships 20 local Python security rules, 6 JavaScript/TypeScript rules, local secret detectors, and infrastructure configuration checks for Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
+BATATS currently ships 20 local Python security rules, 6 JavaScript/TypeScript rules, dedicated Java and Go Semgrep packs, local secret detectors, and structural infrastructure checks for Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
 
 See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink and sanitizer coverage, remediation guidance, and known limitations. Detection is pattern-based: a clean scan means the enabled rules did not match, not that code is secure.
 
 ## Security packs
 
-The implemented packs are [Secret Detection, SCA, Infrastructure Security and JavaScript/TypeScript](docs/SECURITY_PACKS.md). Java and Go are planned, not advertised as supported until dedicated rule packs and secure/vulnerable regression suites exist.
+The implemented packs are [Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go](docs/SECURITY_PACKS.md). Java and Go include dedicated Semgrep rules and vulnerable/secure regression fixtures; their coverage remains intentionally bounded.
 
 Secret Detection is a best-effort local pattern scanner, not a complete secret discovery or credential-revocation service. Secret values are not added to Finding messages or report previews; AI and Copilot context paths withhold excerpts containing detected secrets.
 
@@ -60,7 +60,7 @@ SCA accepts exact-pinned versions only. Network checks send package name, ecosys
 
 BATATS exports JSON, Markdown, self-contained HTML, and SARIF 2.1.0. Save a local baseline to Workspace State and compare new/resolved findings by stable fingerprint. Save Historical Security Reports writes four timestamped formats under .batats/reports, which is excluded from default scanning. The GitHub Actions Security Gate keeps SARIF workflow artifacts for 90 days.
 
-The repository includes .github/workflows/batats-security.yml, which runs Python and JavaScript/TypeScript Semgrep, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
+The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep plus Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
 
 The dependency-free policy gate can also be run directly:
 
