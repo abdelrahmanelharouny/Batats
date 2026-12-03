@@ -75,18 +75,15 @@ export class FindingsStore implements vscode.Disposable {
 	replaceWorkspace(entries: Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>, token: number): boolean {
 		if (token !== this.generation) { return false; }
 		const previous = this.rawAll();
-		const next = [...entries.values()].flatMap(({ uri, findings }) =>
-			findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) })),
-		);
+		const nextByFile = new Map<string, StoredFinding[]>();
+		for (const { uri, findings } of entries.values()) {
+			nextByFile.set(uri.toString(), findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) })));
+		}
+		const next = [...nextByFile.values()].flat();
 		this._lastDelta = this.compare(previous, next);
 		for (const [key] of entries) { this.changed.delete(key); }
 		this.byFile.clear();
-		for (const finding of next) {
-			const key = finding.uri.toString();
-			const current = this.byFile.get(key) ?? [];
-			current.push(finding);
-			this.byFile.set(key, current);
-		}
+		for (const [key, findings] of nextByFile) { this.byFile.set(key, findings); }
 		this.emitter.fire();
 		return true;
 	}
