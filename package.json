@@ -22,7 +22,16 @@
     "onLanguageModelTool:batats_scan_workspace",
     "onLanguageModelTool:batats_list_findings",
     "onLanguageModelTool:batats_get_finding_context",
-    "onLanguageModelTool:batats_get_security_coverage"
+    "onLanguageModelTool:batats_get_security_coverage",
+    "onView:batats.dashboard",
+    "onCommand:batats.openDashboard",
+    "onCommand:batats.scanFolder",
+    "onCommand:batats.scanUsingProfile",
+    "onCommand:batats.selectScanProfile",
+    "onCommand:batats.showAiUsage",
+    "onCommand:batats.rescanChangedFiles",
+    "onLanguage:python",
+    "onCommand:batats.showFindingDetails"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -110,6 +119,30 @@
       {
         "command": "batats.clearHistory",
         "title": "BATATS: Clear Security History"
+      },
+      {
+        "command": "batats.openDashboard",
+        "title": "BATATS: Open Security Dashboard"
+      },
+      {
+        "command": "batats.scanFolder",
+        "title": "BATATS: Scan Folder"
+      },
+      {
+        "command": "batats.scanUsingProfile",
+        "title": "BATATS: Scan Using Selected Profile"
+      },
+      {
+        "command": "batats.selectScanProfile",
+        "title": "BATATS: Select Scan Profile"
+      },
+      {
+        "command": "batats.showAiUsage",
+        "title": "BATATS: Show AI Usage Metrics"
+      },
+      {
+        "command": "batats.rescanChangedFiles",
+        "title": "BATATS: Re-scan Changed Python Files"
       }
     ],
     "configuration": {
@@ -170,6 +203,48 @@
             "type": "string"
           },
           "description": "Glob patterns excluded from BATATS workspace scans."
+        },
+        "batats.pythonPath": {
+          "type": "string",
+          "default": "python",
+          "description": "Python interpreter used only for isolated AST syntax validation of proposed patches. BATATS does not execute workspace code."
+        },
+        "batats.scanProfile": {
+          "type": "string",
+          "enum": [
+            "quick",
+            "workspace"
+          ],
+          "default": "workspace",
+          "description": "Default BATATS scan scope used by Scan Using Selected Profile."
+        },
+        "batats.ai.contextMaxLines": {
+          "type": "integer",
+          "default": 12,
+          "minimum": 3,
+          "maximum": 40,
+          "description": "Maximum source context lines included in external AI analysis requests after redaction."
+        },
+        "batats.ai.contextMaxCharacters": {
+          "type": "integer",
+          "default": 6000,
+          "minimum": 500,
+          "maximum": 12000,
+          "description": "Maximum source context characters included in external AI analysis requests after redaction."
+        },
+        "batats.ai.retryAttempts": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Maximum retries for explicit transient HTTP statuses. Network errors are never automatically retried."
+        },
+        "batats.ai.retryBaseDelayMs": {
+          "type": "integer",
+          "default": 250,
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Base delay for bounded Retry-After / transient response handling."
         }
       }
     },
@@ -188,6 +263,12 @@
           "id": "batats.findings",
           "name": "Security Findings",
           "when": "true"
+        },
+        {
+          "id": "batats.dashboard",
+          "name": "Security Dashboard",
+          "type": "webview",
+          "visibility": "visible"
         }
       ]
     },
@@ -202,6 +283,26 @@
           "command": "batats.clearAllFindings",
           "when": "view == batats.findings",
           "group": "navigation"
+        },
+        {
+          "command": "batats.openDashboard",
+          "when": "view == batats.findings || view == batats.dashboard",
+          "group": "navigation@1"
+        },
+        {
+          "command": "batats.scanFolder",
+          "when": "view == batats.findings || view == batats.dashboard",
+          "group": "navigation@2"
+        },
+        {
+          "command": "batats.selectScanProfile",
+          "when": "view == batats.findings || view == batats.dashboard",
+          "group": "navigation@3"
+        },
+        {
+          "command": "batats.showAiUsage",
+          "when": "view == batats.findings || view == batats.dashboard",
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
