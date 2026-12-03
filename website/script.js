@@ -1,18 +1,39 @@
 (() => {
+  "use strict";
   const config = window.BATATS_SITE_CONFIG || {};
-  const repo = config.repository || "abdelrahmanelharouny/Batats";
-  const releaseUrl = config.downloadUrl || `https://github.com/${repo}/releases/latest/download/BATATS.vsix`;
-  document.querySelectorAll("[data-download]").forEach((link) => link.href = releaseUrl);
-  const menu = document.querySelector(".menu");
-  const nav = document.querySelector("#nav");
-  if (menu && nav) {
-    menu.addEventListener("click", () => {
-      const open = nav.classList.toggle("open");
-      menu.setAttribute("aria-expanded", String(open));
-    });
-    nav.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => {
-      nav.classList.remove("open");
-      menu.setAttribute("aria-expanded", "false");
-    }));
-  }
+  const repository = config.repository || "abdelrahmanelharouny/Batats";
+  const version = config.version || "2.0.0";
+  const downloadUrl = config.downloadUrl || ("https://github.com/" + repository + "/releases/latest/download/BATATS.vsix");
+  const releaseUrl = config.releaseUrl || ("https://github.com/" + repository + "/releases/tag/v" + version);
+
+  document.querySelectorAll("[data-download]").forEach((link) => { link.href = downloadUrl; });
+  document.querySelectorAll("[data-release]").forEach((link) => { link.href = releaseUrl; });
+  document.querySelectorAll("[data-version]").forEach((node) => { node.textContent = version; });
+
+  const toggle = document.querySelector("[data-nav-toggle]");
+  const navigation = document.querySelector("#primary-navigation");
+  if (!toggle || !navigation) return;
+
+  const setNavigationOpen = (open) => {
+    navigation.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+  };
+
+  toggle.addEventListener("click", () => {
+    setNavigationOpen(toggle.getAttribute("aria-expanded") !== "true");
+  });
+  navigation.addEventListener("click", (event) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest('a[href^="#"]')) setNavigationOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+      setNavigationOpen(false);
+      toggle.focus();
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (window.matchMedia("(min-width: 651px)").matches) setNavigationOpen(false);
+  });
 })();

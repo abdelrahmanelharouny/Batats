@@ -39,6 +39,17 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Set up Java JDK for parse-only Java validation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Go for gofmt validation
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
       - name: Install Semgrep
         run: python -m pip install --disable-pip-version-check semgrep==1.187.0
 
@@ -57,11 +68,17 @@ jobs:
       - name: Validate release metadata and V2 acceptance inputs
         run: npm run test:release
 
+      - name: Test V2 product website
+        run: npm run test:website
+
       - name: Package VS Code extension
         run: npx --yes @vscode/vsce@3 package --out BATATS.vsix
 
       - name: Verify VSIX artifact was created
         run: test -s BATATS.vsix
+
+      - name: Install VSIX into a clean VS Code profile
+        run: xvfb-run -a node scripts/test-vsix-install.mjs
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -74,3 +91,43 @@ jobs:
           prerelease: false
           files: BATATS.vsix
           fail_on_unmatched_files: true
+
+  verify-published-release:
+    name: Verify published VSIX and production website
+    needs: package-and-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify release assets and canonical website
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG_URL="https://github.com/abdelrahmanelharouny/Batats/releases/download/${VERSION}/BATATS.vsix"
+          LATEST_URL="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix"
+          curl --fail --location --retry 12 --retry-all-errors --retry-delay 5 "$TAG_URL" --output tagged.vsix
+          curl --fail --location --retry 12 --retry-all-errors --retry-delay 5 "$LATEST_URL" --output latest.vsix
+          test -s tagged.vsix
+          cmp --silent tagged.vsix latest.vsix
+          echo "Published VSIX SHA-256:"
+          sha256sum tagged.vsix
+          SITE_URL="https://batats-site.vercel.app"
+          site_ready=false
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent --show-error "$SITE_URL/" --output site.html &&
+               grep -q 'Security that' site.html &&
+               grep -q "V<span data-version>${VERSION#v}</span>" site.html; then
+              site_ready=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$site_ready" != true ]; then
+            echo "The canonical BATATS website did not publish ${VERSION}."
+            exit 1
+          fi
+          curl --fail --location "$SITE_URL/site-config.js" --output site-config.js
+          grep -q "version: \"${VERSION#v}\"" site-config.js
+          grep -q "tag: \"${VERSION}\"" site-config.js
+          grep -q 'releases/latest/download/BATATS.vsix' site-config.js
+          echo "Site and release-download destinations verified."

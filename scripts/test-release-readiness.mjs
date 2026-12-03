@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => readFile(path.join(root, relativePath), 'utf8');
 const manifest = JSON.parse(await read('package.json'));
+assert.equal(manifest.repository?.url, 'https://github.com/abdelrahmanelharouny/Batats.git', 'VSCE needs the canonical repository URL to resolve README documentation links.');
 
 assert.equal(manifest.name, 'batats', 'Unexpected extension package name.');
 assert.equal(manifest.displayName, 'BATATS', 'Unexpected extension display name.');
@@ -68,17 +69,31 @@ for (const [rulePath, expectedCount] of [
 for (const required of [
   'README.md','CHANGELOG.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
   'docs/ADVANCED_SECURITY_INTELLIGENCE.md','docs/SECURITY_PACKS.md','docs/REPORTING_AND_CI.md',
-  'docs/V2_ACCEPTANCE.md','.github/workflows/ci.yml','.github/workflows/batats-security.yml',
+  'docs/V2_ACCEPTANCE.md','docs/RELEASE_V2.0.0.md','website/index.html','website/styles.css',
+  'website/script.js','website/site-config.js','scripts/test-website.mjs','scripts/test-vsix-install.mjs',
+  '.github/workflows/ci.yml','.github/workflows/batats-security.yml','.github/workflows/publish-version.yml',
   '.github/workflows/release.yml','scripts/test-rules.mjs','scripts/test-javascript-rules.mjs',
   'scripts/test-java-go-rules.mjs','scripts/test-sarif-policy.mjs',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
 const ciWorkflow = await read('.github/workflows/ci.yml');
 const releaseWorkflow = await read('.github/workflows/release.yml');
-for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:policy','npm run test:release']) {
+const versionWorkflow = await read('.github/workflows/publish-version.yml');
+for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:policy','npm run test:release','npm run test:website']) {
   assert.ok(ciWorkflow.includes(command), 'CI workflow missing ' + command + '.');
   assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
+  assert.ok(versionWorkflow.includes(command), 'Version-triggered publication workflow missing ' + command + '.');
 }
+assert.ok(ciWorkflow.includes('node scripts/test-vsix-install.mjs'), 'CI must install the packaged VSIX into a clean profile before merge.');
+assert.ok(ciWorkflow.includes('@vscode/vsce@3 package --out BATATS.vsix'), 'CI must package the VSIX before the clean-profile install test.');
+assert.ok(releaseWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Tag release must install the packaged VSIX into a clean profile.');
+for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
+  assert.ok(workflow.includes('actions/setup-java@v4'), name + ' must provision the JDK required by Java syntax validation.');
+  assert.ok(workflow.includes('actions/setup-go@v5'), name + ' must provision Go/gofmt required by Go syntax validation.');
+}
+assert.ok(versionWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Version-triggered release must install the packaged VSIX into a clean profile.');
+assert.ok(versionWorkflow.includes('cmp --silent tagged.vsix latest.vsix'), 'Public tag and latest-release VSIX assets must be byte-identical.');
+assert.ok(versionWorkflow.includes('https://batats-site.vercel.app'), 'Production website must be checked after publication.');
 const ignore = await read('.vscodeignore');
 for (const pattern of ['src/**','scripts/**','examples/**','*.vsix']) {
   assert.ok(ignore.includes(pattern), '.vscodeignore must exclude ' + pattern + '.');

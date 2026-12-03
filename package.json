@@ -2,7 +2,7 @@
   "name": "batats",
   "displayName": "BATATS",
   "description": "Local-first multi-pack security assistant for Python, JavaScript/TypeScript, Java, Go, secrets, dependencies and infrastructure in VS Code",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "publisher": "batats",
   "engines": {
     "vscode": "^1.146.0"
@@ -572,7 +572,8 @@
     "test:rules": "node ./scripts/test-rules.mjs",
     "test:policy": "node ./scripts/test-sarif-policy.mjs",
     "test:security-packs": "node ./scripts/test-javascript-rules.mjs && node ./scripts/test-java-go-rules.mjs",
-    "test:release": "node ./scripts/test-release-readiness.mjs"
+    "test:release": "node ./scripts/test-release-readiness.mjs",
+    "test:website": "node scripts/test-website.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",
@@ -589,5 +590,9 @@
   },
   "dependencies": {
     "typescript": "^6.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abdelrahmanelharouny/Batats.git"
   }
 }
