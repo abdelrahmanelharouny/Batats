@@ -6,6 +6,8 @@ BATATS is a local-first VS Code security assistant for Python. Semgrep makes det
 
 [Visit the BATATS website](https://batats-site.vercel.app)
 
+[![CI](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml/badge.svg)](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml)
+
 ## Features
 
 - Scan the active Python file or the workspace using local Semgrep rules.
@@ -54,6 +56,8 @@ OpenRouter requests require requested parameters for structured output and BATAT
 
 ## Testing
 
+GitHub Actions runs the extension-host suite and Semgrep rule regression tests on Windows, Linux, and macOS for pushes to `main` and pull requests.
+
 ```powershell
 npm run compile
 npm run lint
@@ -68,3 +72,10 @@ The extension-host suite can use an installed VS Code executable through `VSCODE
 ## Limitations
 
 Python is the only supported language. AI provider responses are validated but require user review; live AI integration is not exercised by default tests and no AI-generated change should be considered automatically secure. Reports contain finding metadata, not source code, API keys, or AI prompts.
+
+
+## BATATS identity
+
+BATATS uses a potato guardian mascot as its product mark. The Activity Bar uses a single-colour potato glyph for theme compatibility, while the Marketplace icon and website use the full mascot artwork. The website background uses a low-contrast potato-outline pattern.
+
+See [BRAND_GUIDE.md](BRAND_GUIDE.md) for logo usage and visual tokens.
