@@ -46,19 +46,16 @@ rules:
       confidence: HIGH
       technology: Java
     pattern: $STREAM.readObject()
-  - id: batats.java.xml-external-entity
+  - id: batats.java.xml-parser-hardening-review
     languages: [java]
     severity: WARNING
-    message: XML parser is created without visible external-entity hardening. Disable DOCTYPE and external entities before parsing untrusted XML.
+    message: XML parser factory is created. Verify that DOCTYPE and external entities are disabled before parsing untrusted XML.
     metadata:
       cwe: "CWE-611"
       category: security
       confidence: MEDIUM
       technology: Java
-    pattern: |
-      DocumentBuilderFactory $FACTORY = DocumentBuilderFactory.newInstance();
-      ...
-      $FACTORY.newDocumentBuilder().parse(...)
+    pattern: DocumentBuilderFactory.newInstance()
   - id: batats.java.insecure-tls-trust-manager
     languages: [java]
     severity: ERROR
