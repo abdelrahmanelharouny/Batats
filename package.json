@@ -538,7 +538,8 @@
     "lint": "eslint src",
     "test": "vscode-test",
     "test:rules": "node ./scripts/test-rules.mjs",
-    "test:policy": "node ./scripts/test-sarif-policy.mjs"
+    "test:policy": "node ./scripts/test-sarif-policy.mjs",
+    "test:security-packs": "node ./scripts/test-javascript-rules.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",
