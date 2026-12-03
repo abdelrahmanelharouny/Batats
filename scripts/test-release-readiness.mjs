@@ -84,6 +84,10 @@ for (const command of ['npm run compile','npm run lint','npm test','npm run test
   assert.ok(versionWorkflow.includes(command), 'Version-triggered publication workflow missing ' + command + '.');
 }
 assert.ok(releaseWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Tag release must install the packaged VSIX into a clean profile.');
+for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
+  assert.ok(workflow.includes('actions/setup-java@v4'), name + ' must provision the JDK required by Java syntax validation.');
+  assert.ok(workflow.includes('actions/setup-go@v5'), name + ' must provision Go/gofmt required by Go syntax validation.');
+}
 assert.ok(versionWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Version-triggered release must install the packaged VSIX into a clean profile.');
 assert.ok(versionWorkflow.includes('cmp --silent tagged.vsix latest.vsix'), 'Public tag and latest-release VSIX assets must be byte-identical.');
 assert.ok(versionWorkflow.includes('https://batats-site.vercel.app'), 'Production website must be checked after publication.');
