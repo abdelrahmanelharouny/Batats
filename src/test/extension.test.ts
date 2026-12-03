@@ -286,6 +286,35 @@ suite('BATATS Automated Test Suite', () => {
 		}
 	});
 
+	test('tracks changed files and supports aggregate baseline deltas', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-changed-file-test', 'service.py'));
+		const finding: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'Untrusted input reaches a SQL execution sink.',
+			severity: 'ERROR',
+			start: { line: 10, column: 4 },
+			end: { line: 10, column: 40 },
+			cwe: 'CWE-89',
+		};
+		try {
+			const token = store.beginScan('file', 1);
+			store.replaceFile(uri, [finding], token);
+			store.markChanged(uri);
+			assert.strictEqual(store.changedFiles().length, 1);
+			assert.strictEqual(store.hasFile(uri), true);
+			store.setLastDelta({ added: 2, resolved: 1 });
+			assert.deepStrictEqual(store.lastDelta, { added: 2, resolved: 1 });
+			store.replaceFile(uri, [finding], token);
+			assert.strictEqual(store.changedFiles().length, 0);
+			store.markChanged(uri);
+			store.clearFile(uri);
+			assert.strictEqual(store.changedFiles().length, 0);
+		} finally {
+			store.dispose();
+		}
+	});
+
 	test('uses workspace-persistent finding suppressions without changing the finding inventory', async () => {
 		const state = new MockMemento();
 		const suppressionStore = new FindingSuppressionStore(state);
