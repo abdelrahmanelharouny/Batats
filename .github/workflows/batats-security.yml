@@ -75,14 +75,14 @@ jobs:
         run: node scripts/check-sarif-policy.mjs --input batats.sarif --fail-on "${{ github.event.inputs.fail_on || vars.BATATS_FAIL_ON || 'error' }}"
 
       - name: Upload SARIF to GitHub Code Scanning
-        if: ${{ success() && hashFiles('batats.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) }}
+        if: ${{ always() && steps.semgrep.outcome == 'success' && hashFiles('batats.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: batats.sarif
           category: batats-security-packs
 
       - name: Archive historical SARIF report
-        if: always() && hashFiles('batats.sarif') != ''
+        if: always() && steps.semgrep.outcome == 'success' && hashFiles('batats.sarif') != ''
         uses: actions/upload-artifact@v4
         with:
           name: batats-security-sarif-${{ github.run_number }}
