@@ -368,7 +368,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			|| fileName.endsWith('.requirements.txt')
 			|| fileName === 'package-lock.json'
 			|| fileName === 'npm-shrinkwrap.json'
-			|| fileName === 'pipfile.lock';
+			|| fileName === 'pipfile.lock'
+			|| fileName === 'poetry.lock'
+			|| fileName === 'uv.lock';
 		let added = 0;
 		let resolved = 0;
 		let scannedAny = false;
