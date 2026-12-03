@@ -19,6 +19,8 @@ export interface ScanSummary {
 	filesScanned: number;
 	error?: string;
 	status: 'running' | 'complete' | 'failed' | 'cancelled';
+	completedFiles?: number;
+	currentTarget?: string;
 }
 
 export class FindingsStore implements vscode.Disposable {
@@ -27,14 +29,22 @@ export class FindingsStore implements vscode.Disposable {
 	private generation = 0;
 	private filter: { severity?: string; category?: string } = {};
 	private _lastScan?: ScanSummary;
+	private _recentScans: ScanSummary[] = [];
 	private _lastDelta: FindingDelta = { added: 0, resolved: 0 };
+	private readonly changed = new Map<string, vscode.Uri>();
 	readonly onDidChange = this.emitter.event;
 
 	get lastScan(): ScanSummary | undefined { return this._lastScan; }
+	get recentScans(): readonly ScanSummary[] { return this._recentScans; }
 	get lastDelta(): Readonly<FindingDelta> { return this._lastDelta; }
+	changedFiles(): vscode.Uri[] { return [...this.changed.values()]; }
+	markChanged(uri: vscode.Uri): void { this.changed.set(uri.toString(), uri); this.emitter.fire(); }
+	clearChanged(uri: vscode.Uri): void { if (this.changed.delete(uri.toString())) { this.emitter.fire(); } }
+	hasFile(uri: vscode.Uri): boolean { return this.byFile.has(uri.toString()); }
 
 	beginScan(scope: 'file' | 'workspace', filesScanned: number): number {
-		this._lastScan = { scope, startedAt: new Date().toISOString(), filesScanned, status: 'running' };
+		this._lastScan = { scope, startedAt: new Date().toISOString(), filesScanned, completedFiles: 0, status: 'running' };
+		this._recentScans = [this._lastScan, ...this._recentScans].slice(0, 5);
 		this.emitter.fire();
 		return ++this.generation;
 	}
@@ -46,6 +56,7 @@ export class FindingsStore implements vscode.Disposable {
 			? 'complete'
 			: /cancel/i.test(error) ? 'cancelled' : 'failed';
 		this._lastScan = { ...this._lastScan, ...summary, status, completedAt: new Date().toISOString() };
+		this._recentScans[0] = this._lastScan;
 		this.emitter.fire();
 		return true;
 	}
@@ -56,6 +67,7 @@ export class FindingsStore implements vscode.Disposable {
 		const next = findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) }));
 		this._lastDelta = this.compare(previous, next);
 		this.byFile.set(uri.toString(), next);
+		this.changed.delete(uri.toString());
 		this.emitter.fire();
 		return true;
 	}
@@ -67,6 +79,7 @@ export class FindingsStore implements vscode.Disposable {
 			findings.map((finding) => ({ ...finding, uri, id: this.idFor(uri, finding) })),
 		);
 		this._lastDelta = this.compare(previous, next);
+		for (const [key] of entries) { this.changed.delete(key); }
 		this.byFile.clear();
 		for (const finding of next) {
 			const key = finding.uri.toString();
@@ -84,10 +97,19 @@ export class FindingsStore implements vscode.Disposable {
 	}
 	clear(): void {
 		this.byFile.clear();
+		this.changed.clear();
 		this._lastDelta = { added: 0, resolved: 0 };
 		this.emitter.fire();
 	}
+	updateScanProgress(token: number, completedFiles: number, currentTarget?: string): void {
+		if (token !== this.generation || !this._lastScan || this._lastScan.status !== 'running') { return; }
+		this._lastScan = { ...this._lastScan, completedFiles: Math.max(0, completedFiles), ...(currentTarget ? { currentTarget } : {}) };
+		this._recentScans[0] = this._lastScan;
+		this.emitter.fire();
+	}
+
 	removeMissingFile(uri: vscode.Uri): void {
+		this.changed.delete(uri.toString());
 		if (this.byFile.delete(uri.toString())) { this.emitter.fire(); }
 	}
 	setFilter(filter: { severity?: string; category?: string }): void { this.filter = filter; this.emitter.fire(); }
