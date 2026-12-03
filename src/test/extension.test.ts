@@ -985,6 +985,15 @@ suite('BATATS Automated Test Suite', () => {
 			assert.ok(metadata.every((rule) => rule.cwe.startsWith('CWE-')));
 			assert.ok(metadata.every((rule) => rule.remediation.length > 0));
 			assert.ok(metadata.some((rule) => rule.id === 'batats.python.framework-permissive-cors' && rule.cwe === 'CWE-942'));
+			const languageRules = await Promise.all(['javascript-security.yml', 'java-security.yml', 'go-security.yml'].map((name) =>
+				fs.readFile(path.join(extension.extensionPath, 'rules', name), 'utf8'),
+			));
+			const multiLanguageMetadata = languageRules.flatMap(parseSecurityRuleMetadata);
+			assert.ok(multiLanguageMetadata.some((rule) => rule.id === 'batats.javascript.dom-xss' && rule.analysisMode === 'taint'));
+			assert.ok(multiLanguageMetadata.some((rule) => rule.id === 'batats.java.sql-string-concatenation' && rule.sourceType && rule.sinkType));
+			assert.ok(multiLanguageMetadata.some((rule) => rule.id === 'batats.go.path-traversal-file-open' && rule.analysisMode === 'taint'));
+			assert.ok(multiLanguageMetadata.every((rule) => rule.remediation.length > 0));
+
 		});
 
 		test('redacts hard-coded credentials, bearer tokens, and provider API key patterns before context sharing', () => {
@@ -1018,6 +1027,7 @@ suite('BATATS Automated Test Suite', () => {
 					cwe: index % 2 ? 'CWE-89' : 'CWE-601',
 					category: 'security',
 					confidence: 'MEDIUM',
+					...(index === 0 ? { analysisMode: 'taint' as const, sourceType: 'HTTP request query', sinkType: 'Express redirect destination', dataflow: { source: { line: 2, column: 4 }, intermediate: [{ line: 3, column: 2 }], sink: { line: index + 1, column: 1 } } } : {}),
 				}));
 				const scanToken = store.beginScan('file', findings.length);
 				assert.strictEqual(store.replaceFile(uri, findings, scanToken), true);
@@ -1033,6 +1043,12 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(all.returned, 50);
 				assert.strictEqual(all.truncated, true);
 				assert.ok(all.items.every((item) => !('source' in item) && !('source_excerpt' in item)));
+				const taintItem = all.items.find((item) => item.analysis_mode === 'taint');
+				assert.ok(taintItem);
+				assert.strictEqual(taintItem.source_type, 'HTTP request query');
+				assert.strictEqual(taintItem.sink_type, 'Express redirect destination');
+				assert.deepStrictEqual(taintItem.dataflow, { source_line: 2, sink_line: 1, intermediate_step_count: 1 });
+
 				const errors = service.listFindings({ severity: 'ERROR', limit: 5 }) as { total: number; returned: number; items: Array<Record<string, unknown>> };
 				assert.strictEqual(errors.total, 30);
 				assert.strictEqual(errors.returned, 5);
