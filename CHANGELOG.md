@@ -6,6 +6,17 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Phase 10 — Final Hardening & V2 Acceptance
+- Expanded native Copilot Agent current-file and workspace scanning to Python, JavaScript/TypeScript, Java and Go using the matching local Semgrep pack.
+- Added staged multi-pack workspace updates so failed or cancelled language scans do not partially replace prior SAST findings.
+- Expanded confirmed source-context revalidation to all four SAST languages; Secret Detection, SCA and Infrastructure findings remain ineligible for source-code sharing.
+- Kept AI-generated patch validation and application explicitly Python-only rather than applying Python AST validation to other languages.
+- Added tests for language-profile selection and removed the default VS Code Hello World scaffold command.
+- Strengthened JavaScript/TypeScript, Java and Go regression validation for unique IDs, severity, CWE, confidence, category, remediation and taint source/sink metadata; vulnerable fixtures assert severity/CWE and secure fixtures remain finding-free.
+- Added a release-readiness validator for package metadata, tag/version consistency, the 40-rule inventory, documentation, CI gates and VSIX packaging boundaries.
+- Updated CI and tagged release automation so all language regression suites, SARIF policy and release-readiness checks pass before VSIX packaging.
+- Documented V2 acceptance evidence and the remaining Python-only patch lifecycle. Website refresh and v2.0.0 publication remain in Phase 11.
+
 ### Phase 9 — Advanced Security Intelligence & False-Positive Reduction
 - Added bounded source-to-sink taint rules for JavaScript/TypeScript request-to-shell, DOM XSS and Express redirect flows; Java Servlet request-to-Runtime/ProcessBuilder, JDBC SQL and XML parser input; and Go HTTP request-to-shell, SQL and filesystem paths.
 - Added modeled DOMPurify sanitization and reduced generic API-presence alerts by requiring a configured request source for selected execution, XML and path sinks.

@@ -31,6 +31,57 @@ export interface CopilotToolDependencies {
 	semgrepExecutable: () => string;
 }
 
+export interface CopilotLanguageProfile {
+	packId: 'python-sast' | 'javascript' | 'java' | 'go';
+	label: string;
+	rulesPath: string;
+	filePatterns: readonly string[];
+	languageIds: readonly string[];
+}
+
+const COPILOT_LANGUAGE_DEFINITIONS = [
+	{ packId: 'python-sast', label: 'Python', languageIds: ['python'], rulesFile: undefined, filePatterns: ['**/*.py'] },
+	{ packId: 'javascript', label: 'JavaScript / TypeScript', languageIds: ['javascript', 'javascriptreact', 'typescript', 'typescriptreact'], rulesFile: 'javascript-security.yml', filePatterns: ['**/*.js', '**/*.jsx', '**/*.mjs', '**/*.cjs', '**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'] },
+	{ packId: 'java', label: 'Java', languageIds: ['java'], rulesFile: 'java-security.yml', filePatterns: ['**/*.java'] },
+	{ packId: 'go', label: 'Go', languageIds: ['go'], rulesFile: 'go-security.yml', filePatterns: ['**/*.go'] },
+] as const;
+
+function rulePathByName(paths: readonly string[], fileName: string): string | undefined {
+	const suffix = '/' + fileName;
+	return paths.find((value) => value.replace(/\\/g, '/').toLowerCase().endsWith(suffix));
+}
+
+/** Resolves the exact local Semgrep pack used for one supported VS Code language. */
+export function resolveCopilotLanguageProfile(
+	languageId: string,
+	pythonRulesPath: string,
+	additionalRulesPaths: readonly string[] = [],
+): CopilotLanguageProfile | undefined {
+	const definition = COPILOT_LANGUAGE_DEFINITIONS.find((item) => (item.languageIds as readonly string[]).includes(languageId));
+	if (!definition) { return undefined; }
+	const rulesPath = definition.rulesFile ? rulePathByName(additionalRulesPaths, definition.rulesFile) : pythonRulesPath;
+	if (!rulesPath) { return undefined; }
+	return {
+		packId: definition.packId,
+		label: definition.label,
+		rulesPath,
+		filePatterns: definition.filePatterns,
+		languageIds: definition.languageIds,
+	};
+}
+
+/** Returns one profile per shipped SAST pack, preserving product order. */
+export function getCopilotLanguageProfiles(
+	pythonRulesPath: string,
+	additionalRulesPaths: readonly string[] = [],
+): CopilotLanguageProfile[] {
+	return COPILOT_LANGUAGE_DEFINITIONS.flatMap((item) => {
+		const profile = resolveCopilotLanguageProfile(item.languageIds[0], pythonRulesPath, additionalRulesPaths);
+		return profile ? [profile] : [];
+	});
+}
+
+
 function textResult(payload: unknown): vscode.LanguageModelToolResult {
 	return new vscode.LanguageModelToolResult([
 		new vscode.LanguageModelTextPart(JSON.stringify(payload, null, 2)),
@@ -108,143 +159,148 @@ export class CopilotToolService {
 	async scanCurrentFile(token: vscode.CancellationToken): Promise<object> {
 		this.assertTrustedWorkspace();
 		const document = vscode.window.activeTextEditor?.document;
-		if (!document) {
-			throw new Error('Open a saved Python file before asking BATATS to scan the current file.');
-		}
-		this.assertPythonWorkspaceDocument(document);
-		if (document.isDirty) {
-			throw new Error('Save the active Python file before scanning so BATATS analyses the current on-disk contents.');
-		}
-
-		const scanToken = this.deps.store.beginScan('file', 1);
+		if (!document) { throw new Error('Open a saved Python, JavaScript/TypeScript, Java or Go file before asking BATATS to scan the current file.'); }
+		this.assertSupportedWorkspaceDocument(document);
+		const profile = resolveCopilotLanguageProfile(document.languageId, this.deps.rulesPath(), this.deps.additionalRulesPaths?.() ?? []);
+		if (!profile) { throw new Error('The BATATS security rules for this language are not available in the installed extension.'); }
+		if (document.isDirty) { throw new Error('Save the active ' + profile.label + ' file before scanning so BATATS analyses the current on-disk contents.'); }
+		const scanToken = this.deps.store.beginScan('file', 1, profile.packId);
 		const controller = new AbortController();
-		if (token.isCancellationRequested) {
-			controller.abort();
-		}
+		if (token.isCancellationRequested) { controller.abort(); }
 		const cancellation = token.onCancellationRequested(() => controller.abort());
 		try {
 			const findings = await scanWithSemgrep({
 				executable: this.deps.semgrepExecutable(),
-				rulesPath: this.deps.rulesPath(),
+				rulesPath: profile.rulesPath,
 				targetPath: document.uri.fsPath,
 				signal: controller.signal,
 			});
-			if (!this.deps.store.replaceFile(document.uri, findings, scanToken)) {
+			if (!this.deps.store.replacePackFile(profile.packId, document.uri, findings, scanToken)) {
 				throw new Error('The scan result became stale because a newer BATATS scan started.');
 			}
-			this.deps.diagnostics.set(document.uri, findings.map((finding) => findingToDiagnostic(document, finding)));
+			this.deps.diagnostics.set(document.uri, this.deps.store.forFile(document.uri).map((finding) => findingToDiagnostic(document, finding)));
 			this.deps.store.completeScan(scanToken);
 			return {
-				status: 'completed',
-				scope: 'current_file',
-				file: relativePath(document.uri),
-				findings: findings.length,
-				summary: this.summarize(findings),
+				status: 'completed', scope: 'current_file', language: profile.label,
+				security_pack: profile.packId, file: relativePath(document.uri),
+				findings: findings.length, summary: this.summarize(findings),
 				note: 'Local Semgrep results only. No source code was included in this tool result.',
 			};
 		} catch (error) {
 			this.deps.store.completeScan(scanToken, { error: safeError(error) });
 			throw new Error(safeError(error));
-		} finally {
-			cancellation.dispose();
-		}
+		} finally { cancellation.dispose(); }
 	}
 
 	async scanWorkspace(token: vscode.CancellationToken): Promise<object> {
 		this.assertTrustedWorkspace();
 		const folders = vscode.workspace.workspaceFolders ?? [];
-		if (folders.length === 0) {
-			throw new Error('Open a workspace folder before asking BATATS to scan the workspace.');
-		}
-		const dirtyPython = vscode.workspace.textDocuments.filter((document) =>
-			document.languageId === 'python' && document.isDirty && Boolean(vscode.workspace.getWorkspaceFolder(document.uri)),
+		if (folders.length === 0) { throw new Error('Open a workspace folder before asking BATATS to scan the workspace.'); }
+		const profiles = getCopilotLanguageProfiles(this.deps.rulesPath(), this.deps.additionalRulesPaths?.() ?? []);
+		if (profiles.length === 0) { throw new Error('No BATATS language security packs are available in this installation.'); }
+		const dirtyDocuments = vscode.workspace.textDocuments.filter((document) =>
+			Boolean(vscode.workspace.getWorkspaceFolder(document.uri)) && document.isDirty
+			&& Boolean(resolveCopilotLanguageProfile(document.languageId, this.deps.rulesPath(), this.deps.additionalRulesPaths?.() ?? [])),
 		);
-		if (dirtyPython.length > 0) {
-			throw new Error('Save the ' + dirtyPython.length + ' modified Python file(s) before scanning the workspace.');
+		if (dirtyDocuments.length > 0) {
+			throw new Error('Save the ' + dirtyDocuments.length + ' modified supported source file(s) before scanning the workspace.');
 		}
-
 		const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
 		const excludeGlob = excludes.length ? '{' + excludes.join(',') + '}' : undefined;
 		const filesByFolder = await Promise.all(folders.map(async (folder) => ({
 			folder,
-			files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.py'), excludeGlob),
+			groups: await Promise.all(profiles.map(async (profile) => {
+				const matches = await Promise.all(profile.filePatterns.map((pattern) =>
+					vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob),
+				));
+				const unique = new Map<string, vscode.Uri>();
+				for (const files of matches) { for (const file of files) { unique.set(file.toString(), file); } }
+				return { profile, files: [...unique.values()] };
+			})),
 		})));
-		const files = filesByFolder.flatMap((entry) => entry.files);
-		if (files.length === 0) {
-			return { status: 'completed', scope: 'workspace', filesScanned: 0, findings: 0, note: 'No supported Python files were found.' };
+		const entriesByPack = new Map<string, Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>>();
+		const allEntries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
+		for (const profile of profiles) { entriesByPack.set(profile.packId, new Map()); }
+		for (const { groups } of filesByFolder) {
+			for (const group of groups) {
+				const packEntries = entriesByPack.get(group.profile.packId);
+				if (!packEntries) { continue; }
+				for (const file of group.files) {
+					const entry = { uri: file, findings: [] as SemgrepFinding[] };
+					packEntries.set(file.toString(), entry);
+					allEntries.set(file.toString(), entry);
+				}
+			}
 		}
-
-		const scanToken = this.deps.store.beginScan('workspace', files.length);
+		const filesScanned = allEntries.size;
+		if (filesScanned === 0) {
+			return {
+				status: 'completed', scope: 'workspace', filesScanned: 0, findings: 0,
+				packs: profiles.map((profile) => profile.label),
+				note: 'No supported Python, JavaScript/TypeScript, Java or Go source files were found.',
+			};
+		}
+		const scanToken = this.deps.store.beginScan('workspace', filesScanned);
 		const controller = new AbortController();
-		if (token.isCancellationRequested) {
-			controller.abort();
-		}
+		if (token.isCancellationRequested) { controller.abort(); }
 		const cancellation = token.onCancellationRequested(() => controller.abort());
-		const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
-		for (const file of files) {
-			entries.set(file.toString(), { uri: file, findings: [] });
-		}
-
 		try {
-			const allFindings: SemgrepFinding[] = [];
-			for (const { folder, files: folderFiles } of filesByFolder) {
-				if (controller.signal.aborted) {
-					throw new SemgrepScannerError('Workspace scan was cancelled.', 'cancelled');
-				}
-				if (folderFiles.length === 0) {
-					continue;
-				}
-				const folderFindings = await scanWithSemgrep({
-					executable: this.deps.semgrepExecutable(),
-					rulesPath: this.deps.rulesPath(),
-					targetPath: folder.uri.fsPath,
-					exclude: excludes,
-					signal: controller.signal,
-				});
-				for (const finding of folderFindings) {
-					const filePath = finding.filePath
-						? resolveSemgrepFindingPath(folder.uri.fsPath, finding.filePath)
-						: folder.uri.fsPath;
-					if (!isPathInsideWorkspace(filePath, [folder.uri.fsPath])) {
-						continue;
+			let totalFindings = 0;
+			for (const { folder, groups } of filesByFolder) {
+				for (const group of groups) {
+					if (group.files.length === 0) { continue; }
+					if (controller.signal.aborted) { throw new SemgrepScannerError('Workspace scan was cancelled.', 'cancelled'); }
+					const findings = await scanWithSemgrep({
+						executable: this.deps.semgrepExecutable(),
+						rulesPath: group.profile.rulesPath,
+						targetPath: folder.uri.fsPath,
+						exclude: excludes,
+						signal: controller.signal,
+					});
+					for (const finding of findings) {
+						if (!finding.filePath) { continue; }
+						const filePath = resolveSemgrepFindingPath(folder.uri.fsPath, finding.filePath);
+						if (!isPathInsideWorkspace(filePath, [folder.uri.fsPath])) { continue; }
+						const uri = vscode.Uri.file(filePath);
+						const entry = entriesByPack.get(group.profile.packId)?.get(uri.toString());
+						if (!entry) { continue; }
+						entry.findings.push({ ...finding, packId: group.profile.packId });
+						totalFindings++;
 					}
-					const uri = vscode.Uri.file(filePath);
-					const entry = entries.get(uri.toString());
-					if (!entry) {
-						continue;
-					}
-					entry.findings.push(finding);
-					allFindings.push(finding);
 				}
 			}
-
-			const diagnosticEntries = await Promise.all([...entries.values()].map(async (entry) => ({
-				...entry,
-				document: await vscode.workspace.openTextDocument(entry.uri),
+			// Open every candidate document before replacing any pack, preserving old results on scan/read errors.
+			const documents = await Promise.all([...allEntries.values()].map(async (entry) => ({
+				...entry, document: await vscode.workspace.openTextDocument(entry.uri),
 			})));
-			if (!this.deps.store.replaceWorkspace(entries, scanToken)) {
-				throw new Error('The workspace scan result became stale because a newer BATATS scan started.');
+			const replacements = profiles.map((profile) => ({
+				packId: profile.packId,
+				entries: entriesByPack.get(profile.packId)!,
+				replaceAll: true,
+			}));
+			if (!this.deps.store.replacePackResultsBatch(replacements, scanToken)) {
+				throw new Error('The workspace scan result became stale before the security-pack batch could be committed.');
 			}
-			this.deps.diagnostics.clear();
-			for (const entry of diagnosticEntries) {
-				this.deps.diagnostics.set(entry.uri, entry.findings.map((finding) => findingToDiagnostic(entry.document, finding)));
+			const knownUris = new Map<string, vscode.Uri>();
+			for (const uri of this.deps.store.knownFileUris()) { knownUris.set(uri.toString(), uri); }
+			for (const entry of documents) { knownUris.set(entry.uri.toString(), entry.uri); }
+			for (const uri of knownUris.values()) {
+				try {
+					const document = await vscode.workspace.openTextDocument(uri);
+					this.deps.diagnostics.set(uri, this.deps.store.forFile(uri).map((finding) => findingToDiagnostic(document, finding)));
+				} catch { this.deps.diagnostics.delete(uri); }
 			}
 			this.deps.store.completeScan(scanToken);
 			return {
-				status: 'completed',
-				scope: 'workspace',
-				workspaceFolders: folders.length,
-				filesScanned: files.length,
-				findings: allFindings.length,
-				summary: this.summarize(allFindings),
+				status: 'completed', scope: 'workspace', workspaceFolders: folders.length,
+				filesScanned, findings: totalFindings, packs: profiles.map((profile) => profile.label),
+				summary: this.summarize([...entriesByPack.values()].flatMap((entries) => [...entries.values()].flatMap((entry) => entry.findings))),
 				note: 'Local Semgrep results only. No source code was included in this tool result.',
 			};
 		} catch (error) {
 			this.deps.store.completeScan(scanToken, { error: safeError(error) });
 			throw new Error(safeError(error));
-		} finally {
-			cancellation.dispose();
-		}
+		} finally { cancellation.dispose(); }
 	}
 
 	listFindings(input: ListFindingsInput): object {
@@ -292,8 +348,10 @@ export class CopilotToolService {
 			throw new Error('Source context is restricted to files inside the current trusted workspace.');
 		}
 		const document = await vscode.workspace.openTextDocument(finding.uri);
-		if ((finding.packId ?? 'python-sast') !== 'python-sast' || document.languageId !== 'python') {
-			throw new Error('Copilot source-context revalidation currently supports Python SAST findings only. Use the local dataflow evidence and finding details for other packs; no source context was shared.');
+		const profile = resolveCopilotLanguageProfile(document.languageId, this.deps.rulesPath(), this.deps.additionalRulesPaths?.() ?? []);
+		const findingPackId = finding.packId ?? (document.languageId === 'python' ? 'python-sast' : undefined);
+		if (!profile || findingPackId !== profile.packId) {
+			throw new Error('Copilot source-context review supports only Python, JavaScript/TypeScript, Java and Go SAST findings. This finding was not shared.');
 		}
 		if (document.isDirty) {
 			throw new Error('Save the file and rerun BATATS before sharing source context so the excerpt matches the latest finding.');
@@ -307,7 +365,7 @@ export class CopilotToolService {
 		try {
 			currentFindings = await scanWithSemgrep({
 				executable: this.deps.semgrepExecutable(),
-				rulesPath: this.deps.rulesPath(),
+				rulesPath: profile.rulesPath,
 				targetPath: finding.uri.fsPath,
 				signal: controller.signal,
 			});
@@ -338,6 +396,8 @@ export class CopilotToolService {
 		return {
 			finding_id: finding.id,
 			file: relativePath(finding.uri),
+			language: profile.label,
+			security_pack: profile.packId,
 			rule_id: finding.ruleId,
 			cwe: finding.cwe,
 			severity: finding.severity,
@@ -384,12 +444,11 @@ export class CopilotToolService {
 		}
 	}
 
-	private assertPythonWorkspaceDocument(document: vscode.TextDocument): void {
-		if (document.languageId !== 'python') {
-			throw new Error('BATATS security scan tools currently support Python files only.');
-		}
+	private assertSupportedWorkspaceDocument(document: vscode.TextDocument): void {
+		const profile = resolveCopilotLanguageProfile(document.languageId, this.deps.rulesPath(), this.deps.additionalRulesPaths?.() ?? []);
+		if (!profile) { throw new Error('BATATS Copilot security tools support Python, JavaScript/TypeScript, Java and Go files only.'); }
 		if (document.uri.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(document.uri) || document.isUntitled) {
-			throw new Error('Save the Python file inside an open workspace before scanning.');
+			throw new Error('Save the ' + profile.label + ' file inside an open workspace before scanning.');
 		}
 	}
 }
@@ -425,15 +484,15 @@ export function registerCopilotTools(context: vscode.ExtensionContext, dependenc
 	const service = new CopilotToolService(dependencies);
 	context.subscriptions.push(
 		vscode.lm.registerTool('batats_scan_current_file', new JsonCopilotTool<EmptyInput>(
-			'Scanning the active Python file with local BATATS rules',
+			'Scanning the active supported source file with local BATATS rules',
 			'Run a local BATATS security scan',
-			() => 'Run Semgrep against the active, saved Python file. The tool returns finding metadata and locations only; it does not return source code or modify files.',
+			() => 'Run the matching local Semgrep pack against the active saved Python, JavaScript/TypeScript, Java or Go file. The tool returns finding metadata and locations only; it does not return source code or modify files.',
 			(_input, token) => service.scanCurrentFile(token),
 		)),
 		vscode.lm.registerTool('batats_scan_workspace', new JsonCopilotTool<EmptyInput>(
-			'Scanning Python files across the workspace with local BATATS rules',
+			'Scanning supported source files across the workspace with local BATATS rules',
 			'Run a local BATATS workspace security scan',
-			() => 'Run Semgrep across Python files in all open workspace folders. Dirty Python files must be saved first. The tool returns finding metadata only and preserves previous results if scanning fails.',
+			() => 'Run the Python, JavaScript/TypeScript, Java and Go Semgrep packs across all open workspace folders. Save dirty supported files first. Results are committed only after every language scan succeeds, and the tool returns finding metadata only.',
 			(_input, token) => service.scanWorkspace(token),
 		)),
 		vscode.lm.registerTool('batats_list_findings', new JsonCopilotTool<ListFindingsInput>(

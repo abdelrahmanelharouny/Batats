@@ -9,6 +9,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Java
+      remediation: Prefer a fixed executable and separately validated argument array; never concatenate request data into a command string.
       analysisMode: taint
       sourceType: Servlet request parameters and headers
       sinkType: Runtime.exec command argument
@@ -29,6 +30,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Java
+      remediation: Pass a fixed executable and individual validated arguments; do not invoke a shell with untrusted command text.
       analysisMode: taint
       sourceType: Servlet request parameters and headers
       sinkType: ProcessBuilder shell interpreter
@@ -51,6 +53,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Java
+      remediation: Use PreparedStatement placeholders and bind untrusted values as parameters.
       analysisMode: taint
       sourceType: Servlet request parameters
       sinkType: JDBC Statement SQL argument
@@ -75,6 +78,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Java
+      remediation: Avoid native object deserialization for untrusted input; use a constrained data format and validate its schema.
     pattern: $STREAM.readObject()
 
   - id: batats.java.xml-parser-hardening-review
@@ -87,6 +91,7 @@ rules:
       category: security
       confidence: MEDIUM
       technology: Java
+      remediation: Disable DOCTYPE declarations and external general/parameter entities before parsing untrusted XML.
       analysisMode: taint
       sourceType: Servlet request parameters and request bodies
       sinkType: DocumentBuilder XML parse input
@@ -109,6 +114,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Java
+      remediation: Use the platform trust store and normal certificate-chain and hostname verification.
     patterns:
       - pattern: |
           class $CLASS implements X509TrustManager {
@@ -126,4 +132,5 @@ rules:
       category: security
       confidence: MEDIUM
       technology: Java
+      remediation: Validate redirect destinations against an explicit allow-list of local paths or trusted origins.
     pattern: return "redirect:" + $INPUT;

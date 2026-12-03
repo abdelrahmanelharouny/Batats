@@ -102,34 +102,63 @@ export class FindingsStore implements vscode.Disposable {
 		replaceAll = true,
 		scopeRoot?: vscode.Uri,
 	): boolean {
-		if (token !== this.generation) { return false; }
-		const previous = this.rawAll();
-		const nextByFile = new Map<string, StoredFinding[]>();
-		const root = scopeRoot ? path.resolve(scopeRoot.fsPath) : undefined;
+		return this.replacePackResultsBatch([{ packId, entries, replaceAll, scopeRoot }], token);
+	}
 
-		for (const [key, existing] of this.byFile) {
-			const uri = vscode.Uri.parse(key);
-			const relative = root ? path.relative(root, path.resolve(uri.fsPath)) : '';
-			const withinScope = !root || !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative));
-			const preservePack = scopeRoot ? !withinScope : !replaceAll;
-			const preserved = existing.filter((finding) => finding.packId !== packId || preservePack);
-			if (preserved.length > 0) { nextByFile.set(key, preserved); }
-			if (withinScope && (replaceAll || !scopeRoot)) { this.changed.delete(key); }
+	/**
+	 * Commits several scanner packs as one FindingsStore transaction and emits one change event.
+	 * Staging belongs to the caller: no pack is changed unless every scan has already succeeded.
+	 */
+	replacePackResultsBatch(
+		replacements: readonly {
+			packId: string;
+			entries: Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>;
+			replaceAll?: boolean;
+			scopeRoot?: vscode.Uri;
+		}[],
+		token: number,
+	): boolean {
+		if (token !== this.generation) { return false; }
+		if (replacements.length === 0) { return true; }
+		const packIds = replacements.map((replacement) => replacement.packId);
+		if (new Set(packIds).size !== packIds.length) {
+			throw new Error('A FindingsStore batch cannot replace the same security pack more than once.');
 		}
 
-		for (const [key, entry] of entries) {
-			const preserved = nextByFile.get(key) ?? [];
-			const nextPackFindings = entry.findings.map((finding) => ({
-				...finding,
-				uri: entry.uri,
-				packId,
-				id: this.idFor(entry.uri, finding),
-			}));
-			const combined = [...preserved, ...nextPackFindings];
-			if (combined.length > 0 || entry.findings.length === 0) {
-				nextByFile.set(key, combined);
+		const previous = this.rawAll();
+		let nextByFile = new Map<string, StoredFinding[]>(
+			[...this.byFile].map(([key, findings]) => [key, [...findings]]),
+		);
+
+		for (const replacement of replacements) {
+			const { packId, entries } = replacement;
+			const replaceAll = replacement.replaceAll ?? true;
+			const root = replacement.scopeRoot ? path.resolve(replacement.scopeRoot.fsPath) : undefined;
+			const next = new Map<string, StoredFinding[]>();
+
+			for (const [key, existing] of nextByFile) {
+				const uri = vscode.Uri.parse(key);
+				const relative = root ? path.relative(root, path.resolve(uri.fsPath)) : '';
+				const withinScope = !root || !(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative));
+				const preservePack = replacement.scopeRoot ? !withinScope : !replaceAll;
+				const preserved = existing.filter((finding) => finding.packId !== packId || preservePack);
+				if (preserved.length > 0) { next.set(key, preserved); }
+				if (withinScope && (replaceAll || !replacement.scopeRoot)) { this.changed.delete(key); }
 			}
-			this.changed.delete(key);
+
+			for (const [key, entry] of entries) {
+				const preserved = next.get(key) ?? [];
+				const nextPackFindings = entry.findings.map((finding) => ({
+					...finding,
+					uri: entry.uri,
+					packId,
+					id: this.idFor(entry.uri, finding),
+				}));
+				const combined = [...preserved, ...nextPackFindings];
+				if (combined.length > 0 || entry.findings.length === 0) { next.set(key, combined); }
+				this.changed.delete(key);
+			}
+			nextByFile = next;
 		}
 
 		this._lastDelta = this.compare(previous, [...nextByFile.values()].flat());

@@ -9,6 +9,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Go
+      remediation: Avoid shell interpreters; call a fixed executable with separately validated arguments.
       analysisMode: taint
       sourceType: HTTP URL query or form values
       sinkType: os/exec shell interpreter
@@ -31,6 +32,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Go
+      remediation: Use database/sql placeholders and pass untrusted values as query arguments.
       analysisMode: taint
       sourceType: HTTP URL query or form values
       sinkType: database/sql query or execution string
@@ -56,6 +58,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Go
+      remediation: Keep certificate verification enabled and configure trusted roots for private certificate authorities.
     pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
 
   - id: batats.go.path-traversal-file-open
@@ -68,6 +71,7 @@ rules:
       category: security
       confidence: HIGH
       technology: Go
+      remediation: Resolve and validate paths beneath an approved root; account for symlinks and do not trust path cleaning alone.
       analysisMode: taint
       sourceType: HTTP URL query or form values
       sinkType: filesystem open/read/write path
@@ -90,6 +94,7 @@ rules:
       category: security
       confidence: LOW
       technology: Go
+      remediation: Use SHA-256 or stronger for collision-resistant integrity; use a dedicated password-hashing algorithm for passwords.
     pattern: md5.New()
 
   - id: batats.go.weak-sha1
@@ -101,6 +106,7 @@ rules:
       category: security
       confidence: LOW
       technology: Go
+      remediation: Use SHA-256 or stronger for collision-resistant integrity; use a dedicated password-hashing algorithm for passwords.
     pattern: sha1.New()
 
   - id: batats.go.http-server-no-timeouts
@@ -112,4 +118,5 @@ rules:
       category: security
       confidence: MEDIUM
       technology: Go
+      remediation: Configure read, read-header, write and idle timeouts appropriate to the service workload.
     pattern: 'http.Server{Handler: $HANDLER}'

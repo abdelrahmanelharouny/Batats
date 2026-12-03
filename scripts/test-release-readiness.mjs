@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (relativePath) => readFile(path.join(root, relativePath), 'utf8');
+const manifest = JSON.parse(await read('package.json'));
+
+assert.equal(manifest.name, 'batats', 'Unexpected extension package name.');
+assert.equal(manifest.displayName, 'BATATS', 'Unexpected extension display name.');
+assert.ok(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version), 'package.json must contain valid SemVer.');
+assert.ok(manifest.publisher, 'VS Code publisher is required.');
+assert.ok(manifest.engines?.vscode, 'Minimum supported VS Code engine is required.');
+assert.equal(manifest.main, './out/extension.js', 'VSIX entrypoint must point to compiled output.');
+assert.ok(manifest.icon && await read(manifest.icon), 'Marketplace icon must exist.');
+assert.equal(manifest.scripts?.['vscode:prepublish'], 'npm run compile');
+const releaseRef = process.env.GITHUB_REF_NAME ?? process.env.GITHUB_REF?.split('/').pop();
+if (releaseRef && /^v\d+\.\d+\.\d+/.test(releaseRef)) {
+  assert.equal(releaseRef.slice(1), manifest.version, 'Release tag must match package.json version exactly.');
+}
+
+const commands = manifest.contributes?.commands ?? [];
+const commandIds = commands.map((command) => command.command);
+assert.equal(new Set(commandIds).size, commandIds.length, 'VS Code command IDs must be unique.');
+assert.ok(!commandIds.includes('batats.helloWorld'), 'Default scaffold command must not ship.');
+assert.ok((manifest.contributes?.languageModelTools ?? []).length >= 5, 'Native Copilot Agent tools are expected.');
+const modelTools = manifest.contributes?.languageModelTools ?? [];
+const supportedLanguages = /Python.*JavaScript\/TypeScript.*Java.*Go/;
+assert.match(modelTools.find((tool) => tool.name === 'batats_scan_current_file')?.modelDescription ?? '', supportedLanguages, 'Copilot active-file tool must describe every shipped SAST language.');
+assert.match(modelTools.find((tool) => tool.name === 'batats_scan_workspace')?.modelDescription ?? '', supportedLanguages, 'Copilot workspace tool must describe every shipped SAST language.');
+assert.match(modelTools.find((tool) => tool.name === 'batats_get_security_coverage')?.modelDescription ?? '', supportedLanguages, 'Copilot coverage tool must describe every shipped SAST language.');
+assert.doesNotMatch(modelTools.find((tool) => tool.name === 'batats_scan_current_file')?.modelDescription ?? '', /Python file only/i);
+assert.doesNotMatch(modelTools.find((tool) => tool.name === 'batats_scan_workspace')?.modelDescription ?? '', /Python files only/i);
+
+
+for (const [rulePath, expectedCount] of [
+  ['rules/python-security.yml', 20],
+  ['rules/javascript-security.yml', 6],
+  ['rules/java-security.yml', 7],
+  ['rules/go-security.yml', 7],
+]) {
+  const blocks = (await read(rulePath)).split(/^  - id: /m).slice(1);
+  assert.equal(blocks.length, expectedCount, rulePath + ' rule count changed; update acceptance criteria intentionally.');
+  const ruleIds = blocks.map((block) => block.split(/\r?\n/, 1)[0].trim());
+  assert.equal(new Set(ruleIds).size, ruleIds.length, rulePath + ' has duplicate rule IDs.');
+  for (const block of blocks) {
+    const lines = block.split(/\r?\n/);
+    const id = lines[0].trim();
+    const metadataIndex = lines.findIndex((line) => line.trim() === 'metadata:');
+    const metadataLines = metadataIndex < 0 ? [] : lines.slice(metadataIndex + 1).filter((line) => line.startsWith('      '));
+    const field = (name) => {
+      const item = metadataLines.find((line) => line.trimStart().startsWith(name + ':'));
+      return item?.trim().slice(name.length + 1).trim().replace(/^["']|["']$/g, '');
+    };
+    const severity = lines.find((line) => line.startsWith('    severity:'))?.trim().slice('severity:'.length).trim();
+    assert.ok(['ERROR', 'WARNING', 'INFO'].includes(severity), id + ' must define severity.');
+    assert.match(field('cwe') ?? '', /^CWE-\d+$/, id + ' must define a CWE.');
+    assert.ok(field('category'), id + ' must define category.');
+    assert.match(field('confidence') ?? '', /^(HIGH|MEDIUM|LOW)$/, id + ' must define confidence.');
+    assert.ok(field('remediation'), id + ' must define remediation.');
+    if (lines.some((line) => line.trim() === 'mode: taint')) {
+      assert.equal(field('analysisMode'), 'taint', id + ' must identify taint mode.');
+      assert.ok(field('sourceType') && field('sinkType'), id + ' must declare modeled source and sink.');
+    }
+  }
+}
+for (const required of [
+  'README.md','CHANGELOG.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
+  'docs/ADVANCED_SECURITY_INTELLIGENCE.md','docs/SECURITY_PACKS.md','docs/REPORTING_AND_CI.md',
+  'docs/V2_ACCEPTANCE.md','.github/workflows/ci.yml','.github/workflows/batats-security.yml',
+  '.github/workflows/release.yml','scripts/test-rules.mjs','scripts/test-javascript-rules.mjs',
+  'scripts/test-java-go-rules.mjs','scripts/test-sarif-policy.mjs',
+]) { await read(required); }
+assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
+const ciWorkflow = await read('.github/workflows/ci.yml');
+const releaseWorkflow = await read('.github/workflows/release.yml');
+for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:policy','npm run test:release']) {
+  assert.ok(ciWorkflow.includes(command), 'CI workflow missing ' + command + '.');
+  assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
+}
+const ignore = await read('.vscodeignore');
+for (const pattern of ['src/**','scripts/**','examples/**','*.vsix']) {
+  assert.ok(ignore.includes(pattern), '.vscodeignore must exclude ' + pattern + '.');
+}
+console.log('BATATS release readiness passed: package metadata, 40 Semgrep rules, documentation, CI gates and VSIX exclusions are aligned.');

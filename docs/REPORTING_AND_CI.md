@@ -78,3 +78,10 @@ The GitHub Security Gate currently runs full repository Python, JavaScript/TypeS
 - Secret and infrastructure detection are best-effort bounded pattern checks.
 - Suppressed findings remain in exported reports and baseline comparisons.
 - GitHub Code Scanning availability and upload are subject to repository feature availability, plan and workflow permissions.
+
+
+## Phase 10 validation coverage
+
+The multi-platform CI extension-host suite includes deterministic tests for local Secret Detection, Infrastructure Security, exact-pin SCA manifest parsing and OSV request minimization, findings isolation, report privacy, baselines, fix approval and verification, and Copilot privacy boundaries. The language-pack validators check every Semgrep rule's identity, severity, CWE, confidence, category and remediation metadata, expected vulnerable finding metadata, and zero findings on secure fixtures. Taint rules must declare their analysis mode and modeled source/sink.
+
+The tagged VSIX workflow runs compilation, lint, extension-host tests, Python and additional-language vulnerable/secure regression corpora, SARIF policy tests and release-readiness validation before packaging. OSV lookups and live AI provider behavior remain consent-gated integrations; their network behavior is tested with deterministic mocked responses rather than sending repository source or provider credentials to CI.
