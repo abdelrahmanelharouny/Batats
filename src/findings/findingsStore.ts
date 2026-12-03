@@ -37,6 +37,7 @@ export class FindingsStore implements vscode.Disposable {
 	get lastScan(): ScanSummary | undefined { return this._lastScan; }
 	get recentScans(): readonly ScanSummary[] { return this._recentScans; }
 	get lastDelta(): Readonly<FindingDelta> { return this._lastDelta; }
+	setLastDelta(delta: FindingDelta): void { this._lastDelta = { ...delta }; this.emitter.fire(); }
 	changedFiles(): vscode.Uri[] { return [...this.changed.values()]; }
 	markChanged(uri: vscode.Uri): void { this.changed.set(uri.toString(), uri); this.emitter.fire(); }
 	clearChanged(uri: vscode.Uri): void { if (this.changed.delete(uri.toString())) { this.emitter.fire(); } }
