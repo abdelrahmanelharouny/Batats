@@ -70,6 +70,7 @@ export class FindingSuppressionStore implements vscode.Disposable {
 interface DashboardFinding {
 	id: string; fingerprint: string; ruleId: string; message: string; severity: string;
 	cwe: string; category: string; confidence: string; file: string; line: number;
+	packId: string; technology: string; maskedValue: string;
 	suppressed: boolean; suppressionReason: string;
 }
 interface DashboardSnapshot {
@@ -79,10 +80,10 @@ interface DashboardSnapshot {
 	total: number;
 	score: number | null;
 	delta: { added: number; resolved: number };
-	scan?: { scope: string; status: string; startedAt: string; completedAt?: string; filesScanned: number; error?: string };
+	scan?: { scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number; error?: string };
 	suppressionCount: number;
 	changedFiles: number;
-	recentScans: Array<{ scope: string; status: string; startedAt: string; completedAt?: string; filesScanned: number }>;
+	recentScans: Array<{ scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number }>;
 }
 
 export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -134,6 +135,9 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				cwe: finding.cwe ?? 'Not mapped',
 				category,
 				confidence: finding.confidence ?? 'Unknown',
+				packId: finding.packId ?? 'python-sast',
+				technology: finding.technology ?? 'Unknown',
+				maskedValue: finding.maskedValue ?? '',
 				file: vscode.workspace.asRelativePath(finding.uri, false),
 				line: finding.start.line,
 				suppressed: Boolean(suppression),
@@ -142,7 +146,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		});
 		const scan = this.store.lastScan;
 		// Rule-weighted signal only: never a probability or a claim that the project is secure.
-		const score = scan?.status === 'complete' && scan.scope === 'workspace'
+		const score = scan?.status === 'complete' && scan.scope === 'workspace' && !scan.packId
 			? Math.max(0, 100 - counts.ERROR * 15 - counts.WARNING * 6 - counts.INFO * 2)
 			: null;
 		return {
@@ -155,7 +159,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			...(scan ? { scan: { ...scan } } : {}),
 			suppressionCount: this.suppressions.all().length,
 			changedFiles: this.store.changedFiles().length,
-			recentScans: this.store.recentScans.map((item) => ({ scope: item.scope, status: item.status, startedAt: item.startedAt, completedAt: item.completedAt, filesScanned: item.filesScanned })),
+			recentScans: this.store.recentScans.map((item) => ({ scope: item.scope, packId: item.packId, status: item.status, startedAt: item.startedAt, completedAt: item.completedAt, filesScanned: item.filesScanned })),
 		};
 	}
 
@@ -175,7 +179,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		}
 		if (message.type !== 'action' || typeof message.action !== 'string') { return; }
 		const allowed = new Set([
-			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'rescanChangedFiles', 'exportReport',
+			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'rescanChangedFiles', 'scanSecurityPacks', 'scanDependencies', 'scanSecrets', 'scanInfrastructure', 'scanJavaScript', 'saveSecurityBaseline', 'compareSecurityBaseline', 'saveHistoricalReport', 'openReportHistory', 'exportReport',
 			'openFinding', 'explainFinding', 'generateSecureFix', 'suppressFinding',
 			'unsuppressFinding', 'refresh',
 		]);
@@ -187,6 +191,15 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				scanCurrentFile: 'batats.scanCurrentFile',
 				scanFolder: 'batats.scanFolder',
 				rescanChangedFiles: 'batats.rescanChangedFiles',
+				scanSecurityPacks: 'batats.scanSecurityPacks',
+				scanDependencies: 'batats.scanDependencies',
+				scanSecrets: 'batats.scanSecrets',
+				scanInfrastructure: 'batats.scanInfrastructure',
+				scanJavaScript: 'batats.scanJavaScript',
+				saveSecurityBaseline: 'batats.saveSecurityBaseline',
+				compareSecurityBaseline: 'batats.compareSecurityBaseline',
+				saveHistoricalReport: 'batats.saveHistoricalReport',
+				openReportHistory: 'batats.openReportHistory',
 				exportReport: 'batats.exportReport',
 			};
 			if (commandMap[message.action]) {
@@ -233,7 +246,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 </head>
 <body>
 <header><img src="${mascot}" alt="BATATS mascot"><div><h1>BATATS Security</h1><small>Local-first Python security overview</small></div></header>
-<div class="toolbar"><button data-action="scanCurrentFile">Quick Scan</button><button data-action="scanWorkspace">Workspace Scan</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="exportReport">Export Report</button></div>
+<div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="saveSecurityBaseline">Save Baseline</button><button class="secondary" data-action="compareSecurityBaseline">Compare Baseline</button><button class="secondary" data-action="saveHistoricalReport">Save Report History</button><button class="secondary" data-action="openReportHistory">Open Report History</button><button class="secondary" data-action="exportReport">Export Report</button></div>
 <div id="overview"><div class="muted">Loading security overview…</div></div>
 <div class="section-title">Findings Explorer</div>
 <div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
@@ -255,7 +268,8 @@ document.addEventListener('click', (event) => {
    panel.hidden = false;
    panel.innerHTML = '<h3>' + esc(finding.ruleId) + '</h3>'
     + '<p><strong>Severity:</strong> ' + esc(finding.severity) + ' · <strong>CWE:</strong> ' + esc(finding.cwe) + '</p>'
-    + '<p><strong>Category:</strong> ' + esc(finding.category) + ' · <strong>Confidence:</strong> ' + esc(finding.confidence) + '</p>'
+    + '<p><strong>Category:</strong> ' + esc(finding.category) + ' · <strong>Pack:</strong> ' + esc(finding.packId) + ' · <strong>Technology:</strong> ' + esc(finding.technology) + ' · <strong>Confidence:</strong> ' + esc(finding.confidence) + '</p>'
+    + (finding.maskedValue ? '<p><strong>Masked value:</strong> ' + esc(finding.maskedValue) + '</p>' : '')
     + '<p><strong>Location:</strong> ' + esc(finding.file) + ':' + finding.line + '</p>'
     + '<p><strong>Fingerprint:</strong> ' + esc(finding.fingerprint) + '</p>'
     + '<p>' + esc(finding.message) + '</p>'
@@ -273,7 +287,7 @@ function renderOverview() {
  const scan = snapshot.scan;
  const score = snapshot.score === null ? '—' : snapshot.score + '/100';
  const scanDetails = scan
-  ? esc(scan.status.toUpperCase()) + ' · ' + esc(scan.scope) + ' · ' + scan.filesScanned + ' file(s)'
+  ? esc(scan.status.toUpperCase()) + ' · ' + esc(scan.scope) + (scan.packId ? ' · ' + esc(scan.packId) + ' pack' : '') + ' · ' + scan.filesScanned + ' file(s)'
     + '<br>Started ' + esc(new Date(scan.startedAt).toLocaleString())
     + (scan.status === 'running' ? '<br>Progress: ' + (scan.completedFiles ?? 0) + ' / ' + scan.filesScanned + (scan.currentTarget ? ' · ' + esc(scan.currentTarget) : '') + ' · Potato patrol active' : '')
     + (scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : '')

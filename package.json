@@ -1,7 +1,7 @@
 {
   "name": "batats",
   "displayName": "BATATS",
-  "description": "AI-powered secure coding assistant for Python in VS Code",
+  "description": "Local-first multi-pack security assistant for Python, JavaScript/TypeScript, secrets, dependencies and infrastructure in VS Code",
   "version": "1.0.0",
   "publisher": "batats",
   "engines": {
@@ -31,7 +31,17 @@
     "onCommand:batats.showAiUsage",
     "onCommand:batats.rescanChangedFiles",
     "onLanguage:python",
-    "onCommand:batats.showFindingDetails"
+    "onCommand:batats.showFindingDetails",
+    "onCommand:batats.scanSecurityPacks",
+    "onCommand:batats.scanSecrets",
+    "onCommand:batats.scanInfrastructure",
+    "onCommand:batats.scanJavaScript",
+    "onCommand:batats.scanDependencies",
+    "onCommand:batats.saveSecurityBaseline",
+    "onCommand:batats.compareSecurityBaseline",
+    "onCommand:batats.clearSecurityBaseline",
+    "onCommand:batats.saveHistoricalReport",
+    "onCommand:batats.openReportHistory"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -143,6 +153,46 @@
       {
         "command": "batats.rescanChangedFiles",
         "title": "BATATS: Re-scan Changed Python Files"
+      },
+      {
+        "command": "batats.scanSecurityPacks",
+        "title": "BATATS: Scan Enabled Security Packs"
+      },
+      {
+        "command": "batats.scanSecrets",
+        "title": "BATATS: Scan for Secrets"
+      },
+      {
+        "command": "batats.scanInfrastructure",
+        "title": "BATATS: Scan Infrastructure Security"
+      },
+      {
+        "command": "batats.scanJavaScript",
+        "title": "BATATS: Scan JavaScript / TypeScript"
+      },
+      {
+        "command": "batats.scanDependencies",
+        "title": "BATATS: Scan Dependency Vulnerabilities (OSV)"
+      },
+      {
+        "command": "batats.saveSecurityBaseline",
+        "title": "BATATS: Save Security Baseline"
+      },
+      {
+        "command": "batats.compareSecurityBaseline",
+        "title": "BATATS: Compare Against Security Baseline"
+      },
+      {
+        "command": "batats.clearSecurityBaseline",
+        "title": "BATATS: Clear Security Baseline"
+      },
+      {
+        "command": "batats.saveHistoricalReport",
+        "title": "BATATS: Save Historical Security Reports"
+      },
+      {
+        "command": "batats.openReportHistory",
+        "title": "BATATS: Open Historical Security Reports"
       }
     ],
     "configuration": {
@@ -197,7 +247,9 @@
             "**/venv/**",
             "**/__pycache__/**",
             "**/dist/**",
-            "**/build/**"
+            "**/build/**",
+            "**/.batats/reports/**",
+            "**/out/**"
           ],
           "items": {
             "type": "string"
@@ -245,6 +297,40 @@
           "minimum": 100,
           "maximum": 2000,
           "description": "Base delay for bounded Retry-After / transient response handling."
+        },
+        "batats.securityPacks.secrets.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable local secret detection with masked values. Secret values are not included in finding messages or AI context."
+        },
+        "batats.securityPacks.sca.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable SCA. Package coordinates and exact pinned versions are sent to OSV only after a separate explicit confirmation."
+        },
+        "batats.securityPacks.infrastructure.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable local Dockerfile, Terraform, Kubernetes and GitHub Actions configuration checks."
+        },
+        "batats.securityPacks.javascript.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the separate JavaScript / TypeScript Semgrep rule pack."
+        },
+        "batats.securityPacks.maxFiles": {
+          "type": "integer",
+          "default": 5000,
+          "minimum": 100,
+          "maximum": 20000,
+          "description": "Maximum number of files included in a local text-based security pack scan."
+        },
+        "batats.securityPacks.maxFileBytes": {
+          "type": "integer",
+          "default": 1048576,
+          "minimum": 16384,
+          "maximum": 5242880,
+          "description": "Maximum file size read by local text-based security packs. Oversized files fail the scan without replacing prior findings."
         }
       }
     },
@@ -452,7 +538,8 @@
     "lint": "eslint src",
     "test": "vscode-test",
     "test:rules": "node ./scripts/test-rules.mjs",
-    "test:policy": "node ./scripts/test-sarif-policy.mjs"
+    "test:policy": "node ./scripts/test-sarif-policy.mjs",
+    "test:security-packs": "node ./scripts/test-javascript-rules.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",

@@ -1,0 +1,57 @@
+export type SecurityPackId = 'secrets' | 'sca' | 'infrastructure' | 'javascript';
+
+export interface SecurityPackDefinition {
+	id: SecurityPackId;
+	name: string;
+	version: string;
+	description: string;
+	kind: 'local-patterns' | 'dependency-intelligence' | 'semgrep';
+	technologies: readonly string[];
+	enabledSetting: string;
+	requiresNetwork: boolean;
+	rulesPath?: string;
+}
+
+export const SECURITY_PACKS: readonly SecurityPackDefinition[] = [
+	{
+		id: 'secrets', name: 'Secret Detection', version: '1.0.0',
+		description: 'Detects common API keys, tokens, credentials and private-key blocks locally with value masking.',
+		kind: 'local-patterns', technologies: ['Python', 'JavaScript', 'TypeScript', 'JSON', 'YAML', 'TOML', 'Environment', 'Configuration'],
+		enabledSetting: 'secrets', requiresNetwork: false,
+	},
+	{
+		id: 'sca', name: 'Software Composition Analysis', version: '1.0.0',
+		description: 'Checks exact dependency versions from supported lock/requirements manifests against the OSV vulnerability database.',
+		kind: 'dependency-intelligence', technologies: ['PyPI', 'npm'], enabledSetting: 'sca', requiresNetwork: true,
+	},
+	{
+		id: 'infrastructure', name: 'Infrastructure Security', version: '1.0.0',
+		description: 'Checks Dockerfiles, Terraform, Kubernetes manifests and GitHub Actions workflows for risky configuration patterns.',
+		kind: 'local-patterns', technologies: ['Docker', 'Terraform', 'Kubernetes', 'GitHub Actions'],
+		enabledSetting: 'infrastructure', requiresNetwork: false,
+	},
+	{
+		id: 'javascript', name: 'JavaScript / TypeScript Security', version: '1.0.0',
+		description: 'Runs a separate Semgrep rule pack for common JavaScript and TypeScript security mistakes.',
+		kind: 'semgrep', technologies: ['JavaScript', 'TypeScript'], enabledSetting: 'javascript',
+		requiresNetwork: false, rulesPath: 'rules/javascript-security.yml',
+	},
+] as const;
+
+export const PLANNED_LANGUAGE_PACKS = [
+	{ id: 'java', name: 'Java Security', status: 'planned', reason: 'A dedicated Java rule pack and vulnerable/secure regression corpus are required before release.' },
+	{ id: 'go', name: 'Go Security', status: 'planned', reason: 'A dedicated Go rule pack and vulnerable/secure regression corpus are required before release.' },
+] as const;
+
+export function isSecurityPackEnabled(
+	pack: SecurityPackDefinition,
+	getBoolean: (key: string, defaultValue: boolean) => boolean,
+): boolean {
+	return getBoolean('batats.securityPacks.' + pack.enabledSetting + '.enabled', true);
+}
+
+export function getSecurityPack(id: SecurityPackId): SecurityPackDefinition {
+	const pack = SECURITY_PACKS.find((item) => item.id === id);
+	if (!pack) { throw new Error('Unknown BATATS security pack: ' + id); }
+	return pack;
+}

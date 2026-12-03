@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const executable = process.env.BATATS_SEMGREP_PATH || 'semgrep';
+const rulesPath = path.join(root, 'rules', 'javascript-security.yml');
+const vulnerablePath = path.join(root, 'examples', 'javascript', 'vulnerable');
+const securePath = path.join(root, 'examples', 'javascript', 'secure');
+const expected = new Set([
+  'batats.javascript.dynamic-eval',
+  'batats.javascript.dynamic-function',
+  'batats.javascript.command-execution',
+  'batats.javascript.dom-xss',
+  'batats.javascript.open-redirect',
+  'batats.javascript.insecure-tls',
+]);
+
+function runSemgrep(targetPath) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, ['--config', rulesPath, '--json', '--no-git-ignore', targetPath], { windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', (error) => reject(new Error('Could not run Semgrep: ' + error.message)));
+    child.on('close', (code) => {
+      let parsed;
+      try { parsed = JSON.parse(stdout); } catch { reject(new Error('Semgrep did not return valid JSON: ' + stderr)); return; }
+      if (code !== 0 || (parsed.errors?.length ?? 0) > 0) {
+        reject(new Error('Semgrep failed: ' + (stderr || JSON.stringify(parsed.errors ?? []))));
+        return;
+      }
+      resolve(parsed.results ?? []);
+    });
+  });
+}
+
+const vulnerable = await runSemgrep(vulnerablePath);
+const found = new Set(vulnerable.map((item) => String(item.check_id).replace(/^rules\./, '')));
+for (const rule of expected) {
+  assert.ok(found.has(rule), 'Vulnerable JavaScript corpus must trigger ' + rule + '. Actual rule IDs: ' + [...found].join(', '));
+}
+assert.equal(found.size, expected.size, 'Unexpected JavaScript/TypeScript findings appeared in vulnerable corpus.');
+
+const secure = await runSemgrep(securePath);
+assert.equal(secure.length, 0, 'Secure JavaScript/TypeScript corpus must produce no findings: ' + secure.map((x) => x.check_id).join(', '));
+process.stdout.write('JavaScript/TypeScript rule validation passed: 6 expected findings, 0 secure findings.\n');

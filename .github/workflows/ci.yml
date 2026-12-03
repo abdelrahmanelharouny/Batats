@@ -58,6 +58,10 @@ jobs:
         if: matrix.os != 'macos-15-intel'
         run: npm run test:rules
 
+      - name: Test JavaScript and TypeScript security pack
+        if: matrix.os != 'macos-15-intel'
+        run: npm run test:security-packs
+
       - name: Test SARIF policy gate
         run: npm run test:policy
 
