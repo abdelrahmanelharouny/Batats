@@ -40,14 +40,18 @@ rules:
   - id: batats.javascript.dom-xss
     languages: [javascript, typescript]
     severity: ERROR
-    message: Data is assigned to innerHTML and may create DOM-based cross-site scripting.
+    message: Request-controlled data is assigned directly to innerHTML and may create DOM-based cross-site scripting.
     metadata:
       category: security
       technology: [javascript, typescript]
       cwe: CWE-79
       confidence: HIGH
       remediation: Prefer textContent or a vetted sanitizer for intentionally supported HTML.
-    pattern: $ELEMENT.innerHTML = $DATA
+    pattern-either:
+      - pattern: $ELEMENT.innerHTML = req.query.$PARAM
+      - pattern: $ELEMENT.innerHTML = req.params.$PARAM
+      - pattern: $ELEMENT.innerHTML = request.query.$PARAM
+      - pattern: $ELEMENT.innerHTML = request.params.$PARAM
 
   - id: batats.javascript.open-redirect
     languages: [javascript, typescript]
