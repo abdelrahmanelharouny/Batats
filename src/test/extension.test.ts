@@ -7,8 +7,10 @@ import {
 	AiExplanation,
 	AiFetch,
 	AiService,
+	fetchWithSafeRetries,
 	FixProposal,
 	redactSecrets,
+	retryDelayMs,
 	validateExplanation,
 	validateFixProposal,
 } from '../ai/aiService';
@@ -79,7 +81,11 @@ function validExplanationPayload(): AiExplanation {
 		summary: 'CWE-89 SQL injection via f-string interpolation into cursor.execute.',
 		rootCause: 'User input from input() is interpolated directly into the SQL command string.',
 		securityImpact: 'An attacker who controls username can alter the SQL query structure and read or modify data.',
-		attackScenario: 'Supplying "\' OR \'1\'=\'1" alters the WHERE predicate when input is unvalidated.',
+		attackScenario: 'Supplying a crafted username changes the SQL WHERE predicate when input is not parameterized.',
+		attackPreconditions: 'An attacker can influence username and the value reaches SQL construction without parameter binding.',
+		frameworkSpecificGuidance: 'For sqlite3 DB-API, pass values separately as query parameters.',
+		secureAlternatives: 'Use parameterized queries or framework ORM parameter binding.',
+		fixSafetyRationale: 'Parameter binding keeps user data separate from SQL syntax.',
 		recommendedFix: 'Use a parameterized query with a ? placeholder and pass username as a parameter tuple.',
 		secureExample: 'cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
 		confidenceExplanation: 'High confidence because Semgrep observed direct taint flow from input() to execute().',
@@ -344,6 +350,25 @@ suite('BATATS Automated Test Suite', () => {
 			}
 		});
 
+		test('retries only explicit transient provider responses and respects bounded Retry-After values', async () => {
+			assert.strictEqual(retryDelayMs('0.01', 400), 100);
+			assert.strictEqual(retryDelayMs('999', 400), 5000);
+			assert.strictEqual(retryDelayMs(null, 400), 400);
+			let attempts = 0;
+			const response = await fetchWithSafeRetries(
+				async () => {
+					attempts++;
+					return attempts === 1 ? new Response(null, { status: 503 }) : jsonResponse({ ok: true });
+				},
+				'https://provider.example.test/chat/completions',
+				{ method: 'POST' },
+				1,
+				100,
+			);
+			assert.strictEqual(response.status, 200);
+			assert.strictEqual(attempts, 2);
+		});
+
 		test('handles missing credentials, rate limits, invalid responses, and no API key leakage', async () => {
 			const secretValue = 'gsk_very_secret_token_12345';
 			const emptySecrets = new MockSecretStorage();
@@ -512,6 +537,8 @@ suite('BATATS Automated Test Suite', () => {
 				explanation: 'Use parameterized query binding.',
 				securityImprovement: 'Prevents SQL syntax injection.',
 				compatibilityImpact: 'None for sqlite3 DB-API.',
+				whySafe: 'Bound parameters keep the supplied value out of SQL grammar.',
+				validationChecklist: 'Run Python syntax checks, query behavior tests, and a fresh BATATS scan.',
 			};
 			assert.ok(validateFixProposal(validFix, original));
 			assert.strictEqual(validateFixProposal({ ...validFix, original: 'wrong line' }, original), undefined);
@@ -580,6 +607,8 @@ suite('BATATS Automated Test Suite', () => {
 					explanation: 'Parameterized query.',
 					securityImprovement: 'Separates SQL from data.',
 					compatibilityImpact: 'No API signature change.',
+					whySafe: 'The SQL structure is fixed and user input is passed as data.',
+					validationChecklist: 'Run syntax checks, functional tests, and a fresh BATATS scan.',
 				};
 
 				const previewText = buildProposedDocumentText(document, range, proposal.replacement);
