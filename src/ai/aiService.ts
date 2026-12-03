@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { StoredFinding } from '../findings/findingsStore';
-import { AI_PROVIDER_ADAPTERS, AiProviderId, AiProviderAdapter } from './providerAdapters';
+import { AI_PROVIDER_ADAPTERS } from './providerAdapters';
+import type { AiProviderId, AiProviderAdapter } from './providerAdapters';
+export type { AiProviderId } from './providerAdapters';
 import { containsLikelySecret, redactSourceSecrets } from '../security/redaction';
 
 export interface AiExplanation {
