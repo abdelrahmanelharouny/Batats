@@ -259,7 +259,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 <div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="saveSecurityBaseline">Save Baseline</button><button class="secondary" data-action="compareSecurityBaseline">Compare Baseline</button><button class="secondary" data-action="saveHistoricalReport">Save Report History</button><button class="secondary" data-action="openReportHistory">Open Report History</button><button class="secondary" data-action="exportReport">Export Report</button></div>
 <div id="overview"><div class="muted">Loading security overview…</div></div>
 <div class="section-title">Findings Explorer</div>
-<div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
+<div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><select id="analysisMode"><option value="">All analysis modes</option><option value="taint">Dataflow / taint</option><option value="pattern">Pattern match</option></select><select id="confidence"><option value="">All confidence levels</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
 <div id="findings"></div>
 <div id="detailPanel" class="detail-panel" hidden></div>
 <div class="foot">The security signal is a simple rule-weighted indicator, not a probability, compliance score, or proof that code is secure. A clean scan only means the enabled BATATS rules did not match within the scanned scope.</div>
@@ -333,6 +333,8 @@ function renderFindings() {
  const severity = $('severity').value;
  const category = $('category').value;
  const groupBy = $('groupBy').value;
+ const analysisMode = $('analysisMode').value;
+ const confidence = $('confidence').value;
  const showSuppressed = $('showSuppressed').checked;
  const categoryOptions = [...new Set(snapshot.findings.map((f) => f.category))].sort();
  const currentCategory = $('category').value;
@@ -342,7 +344,9 @@ function renderFindings() {
   if (!showSuppressed && f.suppressed) return false;
   if (severity && f.severity !== severity) return false;
   if (category && f.category !== category) return false;
-  return !query || [f.ruleId,f.message,f.file,f.cwe,f.category].join(' ').toLowerCase().includes(query);
+  if (analysisMode && (f.analysisMode ?? 'pattern') !== analysisMode) return false;
+  if (confidence && f.confidence !== confidence) return false;
+  return !query || [f.ruleId,f.message,f.file,f.cwe,f.category,f.analysisMode,f.sourceType,f.sinkType].join(' ').toLowerCase().includes(query);
  });
  if (!filtered.length) {
   $('findings').innerHTML = '<div class="empty"><img src="' + esc(document.querySelector('header img').src) + '" alt=""><strong>'
@@ -369,7 +373,7 @@ function renderFindings() {
    return '<article class="finding">'
     + '<div class="finding-head"><strong>' + esc(f.ruleId) + '</strong><span class="tag ' + severityClass + '">' + esc(f.severity) + '</span></div>'
     + '<p>' + esc(f.message) + '</p>'
-    + '<div class="meta">' + esc(f.file) + ':' + f.line + ' · ' + esc(f.cwe) + ' · confidence ' + esc(f.confidence) + (f.suppressed ? ' · SUPPRESSED' : '') + '</div>'
+    + '<div class="meta">' + esc(f.file) + ':' + f.line + ' · ' + esc(f.cwe) + ' · ' + esc(f.analysisMode ?? 'pattern') + ' · confidence ' + esc(f.confidence) + (f.suppressed ? ' · SUPPRESSED' : '') + '</div>'
     + suppressionReason
     + '<div class="finding-actions">'
     + '<button data-action="openFinding" data-id="' + esc(f.id) + '">Open</button>'
