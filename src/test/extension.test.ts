@@ -138,6 +138,21 @@ suite('BATATS Automated Test Suite', () => {
 		assert.strictEqual(findings[0].start.line, 3);
 	});
 
+	test('redacts common secret patterns without claiming complete detection', () => {
+		const source = [
+			'API_KEY = "gsk_abcdefghijklmnop123456"',
+			'password: "super-secret-value"',
+			'Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345',
+			'url = "https://user:password@example.test/path"',
+		].join('\\n');
+		const redacted = redactSourceSecrets(source);
+		assert.ok(redacted.includes('[REDACTED]'));
+		assert.ok(!redacted.includes('gsk_abcdefghijklmnop123456'));
+		assert.ok(!redacted.includes('super-secret-value'));
+		assert.ok(!redacted.includes('abcdefghijklmnopqrstuvwxyz012345'));
+		assert.ok(!redacted.includes('user:password@'));
+	});
+
 	test('accepts empty Semgrep results and rejects malformed JSON', () => {
 		assert.deepStrictEqual(parseSemgrepJson('{"results":[]}'), []);
 		assert.throws(
@@ -369,6 +384,7 @@ suite('BATATS Automated Test Suite', () => {
 				calls.push({ url: input, init });
 				return jsonResponse({
 					model: input.includes('groq') ? 'openai/gpt-oss-120b' : 'baidu/ernie-5.5-flash-preview:free',
+					usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
 					choices: [{ message: { content: JSON.stringify({ ok: 'true' }) } }],
 				});
 			};
@@ -406,6 +422,9 @@ suite('BATATS Automated Test Suite', () => {
 			const orBody = JSON.parse(String(calls[1].init.body)) as Record<string, unknown>;
 			assert.strictEqual(orBody.model, 'baidu/ernie-5.5-flash-preview:free');
 			assert.deepStrictEqual(orBody.provider, { require_parameters: true });
+			assert.strictEqual(service.usageSummary.requests, 2);
+			assert.strictEqual(service.usageSummary.totalTokens, 60);
+			assert.strictEqual(service.lastUsage?.totalTokens, 30);
 		});
 
 		test('never automatically fails over between Groq and OpenRouter', async () => {
@@ -449,6 +468,21 @@ suite('BATATS Automated Test Suite', () => {
 			);
 			assert.strictEqual(response.status, 200);
 			assert.strictEqual(attempts, 2);
+		});
+
+		test('does not retry ambiguous network failures', async () => {
+			let attempts = 0;
+			await assert.rejects(fetchWithSafeRetries(
+				async () => {
+					attempts++;
+					throw new Error('connection reset');
+				},
+				'https://provider.example.test/chat/completions',
+				{ method: 'POST' },
+				2,
+				100,
+			));
+			assert.strictEqual(attempts, 1);
 		});
 
 		test('handles missing credentials, rate limits, invalid responses, and no API key leakage', async () => {
