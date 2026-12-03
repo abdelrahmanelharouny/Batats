@@ -65,8 +65,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeTextDocument((event) => {
-			if (event.document.languageId === 'python' && event.document.uri.scheme === 'file'
-				&& store.hasFile(event.document.uri)) {
+			if (event.document.uri.scheme === 'file' && store.hasFile(event.document.uri)) {
 				store.markChanged(event.document.uri);
 			}
 		}),
@@ -156,7 +155,6 @@ export function activate(context: vscode.ExtensionContext): void {
 				const token = store.beginScan('workspace', files.length);
 				const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 				let totalFindings = 0;
-				let skippedLarge = 0;
 				const maxBytesConfig = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFileBytes', 1048576);
 				const maxBytes = Math.max(16384, Math.min(5 * 1024 * 1024, Number.isFinite(maxBytesConfig) ? Math.floor(maxBytesConfig) : 1048576));
 				try {
@@ -166,7 +164,6 @@ export function activate(context: vscode.ExtensionContext): void {
 						const uri = files[index];
 						const stat = await vscode.workspace.fs.stat(uri);
 						if (stat.size > maxBytes) {
-							skippedLarge++;
 							throw new Error('A file exceeded the configured security scan size limit (' + vscode.workspace.asRelativePath(uri, false) + '). Previous findings were kept; increase maxFileBytes or exclude the file.');
 						}
 						const bytes = await vscode.workspace.fs.readFile(uri);
@@ -389,7 +386,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			if (!store.replaceFile(document.uri, findings, token)) {
 				return { findings };
 			}
-			diagnostics.set(document.uri, findings.map((finding) => findingToDiagnostic(document, finding)));
+			await refreshPackDiagnostics([document.uri]);
 			store.completeScan(token);
 			return { findings };
 		} catch (error) {
