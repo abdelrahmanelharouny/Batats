@@ -514,7 +514,10 @@ suite('BATATS Automated Test Suite', () => {
 					service.testConnection(cts.token, 'groq'),
 					(err: unknown) => err instanceof Error && err.message.startsWith('groq: request failed (503)'),
 				);
-				assert.deepStrictEqual(requestedUrls, ['https://api.groq.com/openai/v1/chat/completions']);
+				assert.deepStrictEqual(requestedUrls, [
+					'https://api.groq.com/openai/v1/chat/completions',
+					'https://api.groq.com/openai/v1/chat/completions',
+				]);
 			} finally {
 				cts.dispose();
 			}
