@@ -7,7 +7,7 @@ BATATS adds dedicated Semgrep packs for Java and Go. These are static pattern ru
 - Runtime.exec and ProcessBuilder command construction (CWE-78)
 - SQL string concatenation at JDBC execution/preparation sinks (CWE-89)
 - Native ObjectInputStream deserialization (CWE-502)
-- XML parser construction without visible hardening (CWE-611)
+- XML parser factory creation requiring external-entity hardening review (CWE-611)
 - Empty X509TrustManager server validation (CWE-295)
 - Spring redirect targets concatenated from dynamic values (CWE-601)
 
