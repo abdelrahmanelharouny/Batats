@@ -4,7 +4,18 @@ All notable changes to the "batats" extension will be documented in this file.
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-## [Unreleased]\n\n### Phase 9 — Advanced Security Intelligence & False-Positive Reduction\n- Added bounded source-to-sink taint rules for JavaScript/TypeScript request-to-shell, DOM XSS and Express redirect flows; Java Servlet request-to-Runtime/ProcessBuilder, JDBC SQL and XML parser input; and Go HTTP request-to-shell, SQL and filesystem paths.\n- Added modeled DOMPurify sanitization and reduced generic API-presence alerts by requiring a configured request source for selected execution, XML and path sinks.\n- Enabled Semgrep dataflow trace output, parsed source/intermediate/sink coordinates only, and discarded raw code snippets before storing findings.\n- Added source/sink classifications, analysis-mode and confidence filters, editor related locations, finding details, Copilot metadata, JSON/Markdown/HTML exports and SARIF codeFlows.\n- Expanded Copilot coverage metadata across shipped language packs and prevented Python-only Copilot source revalidation from being used for findings in other languages.\n- Added regression tests requiring vulnerable fixtures to trigger expected rules and taint traces while secure fixtures produce no findings.\n- Documented the bounded source/sink/sanitizer models, confidence semantics and remaining false-positive/false-negative limitations. Website files remain unchanged for the final release stage.\n\n
+## [Unreleased]
+
+### Phase 9 — Advanced Security Intelligence & False-Positive Reduction
+- Added bounded source-to-sink taint rules for JavaScript/TypeScript request-to-shell, DOM XSS and Express redirect flows; Java Servlet request-to-Runtime/ProcessBuilder, JDBC SQL and XML parser input; and Go HTTP request-to-shell, SQL and filesystem paths.
+- Added modeled DOMPurify sanitization and reduced generic API-presence alerts by requiring a configured request source for selected execution, XML and path sinks.
+- Enabled Semgrep dataflow trace output, parsed source/intermediate/sink coordinates only, and discarded raw code snippets before storing findings.
+- Added source/sink classifications, analysis-mode and confidence filters, editor related locations, finding details, Copilot metadata, JSON/Markdown/HTML exports and SARIF codeFlows.
+- Expanded Copilot coverage metadata across shipped language packs and prevented Python-only Copilot source revalidation from being used for findings in other languages.
+- Added regression tests requiring vulnerable fixtures to trigger expected rules and taint traces while secure fixtures produce no findings.
+- Documented the bounded source/sink/sanitizer models, confidence semantics and remaining false-positive/false-negative limitations. Website files remain unchanged for the final release stage.
+
+
 ### Phase 8 — Java, Go and Deeper Security Analysis
 - Added independent Java and Go Semgrep security packs, VS Code commands/settings, changed-file rescanning and vulnerable/secure regression fixtures.
 - Added Java rules for command execution, JDBC SQL concatenation, unsafe deserialization, XML parser hardening review, permissive trust managers and Spring redirects.
