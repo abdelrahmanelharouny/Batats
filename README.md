@@ -96,6 +96,7 @@ $env:VSCODE_EXECUTABLE_PATH = 'C:\path\to\Code.exe'
 npm test
 $env:BATATS_SEMGREP_PATH = 'C:\path\to\semgrep.exe'
 npm run test:rules
+npm run test:security-packs
 ```
 
 The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. `test:rules` is the Python Semgrep regression test; `test:security-packs` validates the JavaScript/TypeScript, Java and Go rule packs, expected dataflow evidence and secure fixtures. Both require Semgrep.
