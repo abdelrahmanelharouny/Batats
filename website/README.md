@@ -1,30 +1,37 @@
-# BATATS product website
+# BATATS V2 product website
 
-Static, responsive product website for BATATS. No build step or runtime dependencies are required.
+A responsive, static product website for BATATS V2. The site has no build step, package manager or runtime framework; Vercel serves the files from this directory.
 
-## Deploy
+## Deployment
 
-The Vercel project is linked to this repository with `website` as its root directory. Pushes to `main` deploy the site automatically.
+The Vercel project is connected to this repository with `website/` as its root directory. Changes merged into `main` are deployed through the existing Git integration. Verify the production deployment and canonical domain after each release.
 
-## Brand assets
+## Product content
 
-- `assets/batats-mark.svg` — compact potato guardian mark for the header and favicon.
-- `assets/batats-mascot.png` — full-colour mascot used in the hero.
-- `assets/potato-pattern.svg` — subtle repeating potato-outline background.
+The page documents the shipped V2 boundary:
+- 40 SAST rules across Python, JavaScript/TypeScript, Java and Go.
+- Local Secret Detection and Infrastructure Security checks.
+- Consent-gated exact-pinned PyPI/npm checks through OSV.
+- Copilot Agent read-only tools, with separately confirmed source-context retrieval.
+- The developer-approved multi-language AI fix lifecycle and its syntax-only limits.
+- Local reports, baselines and the GitHub Security Gate.
 
-The extension uses `media/batats-icon.png` for its Marketplace icon and `media/batats.svg` for the theme-aware Activity Bar glyph.
+## Release and download links
 
-## Download link
+The primary download target is the latest published VSIX:
 
-The Download buttons target the latest published GitHub Release asset:
+https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix
 
-`https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix`
+The site config also pins the V2.0.0 release-notes link. The release pipeline must publish the matching VSIX before the website download CTA is considered verified.
 
-Version releases are built and published by GitHub Actions from version tags.
+## Validation
+
+Run `npm run test:website` from the repository root. The dependency-free test checks the V2 version config, product claims, internal anchors, image alternatives, external-link safety, responsive and reduced-motion styles, and download/release destinations.
 
 ## Files
 
-- `index.html` — landing page.
-- `styles.css` — responsive visual system and potato brand layer.
-- `script.js` — navigation and download-link behavior.
-- `site-config.js` — canonical repository and release URL.
+- `index.html` — semantic landing page and product coverage.
+- `styles.css` — responsive visual system, brand texture and reduced-motion support.
+- `script.js` — versioned destinations and accessible navigation behavior.
+- `site-config.js` — canonical repository, version, download URL and release URL.
+- `assets/` — BATATS potato mark, mascot and background pattern.
