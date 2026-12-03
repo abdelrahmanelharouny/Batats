@@ -68,14 +68,16 @@ for (const [rulePath, expectedCount] of [
 for (const required of [
   'README.md','CHANGELOG.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
   'docs/ADVANCED_SECURITY_INTELLIGENCE.md','docs/SECURITY_PACKS.md','docs/REPORTING_AND_CI.md',
-  'docs/V2_ACCEPTANCE.md','.github/workflows/ci.yml','.github/workflows/batats-security.yml',
+  'docs/V2_ACCEPTANCE.md','docs/RELEASE_V2.0.0.md','website/index.html','website/styles.css',
+  'website/script.js','website/site-config.js','scripts/test-website.mjs',
+  '.github/workflows/ci.yml','.github/workflows/batats-security.yml','.github/workflows/publish-version.yml',
   '.github/workflows/release.yml','scripts/test-rules.mjs','scripts/test-javascript-rules.mjs',
   'scripts/test-java-go-rules.mjs','scripts/test-sarif-policy.mjs',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
 const ciWorkflow = await read('.github/workflows/ci.yml');
 const releaseWorkflow = await read('.github/workflows/release.yml');
-for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:policy','npm run test:release']) {
+for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:policy','npm run test:release','npm run test:website']) {
   assert.ok(ciWorkflow.includes(command), 'CI workflow missing ' + command + '.');
   assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
 }
