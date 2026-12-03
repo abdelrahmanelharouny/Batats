@@ -1,8 +1,6 @@
 import java.io.ObjectInputStream;
 import java.sql.Statement;
 import javax.servlet.http.HttpServletRequest;
-import org.xml.sax.InputSource;
-import java.io.StringReader;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.net.ssl.X509TrustManager;
 
