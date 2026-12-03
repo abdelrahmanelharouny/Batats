@@ -144,7 +144,7 @@ export function scanInfrastructure(source: string, filePath: string): SemgrepFin
 	if (/(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/i.test(normalizedPath)) {
 		const lines = source.split(/\r?\n/);
 		for (let index = 0; index < lines.length; index++) {
-			const match = lines[index].match(/^\s*uses:\s*([^\s#]+)\s*$/i);
+			const match = lines[index].match(/^\s*(?:-\s*)?uses:\s*([^\s#]+)\s*$/i);
 			if (!match || match[1].startsWith('./') || match[1].startsWith('docker://')) { continue; }
 			const reference = match[1].split('@').pop() ?? '';
 			if (!/^[a-f0-9]{40}$/i.test(reference)) {
