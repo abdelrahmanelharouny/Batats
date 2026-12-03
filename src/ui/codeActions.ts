@@ -48,15 +48,21 @@ export class BatatsCodeLensProvider implements vscode.CodeLensProvider, vscode.D
 	}
 
 	provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
-		return this.store.forFile(document.uri).map((finding) => {
+		return this.store.forFile(document.uri).flatMap((finding) => {
 			const line = Math.max(0, Math.min(document.lineCount - 1, finding.start.line - 1));
 			const range = new vscode.Range(line, 0, line, document.lineAt(line).text.length);
-			const lens = new vscode.CodeLens(range, {
-				title: '$(shield) BATATS: ' + finding.severity + ' · Explain',
-				command: 'batats.explainFinding',
-				arguments: [finding],
-			});
-			return lens;
+			return [
+				new vscode.CodeLens(range, {
+					title: '$(shield) BATATS: ' + finding.severity + ' · Explain',
+					command: 'batats.explainFinding',
+					arguments: [finding],
+				}),
+				new vscode.CodeLens(range, {
+					title: 'Suggest Secure Fix',
+					command: 'batats.generateSecureFix',
+					arguments: [finding],
+				}),
+			];
 		});
 	}
 
