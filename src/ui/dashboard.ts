@@ -71,7 +71,7 @@ interface DashboardFinding {
 	id: string; fingerprint: string; ruleId: string; message: string; severity: string;
 	cwe: string; category: string; confidence: string; file: string; line: number;
 	packId: string; technology: string; maskedValue: string;
-	analysisMode: string; sourceType: string; sinkType: string;
+	analysisMode: string; dataflowTraceStatus: string; sourceType: string; sinkType: string;
 	dataflow?: { sourceLine?: number; sinkLine?: number; intermediateLines: number[] };
 	suppressed: boolean; suppressionReason: string;
 }
@@ -141,6 +141,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				technology: finding.technology ?? 'Unknown',
 				maskedValue: finding.maskedValue ?? '',
 				analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				dataflowTraceStatus: finding.dataflowTraceStatus ?? (finding.dataflow ? 'available' : (finding.analysisMode === 'taint' ? 'not-emitted' : 'not-applicable')),
 				sourceType: finding.sourceType ?? 'Not modeled',
 				sinkType: finding.sinkType ?? 'Not modeled',
 				...(finding.dataflow ? { dataflow: {
@@ -282,7 +283,8 @@ document.addEventListener('click', (event) => {
     + (finding.maskedValue ? '<p><strong>Masked value:</strong> ' + esc(finding.maskedValue) + '</p>' : '')
     + '<p><strong>Location:</strong> ' + esc(finding.file) + ':' + finding.line + '</p>'
     + '<p><strong>Analysis:</strong> ' + esc(finding.analysisMode) + '</p>'
-    + (finding.analysisMode === 'taint' ? '<p><strong>Source:</strong> ' + esc(finding.sourceType) + ' · <strong>Sink:</strong> ' + esc(finding.sinkType) + '</p>' : '')
+    + (finding.analysisMode === 'taint' ? '<p><strong>Modeled source:</strong> ' + esc(finding.sourceType) + ' · <strong>Modeled sink:</strong> ' + esc(finding.sinkType) + '</p>' : '')
+    + (finding.analysisMode === 'taint' ? '<p><strong>Line-level trace:</strong> ' + (finding.dataflowTraceStatus === 'available' ? 'available' : 'not emitted by the active Semgrep engine') + '</p>' : '')
     + (finding.dataflow ? '<p><strong>Observed dataflow:</strong> ' + (finding.dataflow.sourceLine ? 'source line ' + finding.dataflow.sourceLine : 'source location unavailable') + ' → ' + (finding.dataflow.sinkLine ? 'sink line ' + finding.dataflow.sinkLine : 'sink location unavailable') + (finding.dataflow.intermediateLines.length ? '<br><strong>Intermediate lines:</strong> ' + esc(finding.dataflow.intermediateLines.join(', ')) : '') + '</p>' : '')
     + '<p><strong>Fingerprint:</strong> ' + esc(finding.fingerprint) + '</p>'
     + '<p>' + esc(finding.message) + '</p>'
