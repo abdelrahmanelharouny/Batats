@@ -3,7 +3,7 @@ import { FindingsStore } from '../findings/findingsStore';
 import { createSarifLog } from './sarifService';
 
 export function createReport(store: FindingsStore, scope: string): { json: string; markdown: string } {
-	const findings = store.all().map((finding) => ({
+	const findings = store.rawAll().map((finding) => ({
 		ruleId: finding.ruleId,
 		severity: finding.severity,
 		category: finding.category,
@@ -13,15 +13,18 @@ export function createReport(store: FindingsStore, scope: string): { json: strin
 		line: finding.start.line,
 		message: finding.message,
 	}));
-	const counts = store.counts();
+	const counts = { ERROR: 0, WARNING: 0, INFO: 0 };
+	for (const finding of findings) { counts[finding.severity]++; }
 	const report = {
 		batatsVersion: '1.0.0',
 		generatedAt: new Date().toISOString(),
 		scope,
 		lastScan: store.lastScan,
+		recentScans: store.recentScans,
+		baselineDelta: store.lastDelta,
 		counts,
 		findings,
-		limitations: 'Findings are produced by the enabled local Semgrep rules and do not prove the absence of vulnerabilities.',
+		limitations: 'Findings are produced by the enabled local Semgrep rules and do not prove the absence of vulnerabilities. Suppressed findings remain included and must be reviewed separately.',
 	};
 	const markdown = '# BATATS Security Report\n\n'
 		+ 'Generated: ' + report.generatedAt + '\n\n'
@@ -29,7 +32,9 @@ export function createReport(store: FindingsStore, scope: string): { json: strin
 		+ '## Findings\n\n'
 		+ '- Errors: ' + counts.ERROR + '\n'
 		+ '- Warnings: ' + counts.WARNING + '\n'
-		+ '- Information: ' + counts.INFO + '\n\n'
+		+ '- Information: ' + counts.INFO + '\n'
+		+ '- New since baseline: ' + store.lastDelta.added + '\n'
+		+ '- Resolved since baseline: ' + store.lastDelta.resolved + '\n\n'
 		+ (findings.length
 			? findings.map((finding) => '- **' + finding.severity + '** ' + finding.ruleId
 				+ (finding.cwe ? ' (' + finding.cwe + ')' : '')
@@ -60,7 +65,7 @@ export async function exportReport(store: FindingsStore): Promise<void> {
 	} else if (format === 'Markdown') {
 		content = report.markdown;
 	} else {
-		content = JSON.stringify(createSarifLog(store.all(), folders, store.lastScan), null, 2);
+		content = JSON.stringify(createSarifLog(store.rawAll(), folders, store.lastScan), null, 2);
 	}
 	await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
 	void vscode.window.showInformationMessage('BATATS: Exported ' + format + ' report.');
