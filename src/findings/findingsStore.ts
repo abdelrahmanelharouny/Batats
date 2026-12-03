@@ -136,7 +136,7 @@ export class FindingsStore implements vscode.Disposable {
 	}
 
 	private idFor(uri: vscode.Uri, finding: SemgrepFinding): string {
-		return findingFingerprint({ ...finding, uri });
+		return uri.toString() + '|' + finding.ruleId + '|' + finding.start.line + '|' + finding.start.column;
 	}
 
 	dispose(): void {
