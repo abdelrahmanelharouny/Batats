@@ -30,7 +30,7 @@ The report archive is excluded from BATATS' default scan configuration. Keep it 
 BATATS emits SARIF 2.1.0 with workspace-relative artifact locations, rule metadata, severity levels, CWE, pack and technology metadata, references and stable partial fingerprints. It does not include source snippets or credential values.
 
 The repository workflow .github/workflows/batats-security.yml:
-- Runs the Python and JavaScript/TypeScript Semgrep rule packs on pushes and pull requests targeting main, on manual dispatch, and weekly.
+- Runs the Python, JavaScript/TypeScript, Java and Go Semgrep rule packs on pushes and pull requests targeting main, on manual dispatch, and weekly.
 - Produces batats.sarif.
 - Evaluates the SARIF with the local fail-closed policy gate.
 - Uploads SARIF to GitHub Code Scanning when the repository supports it and the workflow token has permission. Fork pull requests are scanned and gated but do not receive a SARIF upload using the restricted fork token.
