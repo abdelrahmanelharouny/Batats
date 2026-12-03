@@ -177,8 +177,12 @@ export async function applyFixProposal(
 }
 
 /** Restores the original document only while the applied candidate is still unchanged. */
-export async function rollbackFixProposal(document: vscode.TextDocument, receipt: FixApplicationReceipt): Promise<void> {
-	const pathError = validateWorkspaceFileUri(document.uri);
+export async function rollbackFixProposal(
+	document: vscode.TextDocument,
+	receipt: FixApplicationReceipt,
+	workspaceFolders: readonly vscode.WorkspaceFolder[] | undefined = vscode.workspace.workspaceFolders,
+): Promise<void> {
+	const pathError = validateWorkspaceFileUri(document.uri, workspaceFolders);
 	if (pathError) { throw new Error(pathError); }
 	if (document.uri.toString() !== receipt.uri.toString()) {
 		throw new Error('Rollback refused because the open document does not match the applied fix.');

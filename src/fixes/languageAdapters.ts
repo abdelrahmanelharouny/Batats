@@ -219,7 +219,7 @@ export async function validateGoSyntax(source: string, gofmtExecutable = 'gofmt'
 				valid: result.code === 0,
 				language: 'go',
 				validator,
-				...(result.code === 0 ? {} : { message: result.stderr.trim() || 'gofmt rejected the proposed Go source.' }),
+				...(result.code === 0 ? {} : { message: [result.stderr.trim(), result.stdout.trim(), 'gofmt exited with code ' + (result.code ?? 'unknown') + '.'].filter(Boolean).join(' ') }),
 			};
 		});
 	} catch (error) {

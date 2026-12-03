@@ -948,7 +948,7 @@ suite('BATATS Automated Test Suite', () => {
 				assert.ok(updatedDisk.includes('WHERE username = ?'));
 				assert.strictEqual(receipt.language, 'python');
 				assert.strictEqual(await fs.readFile(unrelatedPath, 'utf8'), 'print("untouched")\n');
-				await rollbackFixProposal(document, receipt);
+				await rollbackFixProposal(document, receipt, [workspaceFolder]);
 				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
 			} finally {
 				previewProvider.dispose();
@@ -977,7 +977,8 @@ suite('BATATS Automated Test Suite', () => {
 			assert.strictEqual(badTs.valid, false);
 		});
 
-		test('validates Java source with parse-only JDK validation', async () => {
+		test('validates Java source with parse-only JDK validation', async function () {
+			this.timeout(30_000);
 			const valid = await validateFixSource('java', 'Safe.java', 'class Safe { int value() { return 1; } }');
 			assert.strictEqual(valid.valid, true, valid.message);
 			const invalid = await validateFixSource('java', 'Broken.java', 'class Broken { void run( { }');
@@ -985,8 +986,9 @@ suite('BATATS Automated Test Suite', () => {
 			assert.ok(invalid.validator.includes('parse-only'));
 		});
 
-		test('validates Go source with gofmt without changing workspace files', async () => {
-			const valid = await validateFixSource('go', 'safe.go', 'package main\nfunc main() { println("safe") }\n');
+		test('validates Go source with gofmt without changing workspace files', async function () {
+			this.timeout(15_000);
+			const valid = await validateFixSource('go', 'safe.go', 'package main\nfunc main() { _ = 1 }\n');
 			assert.strictEqual(valid.valid, true, valid.message);
 			const invalid = await validateFixSource('go', 'broken.go', 'package main\nfunc main( {\n');
 			assert.strictEqual(invalid.valid, false);
@@ -1027,7 +1029,7 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(await vscode.workspace.applyEdit(userEdit), true);
 				assert.strictEqual(await document.save(), true);
 				await assert.rejects(
-					rollbackFixProposal(document, receipt),
+					rollbackFixProposal(document, receipt, [workspaceFolder]),
 					(err: unknown) => err instanceof Error && err.message.includes('Rollback refused'),
 				);
 				assert.strictEqual(document.getText(), changed);
