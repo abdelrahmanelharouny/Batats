@@ -4,7 +4,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 
 ## Product website
 
-[Visit the BATATS website](https://batats-site.vercel.app)
+[Visit the BATATS V2 website](https://batats-site.vercel.app)
 
 [![CI](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml/badge.svg)](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml)
 
@@ -32,7 +32,7 @@ BATATS exposes local security tools to GitHub Copilot Agent mode across Python, 
 
 BATATS separates local Semgrep detection from advisory AI analysis. The model explains observed context and root cause, attacker-controlled inputs, exploitation preconditions, conditional impact, framework-specific alternatives, and uncertainty. Source context is bounded and passed through best-effort secret redaction. Review every external AI request; redaction is not a guarantee that every secret is detected.
 
-The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report**. BATATS checks the original source and document version, parses the complete proposed Python document with an isolated AST parser, rechecks the buffer after parsing, shows a diff, and applies only after explicit developer approval. It then reruns local Semgrep and compares finding fingerprints. BATATS never runs AI-generated code or shell commands and never applies a patch automatically.
+The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report** across Python, JavaScript, TypeScript, Java and Go. BATATS validates the complete proposed document with a language-specific syntax adapter (isolated Python AST, the bundled TypeScript parser, the JDK compiler front end in parse-only mode, or gofmt), rechecks the document version, shows a diff, and applies only after explicit developer approval. It then reruns the matching local Semgrep pack and compares finding fingerprints; unresolved or regressed fixes trigger guarded rollback that never overwrites newer developer edits. These validators check syntax only, not types, project semantics, runtime behavior or security. BATATS never runs AI-generated code or shell commands and never applies a patch automatically.
 
 The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR − 6 × WARNING − 2 × INFO), shown only after a full workspace scan. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md), [Multi-Language Fix Engine](docs/MULTI_LANGUAGE_FIX_ENGINE.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
 
@@ -44,7 +44,7 @@ Workspace scans exclude `.git`, dependency folders, virtual environments, caches
 
 ## Current detection coverage
 
-BATATS currently ships 20 Python security rules, 6 JavaScript/TypeScript rules, and dedicated Java and Go Semgrep packs. Selected request-to-sink rules use taint analysis; configuration/API checks remain pattern-based. Local secret detectors and structural infrastructure checks cover Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
+BATATS V2 ships 40 SAST rules across four language families: 20 Python, 6 JavaScript/TypeScript, 7 Java and 7 Go. Selected request-to-sink rules use taint analysis; configuration/API checks remain pattern-based. Local secret detectors and structural infrastructure checks cover Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
 
 See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink and sanitizer coverage, remediation guidance, and known limitations. See [Advanced Security Intelligence](docs/ADVANCED_SECURITY_INTELLIGENCE.md) for taint-flow evidence, sanitizer models, confidence filters and false-positive boundaries. A clean scan means the enabled rules did not match, not that code is secure.
 
@@ -118,3 +118,8 @@ See [BRAND_GUIDE.md](BRAND_GUIDE.md) for logo usage and visual tokens.
 Copilot Agent Mode scans the four shipped SAST languages with their matching local Semgrep rules. Workspace results are committed only after all language-pack scans and document reads succeed. Confirmed source-context retrieval revalidates findings with the matching pack and withholds secret-bearing excerpts. The safe AI patch lifecycle now covers all four SAST language families through the Phase 12 adapter registry, with matching post-fix scanning and conditional rollback.
 
 CI validates all 40 shipped Semgrep rules and their severity, CWE, confidence, remediation and taint source/sink metadata. The VSIX release workflow runs compilation, lint, extension-host tests, the complete language regression suite, SARIF policy tests and release-readiness checks before packaging. See [V2 Acceptance](docs/V2_ACCEPTANCE.md) for the exact release boundary.
+
+
+## BATATS V2.0.0 release
+
+The V2.0.0 release combines four-language SAST, Secret Detection, opt-in exact-version SCA, infrastructure checks, Copilot Agent tools, the multi-language AI fix lifecycle, local reporting and the GitHub Security Gate. Read [the V2.0.0 release notes](docs/RELEASE_V2.0.0.md) and [V2 acceptance boundaries](docs/V2_ACCEPTANCE.md). Install the published VSIX from [GitHub Releases](https://github.com/abdelrahmanelharouny/Batats/releases/latest).
