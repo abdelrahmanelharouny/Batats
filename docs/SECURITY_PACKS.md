@@ -49,7 +49,7 @@ Taint rules only reason about the sources, sinks and sanitizers explicitly model
 
 ### Java and Go SAST
 
-Java and Go use independent Semgrep rule packs and CI fixtures. Selected command injection, SQL injection, XML parser input and file path rules now use taint mode with configured request sources and execution/parse/query/file sinks; other rules remain pattern-based configuration or API review checks. CI requires the vulnerable examples to produce all expected rule IDs, requires source-to-sink trace evidence for taint rules, and requires the secure examples to produce zero findings.
+Java and Go use independent Semgrep rule packs and CI fixtures. Selected command injection, SQL injection, XML parser input and file path rules now use taint mode with configured request sources and execution/parse/query/file sinks; other rules remain pattern-based configuration or API review checks. CI requires the vulnerable examples to produce all expected rule IDs and taint-mode matches, validates source-to-sink trace evidence when the active engine emits trace payloads, and requires the secure examples to produce zero findings.
 
 See [Java and Go Security](JAVA_GO_SECURITY.md) for the source/sink inventory and limitations. A clean scan is not proof of safety.
 
