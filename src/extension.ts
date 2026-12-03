@@ -155,7 +155,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			async (progress, progressToken) => {
 				const controller = new AbortController();
 				const cancellation = progressToken.onCancellationRequested(() => controller.abort());
-				const token = store.beginScan('workspace', files.length);
+				const token = store.beginScan('workspace', files.length, packId);
 				const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 				let totalFindings = 0;
 				const maxBytesConfig = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFileBytes', 1048576);
@@ -221,7 +221,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			async (progress, progressToken) => {
 				const controller = new AbortController();
 				const cancellation = progressToken.onCancellationRequested(() => controller.abort());
-				const token = store.beginScan('workspace', files.length);
+				const token = store.beginScan('workspace', files.length, 'javascript');
 				const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 				let totalFindings = 0;
 				try {
@@ -318,7 +318,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			async (progress, progressToken) => {
 				const controller = new AbortController();
 				const cancellation = progressToken.onCancellationRequested(() => controller.abort());
-				const token = store.beginScan('workspace', dependencies.length);
+				const token = store.beginScan('workspace', dependencies.length, 'sca');
 				try {
 					const findings = await queryOsv(dependencies, { signal: controller.signal });
 					const byManifest = new Map<string, SemgrepFinding[]>();
