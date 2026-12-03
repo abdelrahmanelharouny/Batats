@@ -1,7 +1,7 @@
 {
   "name": "batats",
   "displayName": "BATATS",
-  "description": "AI-powered secure coding assistant for Python in VS Code",
+  "description": "Local-first multi-pack security assistant for Python, JavaScript/TypeScript, secrets, dependencies and infrastructure in VS Code",
   "version": "1.0.0",
   "publisher": "batats",
   "engines": {
