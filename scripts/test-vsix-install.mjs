@@ -15,7 +15,7 @@ const extensionsDir = path.join(tempRoot, "extensions");
 
 try {
   const executable = process.env.VSCODE_EXECUTABLE_PATH ||
-    await downloadAndUnzipVSCode({ version: "stable" });
+    await downloadAndUnzipVSCode("stable");
 
   const [cliPath, ...cliBaseArgs] = resolveCliArgsFromVSCodeExecutablePath(executable, { reuseMachineInstall: true });
   const runCli = (args) => {
