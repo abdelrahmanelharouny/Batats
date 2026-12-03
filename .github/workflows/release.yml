@@ -66,6 +66,9 @@ jobs:
       - name: Verify VSIX artifact was created
         run: test -s BATATS.vsix
 
+      - name: Install VSIX into a clean VS Code profile
+        run: xvfb-run -a node scripts/test-vsix-install.mjs
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
