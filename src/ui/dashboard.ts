@@ -293,7 +293,7 @@ document.addEventListener('click', (event) => {
  }
  const button = event.target.closest('[data-action]'); if (button) action(button.dataset.action, button.dataset.id);
 });
-['search','severity','groupBy','category','showSuppressed'].forEach((id) => $(id).addEventListener('input', renderFindings));
+['search','severity','groupBy','category','analysisMode','confidence','showSuppressed'].forEach((id) => $(id).addEventListener('input', renderFindings));
 window.addEventListener('message', (event) => { const message = event.data; if (message?.type === 'snapshot') { snapshot = message.data; renderOverview(); renderFindings(); } });
 function renderOverview() {
  if (!snapshot) return;
