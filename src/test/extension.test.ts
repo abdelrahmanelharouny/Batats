@@ -1443,6 +1443,33 @@ suite('Phase 7 — Baseline and Professional Reporting', () => {
 		}
 	});
 
+	test('commits multiple scanner packs with one observable FindingsStore update', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-pack-batch', 'app.py'));
+		const secret = makeFinding(uri, { packId: 'secrets', ruleId: 'batats.secrets.github-token' });
+		const python = makeFinding(uri, { ruleId: 'batats.python.sql-injection' });
+		const javascript = makeFinding(uri, { ruleId: 'batats.javascript.dom-xss' });
+		try {
+			store.replacePackFile('secrets', uri, [secret]);
+			const token = store.beginScan('workspace', 2);
+			const observed: string[][] = [];
+			const subscription = store.onDidChange(() => observed.push(store.forFile(uri).map((finding) => finding.packId ?? '')));
+			try {
+				const committed = store.replacePackResultsBatch([
+					{ packId: 'python-sast', entries: new Map([[uri.toString(), { uri, findings: [python] }]]), replaceAll: true },
+					{ packId: 'javascript', entries: new Map([[uri.toString(), { uri, findings: [javascript] }]]), replaceAll: true },
+				], token);
+				assert.strictEqual(committed, true);
+				assert.deepStrictEqual(observed, [['secrets', 'python-sast', 'javascript']]);
+				assert.deepStrictEqual(store.forFile(uri).map((finding) => finding.packId), ['secrets', 'python-sast', 'javascript']);
+			} finally {
+				subscription.dispose();
+			}
+		} finally {
+			store.dispose();
+		}
+	});
+
 	test('preserves findings from other packs when one scanner is updated', () => {
 		const store = new FindingsStore();
 		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-pack-multi-scan', 'app.js'));

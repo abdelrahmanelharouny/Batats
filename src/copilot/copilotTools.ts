@@ -273,11 +273,13 @@ export class CopilotToolService {
 			const documents = await Promise.all([...allEntries.values()].map(async (entry) => ({
 				...entry, document: await vscode.workspace.openTextDocument(entry.uri),
 			})));
-			for (const profile of profiles) {
-				const entries = entriesByPack.get(profile.packId);
-				if (!entries || !this.deps.store.replacePackResults(profile.packId, entries, scanToken, true)) {
-					throw new Error('The workspace scan result became stale before all security packs could be committed.');
-				}
+			const replacements = profiles.map((profile) => ({
+				packId: profile.packId,
+				entries: entriesByPack.get(profile.packId)!,
+				replaceAll: true,
+			}));
+			if (!this.deps.store.replacePackResultsBatch(replacements, scanToken)) {
+				throw new Error('The workspace scan result became stale before the security-pack batch could be committed.');
 			}
 			const knownUris = new Map<string, vscode.Uri>();
 			for (const uri of this.deps.store.knownFileUris()) { knownUris.set(uri.toString(), uri); }
