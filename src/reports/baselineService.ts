@@ -85,10 +85,26 @@ export class SecurityBaselineStore {
 			line: finding.start.line,
 			message: finding.message,
 		}));
-		const baselineMap = new Map(this.snapshot.findings.map((finding) => [finding.fingerprint, finding]));
-		const currentMap = new Map(current.map((finding) => [finding.fingerprint, finding]));
-		const added = current.filter((finding) => !baselineMap.has(finding.fingerprint));
-		const resolved = this.snapshot.findings.filter((finding) => !currentMap.has(finding.fingerprint));
+		const baselineCounts = new Map<string, number>();
+		const currentCounts = new Map<string, number>();
+		for (const finding of this.snapshot.findings) {
+			baselineCounts.set(finding.fingerprint, (baselineCounts.get(finding.fingerprint) ?? 0) + 1);
+		}
+		for (const finding of current) {
+			currentCounts.set(finding.fingerprint, (currentCounts.get(finding.fingerprint) ?? 0) + 1);
+		}
+		const seenCurrent = new Map<string, number>();
+		const added = current.filter((finding) => {
+			const count = (seenCurrent.get(finding.fingerprint) ?? 0) + 1;
+			seenCurrent.set(finding.fingerprint, count);
+			return count > (baselineCounts.get(finding.fingerprint) ?? 0);
+		});
+		const seenBaseline = new Map<string, number>();
+		const resolved = this.snapshot.findings.filter((finding) => {
+			const count = (seenBaseline.get(finding.fingerprint) ?? 0) + 1;
+			seenBaseline.set(finding.fingerprint, count);
+			return count > (currentCounts.get(finding.fingerprint) ?? 0);
+		});
 		return {
 			hasBaseline: true,
 			baselineCreatedAt: this.snapshot.createdAt,
