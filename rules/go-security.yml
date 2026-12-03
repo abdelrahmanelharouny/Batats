@@ -1,0 +1,80 @@
+rules:
+  - id: batats.go.command-injection-shell
+    languages: [go]
+    severity: ERROR
+    message: Shell command is built through exec.Command with a shell interpreter. Avoid shell evaluation and pass validated arguments directly.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+      confidence: HIGH
+      technology: Go
+    pattern-either:
+      - pattern: exec.Command("sh", "-c", $CMD)
+      - pattern: exec.Command("bash", "-c", $CMD)
+  - id: batats.go.sql-string-concatenation
+    languages: [go]
+    severity: ERROR
+    message: SQL query is constructed using string concatenation. Use database/sql placeholders and pass values separately.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+      confidence: MEDIUM
+      technology: Go
+    pattern-either:
+      - pattern: $DB.Query("..." + $INPUT)
+      - pattern: $DB.QueryContext($CTX, "..." + $INPUT)
+      - pattern: $DB.Exec("..." + $INPUT)
+      - pattern: $DB.ExecContext($CTX, "..." + $INPUT)
+  - id: batats.go.tls-insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: TLS certificate verification is disabled. Remove InsecureSkipVerify and configure trusted roots instead.
+    metadata:
+      cwe: "CWE-295"
+      category: security
+      confidence: HIGH
+      technology: Go
+    pattern: tls.Config{..., InsecureSkipVerify: true, ...}
+  - id: batats.go.path-traversal-file-open
+    languages: [go]
+    severity: WARNING
+    message: File path is passed directly to a filesystem API. Validate and constrain it to an expected root directory.
+    metadata:
+      cwe: "CWE-22"
+      category: security
+      confidence: MEDIUM
+      technology: Go
+    pattern-either:
+      - pattern: os.Open($PATH)
+      - pattern: os.ReadFile($PATH)
+      - pattern: os.Create($PATH)
+  - id: batats.go.weak-md5
+    languages: [go]
+    severity: WARNING
+    message: MD5 is not suitable for collision-resistant security uses. Use SHA-256 or a modern password hashing scheme as appropriate.
+    metadata:
+      cwe: "CWE-328"
+      category: security
+      confidence: HIGH
+      technology: Go
+    pattern: md5.New()
+  - id: batats.go.weak-sha1
+    languages: [go]
+    severity: WARNING
+    message: SHA-1 is unsuitable for collision-resistant security uses. Prefer SHA-256 or stronger.
+    metadata:
+      cwe: "CWE-328"
+      category: security
+      confidence: HIGH
+      technology: Go
+    pattern: sha1.New()
+  - id: batats.go.http-server-no-timeouts
+    languages: [go]
+    severity: WARNING
+    message: HTTP server is created without explicit read/write/idle timeouts. Configure server timeouts to reduce slow-client resource exhaustion.
+    metadata:
+      cwe: "CWE-400"
+      category: security
+      confidence: MEDIUM
+      technology: Go
+    pattern: http.Server{Handler: $HANDLER}
