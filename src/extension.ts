@@ -274,6 +274,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	};
 
 	const scanDependencyPack = async (): Promise<void> => {
+		try {
 		if (!packEnabled('sca')) {
 			void vscode.window.showInformationMessage('BATATS: SCA pack is disabled in Settings.');
 			return;
@@ -351,10 +352,10 @@ export function activate(context: vscode.ExtensionContext): void {
 				}
 			},
 		);
+		} catch (error) {
+			void vscode.window.showErrorMessage('BATATS SCA: ' + message(error));
+		}
 	};
-
-	
-
 	const scanChangedFile = async (
 		uri: vscode.Uri,
 		signal: AbortSignal,
