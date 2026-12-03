@@ -195,9 +195,15 @@ export function activate(context: vscode.ExtensionContext): void {
 				},
 			);
 		}),
-		vscode.commands.registerCommand('batats.scanWorkspace', async (selectedFolder?: vscode.WorkspaceFolder) => {
+		vscode.commands.registerCommand('batats.scanWorkspace', async (selectedFolderUri?: vscode.Uri) => {
 			const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
-			const folders = selectedFolder ? workspaceFolders.filter((folder) => folder.uri.toString() === selectedFolder.uri.toString()) : workspaceFolders;
+			if (selectedFolderUri && !workspaceFolders.some((folder) => isPathInsideWorkspace(selectedFolderUri.fsPath, [folder.uri.fsPath]))) {
+				void vscode.window.showErrorMessage('BATATS: The selected folder must be inside an open workspace folder.');
+				return;
+			}
+			const folders = selectedFolderUri
+				? [{ uri: selectedFolderUri, name: path.basename(selectedFolderUri.fsPath), index: 0 }]
+				: workspaceFolders;
 			if (!folders.length) {
 				void vscode.window.showErrorMessage('BATATS: Open a workspace folder before scanning.');
 				return;
@@ -291,11 +297,20 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand('batats.scanFolder', async () => {
 			const folders = vscode.workspace.workspaceFolders ?? [];
 			if (!folders.length) { void vscode.window.showWarningMessage('BATATS: Open a workspace folder first.'); return; }
-			const selected = folders.length === 1 ? folders[0] : await vscode.window.showQuickPick(
-				folders.map((folder) => ({ label: folder.name, description: folder.uri.fsPath, folder })),
-				{ placeHolder: 'Select a workspace folder to scan' },
-			);
-			if (selected) { await vscode.commands.executeCommand('batats.scanWorkspace', 'folder' in selected ? selected.folder : selected); }
+			const selected = await vscode.window.showOpenDialog({
+				canSelectFiles: false,
+				canSelectFolders: true,
+				canSelectMany: false,
+				openLabel: 'Scan selected folder',
+				title: 'BATATS: Select a folder inside the current workspace',
+			});
+			const uri = selected?.[0];
+			if (!uri) { return; }
+			if (!folders.some((folder) => isPathInsideWorkspace(uri.fsPath, [folder.uri.fsPath]))) {
+				void vscode.window.showErrorMessage('BATATS: Choose a folder inside an open workspace folder.');
+				return;
+			}
+			await vscode.commands.executeCommand('batats.scanWorkspace', uri);
 		}),
 		vscode.commands.registerCommand('batats.selectScanProfile', async () => {
 			const selected = await vscode.window.showQuickPick([
