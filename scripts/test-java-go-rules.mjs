@@ -14,7 +14,6 @@ const expected = [
   'batats.java.command-injection-processbuilder',
   'batats.java.sql-string-concatenation',
   'batats.java.unsafe-deserialization',
-  'batats.java.sql-string-concatenation',
   'batats.java.xml-external-entity',
   'batats.java.insecure-tls-trust-manager',
   'batats.java.spring-open-redirect',
