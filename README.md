@@ -60,11 +60,11 @@ SCA accepts exact-pinned versions only. Network checks send package name, ecosys
 
 BATATS exports JSON, Markdown, self-contained HTML, and SARIF 2.1.0. Save a local baseline to Workspace State and compare new/resolved findings by stable fingerprint. Save Historical Security Reports writes four timestamped formats under .batats/reports, which is excluded from default scanning. The GitHub Actions Security Gate keeps SARIF workflow artifacts for 90 days.
 
-The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep plus Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
+The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep with dataflow traces plus JavaScript/TypeScript and Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
 
 The dependency-free policy gate can also be run directly:
 
-    node scripts/check-sarif-policy.mjs --input batats.sarif --fail-on error
+    npm run test:security-packs\nnode scripts/check-sarif-policy.mjs --input batats.sarif --fail-on error
 
 Use error (default), warning, note, or off. Invalid SARIF and incomplete scans fail closed with exit code 2. See [Reporting and CI Policy](docs/REPORTING_AND_CI.md) and [Security Packs](docs/SECURITY_PACKS.md) for scope and integration details.
 ## Optional AI analysis and fixes
@@ -97,7 +97,7 @@ $env:BATATS_SEMGREP_PATH = 'C:\path\to\semgrep.exe'
 npm run test:rules
 ```
 
-The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. `test:rules` is a real local Semgrep regression test and fails if Semgrep is unavailable.
+The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. `test:rules` is the Python Semgrep regression test; `test:security-packs` validates the JavaScript/TypeScript, Java and Go rule packs, expected dataflow evidence and secure fixtures. Both require Semgrep.
 
 ## Limitations
 
