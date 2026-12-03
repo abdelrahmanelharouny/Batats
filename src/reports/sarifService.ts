@@ -92,10 +92,31 @@ export function createSarifLog(
 		const locationIdentity = artifact.uri + '|' + finding.start.line + '|' + finding.start.column;
 		const fingerprint = hash(finding.ruleId + '|' + locationIdentity);
 		const lineHash = hash(artifact.uri + '|' + finding.start.line);
+		const flowLocations = finding.dataflow?.source && finding.dataflow?.sink
+			? [
+				{ line: finding.dataflow.source.line, column: finding.dataflow.source.column, label: 'Taint source' },
+				...finding.dataflow.intermediate.map((item) => ({ line: item.line, column: item.column, label: 'Intermediate dataflow step' })),
+				{ line: finding.dataflow.sink.line, column: finding.dataflow.sink.column, label: 'Taint sink' },
+			]
+			: [];
+		const codeFlows = flowLocations.length >= 2 ? [{
+			threadFlows: [{
+				locations: flowLocations.map((item) => ({
+					location: {
+						physicalLocation: {
+							artifactLocation: artifact,
+							region: { startLine: Math.max(1, item.line), startColumn: Math.max(1, item.column) },
+						},
+						message: { text: item.label },
+					},
+				})),
+			}],
+		}] : undefined;
 		return {
 			ruleId: finding.ruleId,
 			ruleIndex: ruleIndex.get(finding.ruleId),
 			level: levelForSeverity(finding.severity),
+			...(codeFlows ? { codeFlows } : {}),
 			message: { text: finding.message },
 			locations: [{
 				physicalLocation: {
@@ -118,6 +139,12 @@ export function createSarifLog(
 				category: finding.category,
 				packId: finding.packId ?? 'python-sast',
 				technology: finding.technology,
+				analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				dataflowEvidence: finding.dataflow ? {
+					source: finding.dataflow.source,
+					sink: finding.dataflow.sink,
+					intermediateSteps: finding.dataflow.intermediate.length,
+				} : undefined,
 				references: finding.references,
 			},
 		};
