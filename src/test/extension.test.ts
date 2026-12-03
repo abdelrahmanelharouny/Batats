@@ -637,9 +637,9 @@ suite('BATATS Automated Test Suite', () => {
 		});
 
 		test('validates whole-file Python syntax without executing the proposed source', async () => {
-			const valid = await validatePythonSyntax('def safe_query(value):\\n    return value\\n');
+			const valid = await validatePythonSyntax('def safe_query(value):\n    return value\n');
 			assert.strictEqual(valid.valid, true);
-			const invalid = await validatePythonSyntax('def broken(:\\n    pass\\n');
+			const invalid = await validatePythonSyntax('def broken(:\n    pass\n');
 			assert.strictEqual(invalid.valid, false);
 			assert.ok(invalid.message);
 		});
