@@ -1319,3 +1319,29 @@ suite('Phase 7 — Baseline and Professional Reporting', () => {
 		}
 	});
 });
+
+
+
+suite('Phase 6 — Secret Data Isolation', () => {
+	test('withholds secret-bearing source excerpts and sensitive findings from AI context', async () => {
+		const secret = 'gsk_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456';
+		const document = await vscode.workspace.openTextDocument({
+			content: "API_KEY = '" + secret + "'\ndef handler():\n    return 'safe'\n",
+			language: 'python',
+		});
+		const service = new AiService(
+			new MockSecretStorage({ 'batats.ai.groq.apiKey': 'gsk_synthetic_ai_key' }),
+			async () => { throw new Error('AI request must not be performed by the context test.'); },
+		);
+		const finding = makeFinding(document.uri, {
+			start: { line: 1, column: 1 },
+			end: { line: 1, column: 25 },
+		});
+		const context = service.context(document, finding);
+		assert.ok(context.includes('withheld source context'));
+		assert.ok(!context.includes(secret));
+		const sensitiveContext = service.context(document, { ...finding, sensitive: true });
+		assert.ok(sensitiveContext.includes('withheld source context'));
+		assert.ok(!sensitiveContext.includes(secret));
+	});
+});
