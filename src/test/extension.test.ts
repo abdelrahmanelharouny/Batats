@@ -34,6 +34,12 @@ import { CopilotToolService, parseSecurityRuleMetadata, redactSourceForCopilot }
 import { findingFingerprint } from '../findings/findingIdentity';
 import { redactSourceSecrets } from '../security/redaction';
 import { FindingSuppressionStore } from '../ui/dashboard';
+import { SECURITY_PACKS, isSecurityPackEnabled, PLANNED_LANGUAGE_PACKS } from '../security/packRegistry';
+import { scanSecrets } from '../security/secretsScanner';
+import { isInfrastructureFile, scanInfrastructure } from '../security/infrastructureScanner';
+import { DependencyRecord, parseDependencyManifest, parsePackageLock, parsePipfileLock, parseRequirementsTxt, parseTomlLock, queryOsv } from '../security/scaScanner';
+import { SecurityBaselineStore } from '../reports/baselineService';
+import { createHtmlReport } from '../reports/reportService';
 
 class MockSecretStorage implements vscode.SecretStorage {
 	private readonly storeMap = new Map<string, string>();
@@ -1067,4 +1073,249 @@ suite('SARIF Export Integration', () => {
 				store.dispose();
 			}
 		});
+});
+
+
+
+suite('Phase 6 — Independent Security Packs', () => {
+	test('registers independently versioned packs and leaves Java/Go explicitly planned', () => {
+		assert.deepStrictEqual(SECURITY_PACKS.map((pack) => pack.id), ['secrets', 'sca', 'infrastructure', 'javascript']);
+		assert.ok(SECURITY_PACKS.every((pack) => pack.version === '1.0.0'));
+		assert.strictEqual(PLANNED_LANGUAGE_PACKS.length, 2);
+		assert.deepStrictEqual(PLANNED_LANGUAGE_PACKS.map((item) => item.id), ['java', 'go']);
+		const flags = new Map<string, boolean>([
+			['batats.securityPacks.secrets.enabled', false],
+			['batats.securityPacks.sca.enabled', true],
+		]);
+		assert.strictEqual(isSecurityPackEnabled(SECURITY_PACKS[0], (key, fallback) => flags.get(key) ?? fallback), false);
+		assert.strictEqual(isSecurityPackEnabled(SECURITY_PACKS[1], (key, fallback) => flags.get(key) ?? fallback), true);
+		assert.strictEqual(isSecurityPackEnabled(SECURITY_PACKS[2], (_key, fallback) => fallback), true);
+	});
+
+	test('detects and masks common secrets without retaining raw credential values', () => {
+		const aws = 'AKIA1234567890ABCDEF';
+		const groq = 'gsk_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456';
+		const password = 'correct-horse-battery-staple';
+		const privateKey = '-----BEGIN PRIVATE KEY-----\n' + 'A'.repeat(48) + '\n-----END PRIVATE KEY-----';
+		const source = [
+			'aws_access_key_id = "' + aws + '"',
+			'api_key = "' + groq + '"',
+			'PASSWORD = "' + password + '"',
+			privateKey,
+			'api_key = "your-api-key-here"',
+		].join('\n');
+		const findings = scanSecrets(source, '/repo/.env');
+		assert.ok(findings.length >= 4);
+		assert.ok(findings.every((finding) => finding.packId === 'secrets' && finding.sensitive === true));
+		assert.ok(findings.every((finding) => !finding.message.includes(aws) && !finding.message.includes(groq) && !finding.message.includes(password)));
+		assert.ok(findings.some((finding) => finding.cwe === 'CWE-321' && finding.maskedValue === '[PRIVATE KEY CONTENT WITHHELD]'));
+		const serialized = JSON.stringify(findings);
+		assert.ok(!serialized.includes(aws));
+		assert.ok(!serialized.includes(groq));
+		assert.ok(!serialized.includes(password));
+		assert.ok(!serialized.includes('A'.repeat(48)));
+		assert.ok(serialized.includes('[MASKED]') || serialized.includes('•'));
+	});
+
+	test('detects Docker, Terraform, Kubernetes and GitHub Actions configuration risks locally', () => {
+		const docker = scanInfrastructure([
+			'FROM node:latest',
+			'USER root',
+			'RUN curl https://example.test/install.sh | bash',
+		].join('\n'), '/repo/Dockerfile');
+		assert.ok(docker.some((item) => item.ruleId === 'batats.infra.docker-root-user'));
+		assert.ok(docker.some((item) => item.ruleId === 'batats.infra.docker-latest-tag'));
+		assert.ok(docker.some((item) => item.ruleId === 'batats.infra.docker-pipe-shell'));
+
+		const terraform = scanInfrastructure([
+			'resource "aws_security_group" "web" {',
+			'  cidr_blocks = ["0.0.0.0/0"]',
+			'  storage_encrypted = false',
+			'  actions = ["*"]',
+			'}',
+		].join('\n'), '/repo/main.tf');
+		assert.ok(terraform.some((item) => item.ruleId === 'batats.infra.terraform-open-ingress'));
+		assert.ok(terraform.some((item) => item.ruleId === 'batats.infra.terraform-unencrypted'));
+		assert.ok(terraform.some((item) => item.ruleId === 'batats.infra.terraform-wildcard-iam'));
+
+		const kubernetes = scanInfrastructure('securityContext:\n  privileged: true\n  allowPrivilegeEscalation: true', '/repo/deploy/pod.yaml');
+		assert.ok(kubernetes.some((item) => item.ruleId === 'batats.infra.kubernetes-privileged'));
+		assert.ok(kubernetes.some((item) => item.ruleId === 'batats.infra.kubernetes-allow-privilege-escalation'));
+
+		const workflow = scanInfrastructure('permissions: write-all\non:\n  pull_request_target:\n', '/repo/.github/workflows/deploy.yml');
+		assert.ok(workflow.some((item) => item.ruleId === 'batats.infra.github-actions-write-all'));
+		assert.ok(workflow.some((item) => item.ruleId === 'batats.infra.github-actions-pull-request-target'));
+		assert.strictEqual(isInfrastructureFile('/repo/.github/workflows/deploy.yml'), true);
+		assert.strictEqual(isInfrastructureFile('/repo/app.py'), false);
+	});
+
+	test('parses exact-pinned requirements, Pipfile, npm lockfiles, Poetry and uv lockfiles', () => {
+		const requirements = parseRequirementsTxt([
+			'requests==2.31.0',
+			'Flask[async]==3.0.0',
+			'foo>=1.2.0',
+			'bar~=2.0',
+			'# comment',
+		].join('\n'), '/repo/requirements.txt');
+		assert.deepStrictEqual(requirements.map((item) => item.name + '@' + item.version), ['requests@2.31.0', 'flask@3.0.0']);
+
+		const pipfile = parsePipfileLock(JSON.stringify({
+			_default: {},
+			default: { Django: { version: '==4.2.0' } },
+			develop: { pytest: { version: '==8.0.0' } },
+		}), '/repo/Pipfile.lock');
+		assert.deepStrictEqual(pipfile.map((item) => item.name + '@' + item.version), ['django@4.2.0', 'pytest@8.0.0']);
+
+		const npm = parsePackageLock(JSON.stringify({
+			lockfileVersion: 3,
+			packages: {
+				'': { name: 'sample', version: '1.0.0' },
+				'node_modules/express': { name: 'express', version: '4.18.2' },
+				'node_modules/@scope/library': { version: '2.1.0' },
+				'node_modules/local-link': { name: 'local-link', version: '1.0.0', link: true },
+			},
+		}), '/repo/package-lock.json');
+		assert.deepStrictEqual(npm.map((item) => item.name + '@' + item.version), ['express@4.18.2', '@scope/library@2.1.0']);
+
+		const v1 = parsePackageLock(JSON.stringify({
+			lockfileVersion: 1,
+			dependencies: { lodash: { version: '4.17.21' }, express: { version: '^4.0.0' } },
+		}), '/repo/npm-shrinkwrap.json');
+		assert.deepStrictEqual(v1.map((item) => item.name + '@' + item.version), ['lodash@4.17.21']);
+
+		const poetry = parseTomlLock('[[package]]\nname = "urllib3"\nversion = "2.0.7"\n\n[[package]]\nname = "requests"\nversion = "2.31.0"\n', '/repo/poetry.lock');
+		assert.deepStrictEqual(poetry.map((item) => item.name + '@' + item.version), ['urllib3@2.0.7', 'requests@2.31.0']);
+		const uv = parseDependencyManifest('/repo/uv.lock', '[[package]]\nname = "django"\nversion = "5.0.1"\n');
+		assert.deepStrictEqual(uv.map((item) => item.name + '@' + item.version), ['django@5.0.1']);
+		assert.deepStrictEqual(parseDependencyManifest('/repo/pyproject.toml', '[project]\ndependencies = []'), []);
+	});
+
+	test('queries OSV using package coordinates only and maps vulnerability metadata', async () => {
+		const dependency: DependencyRecord = {
+			name: 'requests',
+			version: '2.31.0',
+			ecosystem: 'PyPI',
+			manifestPath: '/repo/requirements.txt',
+		};
+		const calls: Array<{ url: string; body?: string }> = [];
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = String(input);
+			const body = typeof init?.body === 'string' ? init.body : undefined;
+			calls.push({ url, body });
+			if (url.endsWith('/querybatch')) {
+				return jsonResponse({ results: [{ vulns: [{ id: 'GHSA-1234-5678-90ab' }] }] });
+			}
+			return jsonResponse({
+				id: 'GHSA-1234-5678-90ab',
+				summary: 'A synthetic affected dependency version.',
+				database_specific: { severity: 'HIGH', cwe_ids: ['CWE-400'] },
+				affected: [{ ranges: [{ events: [{ introduced: '0' }, { fixed: '2.32.0' }] }] }],
+				references: [{ url: 'https://osv.dev/vulnerability/GHSA-1234-5678-90ab' }],
+			});
+		};
+		const findings = await queryOsv([dependency], { fetcher, endpoint: 'https://osv.test/v1' });
+		assert.strictEqual(findings.length, 1);
+		assert.strictEqual(findings[0].packId, 'sca');
+		assert.strictEqual(findings[0].severity, 'ERROR');
+		assert.strictEqual(findings[0].cwe, 'CWE-400');
+		assert.ok(findings[0].message.includes('Fixed in 2.32.0'));
+		assert.strictEqual(findings[0].references?.[0], 'https://osv.dev/vulnerability/GHSA-1234-5678-90ab');
+		assert.strictEqual(calls.length, 2);
+		assert.deepStrictEqual(JSON.parse(calls[0].body ?? '{}'), {
+			queries: [{ package: { name: 'requests', ecosystem: 'PyPI' }, version: '2.31.0' }],
+		});
+		assert.ok(!calls.some((call) => call.body?.includes('SECRET_SOURCE_CODE')));
+	});
+});
+
+suite('Phase 7 — Baseline and Professional Reporting', () => {
+	test('persists baselines and compares repeated finding fingerprints as multisets', async () => {
+		const state = new MockMemento();
+		const baseline = new SecurityBaselineStore(state);
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-baseline-test', 'app.py'));
+		const first = makeFinding(uri, { start: { line: 8, column: 5 }, end: { line: 8, column: 30 } });
+		const duplicate = makeFinding(uri, { start: { line: 20, column: 5 }, end: { line: 20, column: 30 } });
+		try {
+			const token = store.beginScan('file', 1);
+			store.replaceFile(uri, [first, duplicate], token);
+			store.completeScan(token);
+			const saved = await baseline.save(store.rawAll(), []);
+			assert.strictEqual(saved.findings.length, 2);
+			const reloaded = new SecurityBaselineStore(state);
+			const comparison = reloaded.compare(store.rawAll());
+			assert.strictEqual(comparison.hasBaseline, true);
+			assert.strictEqual(comparison.added.length, 0);
+			assert.strictEqual(comparison.resolved.length, 0);
+			assert.strictEqual(comparison.unchanged, 2);
+
+			const nextToken = store.beginScan('file', 1);
+			store.replaceFile(uri, [first], nextToken);
+			store.completeScan(nextToken);
+			const delta = reloaded.compare(store.rawAll());
+			assert.strictEqual(delta.added.length, 0);
+			assert.strictEqual(delta.resolved.length, 1);
+			assert.strictEqual(delta.unchanged, 1);
+			await reloaded.clear();
+			assert.strictEqual(reloaded.current, undefined);
+			store.dispose();
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('creates self-contained HTML reports with escaped finding content and masked secret metadata only', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-html-report', 'app.js'));
+		const sensitive = makeFinding(uri, {
+			ruleId: 'batats.secrets.groq-token',
+			message: 'Potential Groq API key detected. The value is masked and not included in the finding.',
+			packId: 'secrets',
+			sensitive: true,
+			maskedValue: 'gsk_••••••••••••3456',
+			technology: 'JavaScript',
+		});
+		const injection = makeFinding(uri, {
+			ruleId: 'batats.javascript.dom-xss',
+			message: '<script>alert("unsafe")</script>',
+			packId: 'javascript',
+		});
+		try {
+			const token = store.beginScan('workspace', 1);
+			store.replaceWorkspace(new Map([[uri.toString(), { uri, findings: [sensitive, injection] }]]), token);
+			store.completeScan(token);
+			const html = createHtmlReport(store, 'workspace');
+			assert.ok(html.includes('gsk_••••••••••••3456'));
+			assert.ok(!html.includes('<script>alert'));
+			assert.ok(html.includes('&lt;script&gt;'));
+			assert.ok(!html.includes('<script>'));
+			assert.ok(!html.includes('https://fonts.googleapis.com'));
+			assert.ok(!html.includes('SELECT * FROM'));
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('preserves findings from other packs when one scanner is updated', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-pack-multi-scan', 'app.js'));
+		const python = makeFinding(uri, { packId: 'python-sast' });
+		const secret = makeFinding(uri, {
+			ruleId: 'batats.secrets.github-token',
+			message: 'Potential GitHub token detected. The value is masked and not included in the finding.',
+			packId: 'secrets',
+			sensitive: true,
+			maskedValue: 'ghp_••••••••••••8901',
+		});
+		try {
+			const token = store.beginScan('file', 1);
+			store.replacePackFile('secrets', uri, [secret]);
+			store.replaceFile(uri, [python], token);
+			assert.strictEqual(store.forFile(uri).length, 2);
+			store.replacePackFile('secrets', uri, []);
+			assert.deepStrictEqual(store.forFile(uri).map((item) => item.packId), ['python-sast']);
+		} finally {
+			store.dispose();
+		}
+	});
 });
