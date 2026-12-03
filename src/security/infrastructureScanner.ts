@@ -65,6 +65,94 @@ export function scanInfrastructure(source: string, filePath: string): SemgrepFin
 			});
 		}
 	}
+
+	const normalizedPath = filePath.replace(/\\\\/g, '/');
+	const addStructuralFinding = (id: string, title: string, technology: string, cwe: string, severity: SemgrepFinding['severity'], lineIndex: number, remediation: string): void => {
+		const location = lineCoordinates(lineIndex, 0, 1);
+		findings.push({
+			ruleId: 'batats.infra.' + id,
+			message: title + '. ' + remediation,
+			severity,
+			start: location.start,
+			end: location.end,
+			cwe,
+			category: 'infrastructure',
+			confidence: 'MEDIUM',
+			filePath,
+			packId: 'infrastructure',
+			technology,
+		});
+	};
+
+	// Dockerfile checks evaluate the final build stage rather than isolated lines only.
+	if (/(?:^|\\/)Dockerfile(?:\\.[^/]*)?$/i.test(normalizedPath)) {
+		const lines = source.split(/\\r?\\n/);
+		let finalStageStart = 0;
+		for (let index = 0; index < lines.length; index++) {
+			if (/^\\s*FROM\\s+/i.test(lines[index])) { finalStageStart = index; }
+		}
+		const hasNonRootUser = lines.slice(finalStageStart).some((line) => /^\\s*USER\\s+(?!root(?:\\s|$))[^\\s]+/i.test(line));
+		if (!hasNonRootUser && lines.some((line) => /^\\s*FROM\\s+/i.test(line))) {
+			addStructuralFinding('docker-final-stage-no-nonroot-user', 'Final Docker build stage does not select a non-root user', 'Docker', 'CWE-250', 'WARNING', finalStageStart, 'Set a dedicated non-root USER in the final stage after creating the application user.');
+		}
+	}
+
+	// Terraform ingress blocks are inspected as balanced blocks so multi-line CIDR lists are not missed.
+	if (/\\.(?:tf|tfvars)$/i.test(normalizedPath)) {
+		const lines = source.split(/\\r?\\n/);
+		for (let index = 0; index < lines.length; index++) {
+			if (!/^\\s*ingress\\s*\\{/i.test(lines[index])) { continue; }
+			let depth = 0;
+			let body = '';
+			let endLine = index;
+			for (let cursor = index; cursor < lines.length; cursor++) {
+				body += lines[cursor] + '\\n';
+				for (const character of lines[cursor]) {
+					if (character === '{') { depth++; }
+					if (character === '}') { depth--; }
+				}
+				endLine = cursor;
+				if (depth <= 0) { break; }
+			}
+			if (/(?:0\\.0\\.0\\.0\\/0|::\\/0)/.test(body)) {
+				addStructuralFinding('terraform-ingress-world-open-block', 'Terraform ingress block allows traffic from the entire internet', 'Terraform', 'CWE-668', 'ERROR', index, 'Restrict ingress CIDRs and expose only explicitly required ports to trusted networks.');
+			}
+			index = Math.max(index, endLine);
+		}
+	}
+
+	// YAML checks are document-aware and flag missing pod/container hardening defaults.
+	if (/\\.(?:ya?ml)$/i.test(normalizedPath) && !/(?:^|\\/)\\.github\\/workflows\\//i.test(normalizedPath)) {
+		const documents = source.split(/^---\\s*$/m);
+		let documentOffset = 0;
+		for (const document of documents) {
+			const lines = document.split(/\\r?\\n/);
+			const isWorkload = /^\\s*kind:\\s*(?:Pod|Deployment|StatefulSet|DaemonSet|Job|CronJob)\\s*$/m.test(document);
+			if (isWorkload && /^\\s*containers:\\s*$/m.test(document) && !/^\\s*runAsNonRoot:\\s*true\\s*$/m.test(document)) {
+				const localLine = lines.findIndex((line) => /^\\s*containers:\\s*$/.test(line));
+				addStructuralFinding('kubernetes-missing-run-as-non-root', 'Kubernetes workload does not declare runAsNonRoot: true', 'Kubernetes', 'CWE-250', 'WARNING', documentOffset + Math.max(0, localLine), 'Set runAsNonRoot: true in pod or container securityContext and verify the image supports a non-root UID.');
+			}
+			if (isWorkload && /^\\s*containers:\\s*$/m.test(document) && !/^\\s*readOnlyRootFilesystem:\\s*true\\s*$/m.test(document)) {
+				const localLine = lines.findIndex((line) => /^\\s*containers:\\s*$/.test(line));
+				addStructuralFinding('kubernetes-missing-readonly-rootfs', 'Kubernetes workload does not enable a read-only root filesystem', 'Kubernetes', 'CWE-732', 'INFO', documentOffset + Math.max(0, localLine), 'Enable readOnlyRootFilesystem where the workload can operate with writable data mounted explicitly.');
+			}
+			documentOffset += lines.length;
+		}
+	}
+
+	// Third-party GitHub Actions are safer when referenced by an immutable full commit SHA.
+	if (/(?:^|\\/)\\.github\\/workflows\\/[^/]+\\.ya?ml$/i.test(normalizedPath)) {
+		const lines = source.split(/\\r?\\n/);
+		for (let index = 0; index < lines.length; index++) {
+			const match = lines[index].match(/^\\s*uses:\\s*([^\\s#]+)\\s*$/i);
+			if (!match || match[1].startsWith('./') || match[1].startsWith('docker://')) { continue; }
+			const reference = match[1].split('@').pop() ?? '';
+			if (!/^[a-f0-9]{40}$/i.test(reference)) {
+				addStructuralFinding('github-actions-unpinned-action', 'GitHub Actions dependency is not pinned to a full commit SHA', 'GitHub Actions', 'CWE-829', 'WARNING', index, 'Pin third-party actions to a verified full commit SHA and use Dependabot or reviewed updates to maintain them.');
+			}
+		}
+	}
+
 	return findings;
 }
 
