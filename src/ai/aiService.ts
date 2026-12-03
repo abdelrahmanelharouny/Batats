@@ -383,7 +383,7 @@ export class AiService {
 			throw new Error('BATATS blocks AI fix generation for secret findings. The credential value must never be sent to an AI provider.');
 		}
 		const original = this.selectedSource(document, finding);
-		if (containsLikelySecret(original)) {
+		if (containsLikelySecret(original) || scanSecrets(original, document.fileName).length > 0) {
 			throw new Error('BATATS blocked AI fix generation because the selected code appears to contain a secret. Remove or externalize it, then retry.');
 		}
 		const maxSelectedCharacters = vscode.workspace.getConfiguration('batats.ai').get<number>('contextMaxCharacters', 6000);
