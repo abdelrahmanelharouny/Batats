@@ -41,6 +41,17 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Set up Java JDK for parse-only Java validation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Go for gofmt validation
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
       - name: Install Node dependencies
         run: npm ci
 

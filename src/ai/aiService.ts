@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { StoredFinding } from '../findings/findingsStore';
+import { resolveFixLanguage } from '../fixes/languageAdapters';
 import { AI_PROVIDER_ADAPTERS } from './providerAdapters';
 import type { AiProviderId, AiProviderAdapter } from './providerAdapters';
 export type { AiProviderId } from './providerAdapters';
@@ -380,6 +381,13 @@ export class AiService {
 	): Promise<FixProposal> {
 		if (finding.sensitive || finding.packId === 'secrets') {
 			throw new Error('BATATS blocks AI fix generation for secret findings. The credential value must never be sent to an AI provider.');
+		}
+		const language = resolveFixLanguage(document.languageId, document.fileName);
+		if (!language) {
+			throw new Error('BATATS has no verified AI fix validator for this file type. The file will not be modified.');
+		}
+		if (finding.packId && finding.packId !== language.packId) {
+			throw new Error('The selected finding does not belong to the active file language security pack.');
 		}
 		const provider = this.provider(providerId);
 		const original = this.selectedSource(document, finding);

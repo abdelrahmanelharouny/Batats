@@ -1,5 +1,6 @@
 import * as path from 'path';
-import { spawn } from 'child_process';
+import { FixValidationResult, validateFixSource } from './languageAdapters';
+export { validatePythonSyntax } from './languageAdapters';
 import * as vscode from 'vscode';
 import { FixProposal } from '../ai/aiService';
 import { StoredFinding } from '../findings/findingsStore';
@@ -96,47 +97,34 @@ export class FixPreviewContentProvider implements vscode.TextDocumentContentProv
 }
 
 
-export interface PythonSyntaxResult {
-	valid: boolean;
-	message?: string;
+export async function validateProposedDocument(document: vscode.TextDocument, proposedDocument: string): Promise<FixValidationResult> {
+	const configuration = vscode.workspace.getConfiguration('batats');
+	return validateFixSource(document.languageId, document.fileName, proposedDocument, {
+		pythonPath: configuration.get<string>('pythonPath', 'python'),
+		javaPath: configuration.get<string>('javaPath', 'java'),
+		gofmtPath: configuration.get<string>('gofmtPath', 'gofmt'),
+		timeoutMs: configuration.get<number>('fixValidationTimeoutMs', 10_000),
+	});
 }
 
-/**
- * Parse the complete proposed Python document in an isolated interpreter.
- * The child runs one fixed AST-only snippet and receives source over stdin; workspace code is never executed.
- */
-export function validatePythonSyntax(source: string, executable = 'python', timeoutMs = 8000): Promise<PythonSyntaxResult> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(executable, ['-I', '-c', 'import ast,sys; ast.parse(sys.stdin.read())'], {
-			shell: false,
-			windowsHide: true,
-			stdio: ['pipe', 'ignore', 'pipe'],
-		});
-		let stderr = '';
-		let settled = false;
-		const finish = (callback: () => void) => {
-			if (settled) { return; }
-			settled = true;
-			clearTimeout(timer);
-			callback();
-		};
-		const timer = setTimeout(() => {
-			child.kill();
-			finish(() => reject(new Error('Python syntax validation timed out.')));
-		}, Math.max(1000, timeoutMs));
-		child.stderr?.on('data', (chunk: Buffer | string) => {
-			stderr = (stderr + String(chunk)).slice(-2000);
-		});
-		child.once('error', (error) => finish(() => reject(new Error('Could not start Python syntax validation: ' + error.message))));
-		child.once('close', (code) => {
-			finish(() => resolve({
-				valid: code === 0,
-				...(code === 0 ? {} : { message: stderr.trim() || 'Python parser exited with code ' + (code ?? 'unknown') + '.' }),
-			}));
-		});
-		child.stdin?.on('error', () => undefined);
-		child.stdin?.end(source, 'utf8');
-	});
+export interface FixApplicationReceipt {
+	uri: vscode.Uri;
+	originalText: string;
+	appliedText: string;
+	appliedVersion: number;
+	language: string;
+	validation: FixValidationResult;
+}
+
+async function replaceWholeDocument(document: vscode.TextDocument, content: string): Promise<void> {
+	const edit = new vscode.WorkspaceEdit();
+	edit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length)), content);
+	if (!(await vscode.workspace.applyEdit(edit))) {
+		throw new Error('VS Code could not restore the complete document.');
+	}
+	if (!(await document.save())) {
+		throw new Error('VS Code could not save the restored document.');
+	}
 }
 
 export async function applyFixProposal(
@@ -145,7 +133,7 @@ export async function applyFixProposal(
 	proposal: FixProposal,
 	expectedVersion: number,
 	workspaceFolders: readonly vscode.WorkspaceFolder[] | undefined = vscode.workspace.workspaceFolders,
-): Promise<void> {
+): Promise<FixApplicationReceipt> {
 	const pathError = validateWorkspaceFileUri(document.uri, workspaceFolders);
 	if (pathError) {
 		throw new Error(pathError);
@@ -160,11 +148,11 @@ export async function applyFixProposal(
 	if (document.getText(range) !== proposal.original) {
 		throw new Error('The selected source no longer matches the fix proposal. Generate a new proposal.');
 	}
+	const originalText = document.getText();
 	const proposedDocument = buildProposedDocumentText(document, range, proposal.replacement);
-	const pythonExecutable = vscode.workspace.getConfiguration('batats').get<string>('pythonPath', 'python');
-	const syntax = await validatePythonSyntax(proposedDocument, pythonExecutable);
+	const syntax = await validateProposedDocument(document, proposedDocument);
 	if (!syntax.valid) {
-		throw new Error('The proposed patch failed Python syntax validation: ' + (syntax.message ?? 'invalid Python syntax'));
+		throw new Error('The proposed ' + syntax.language + ' patch failed validation with ' + syntax.validator + ': ' + (syntax.message ?? 'invalid syntax'));
 	}
 	// Re-check after the asynchronous parser run; the user may have edited the buffer meanwhile.
 	if (document.version !== expectedVersion || document.getText(range) !== proposal.original) {
@@ -175,8 +163,32 @@ export async function applyFixProposal(
 	if (!(await vscode.workspace.applyEdit(edit))) {
 		throw new Error('VS Code could not apply the approved fix.');
 	}
-	if (!(await document.save())) {
-		throw new Error('VS Code could not save the modified file.');
+	try {
+		if (!(await document.save())) { throw new Error('VS Code could not save the modified file.'); }
+	} catch (error) {
+		try {
+			await replaceWholeDocument(document, originalText);
+		} catch (rollbackError) {
+			throw new Error('The fix could not be saved and automatic restoration also failed: ' + (rollbackError instanceof Error ? rollbackError.message : String(rollbackError)));
+		}
+		throw new Error('The fix could not be saved. BATATS restored the original document: ' + (error instanceof Error ? error.message : String(error)));
+	}
+	return { uri: document.uri, originalText, appliedText: document.getText(), appliedVersion: document.version, language: syntax.language, validation: syntax };
+}
+
+/** Restores the original document only while the applied candidate is still unchanged. */
+export async function rollbackFixProposal(document: vscode.TextDocument, receipt: FixApplicationReceipt): Promise<void> {
+	const pathError = validateWorkspaceFileUri(document.uri);
+	if (pathError) { throw new Error(pathError); }
+	if (document.uri.toString() !== receipt.uri.toString()) {
+		throw new Error('Rollback refused because the open document does not match the applied fix.');
+	}
+	if (document.version !== receipt.appliedVersion || document.getText() !== receipt.appliedText) {
+		throw new Error('Rollback refused because the document changed after the fix was applied. Preserve the newer edits and restore manually if needed.');
+	}
+	await replaceWholeDocument(document, receipt.originalText);
+	if (document.getText() !== receipt.originalText) {
+		throw new Error('Rollback finished without restoring the exact original document content.');
 	}
 }
 

@@ -19,6 +19,7 @@ import { findingToDiagnostic } from '../diagnostics';
 import { FindingsStore, StoredFinding } from '../findings/findingsStore';
 import {
 	applyFixProposal,
+	rollbackFixProposal,
 	buildProposedDocumentText,
 	FixPreviewContentProvider,
 	isPathInsideWorkspace,
@@ -27,6 +28,7 @@ import {
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from '../fixes/fixService';
+import { resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
@@ -894,14 +896,52 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
 
 				// Approved patch application modifies target file only
-				await applyFixProposal(document, finding, proposal, initialVersion, [workspaceFolder]);
+				const receipt = await applyFixProposal(document, finding, proposal, initialVersion, [workspaceFolder]);
 				const updatedDisk = await fs.readFile(targetPath, 'utf8');
 				assert.ok(updatedDisk.includes('WHERE username = ?'));
+				assert.strictEqual(receipt.language, 'python');
 				assert.strictEqual(await fs.readFile(unrelatedPath, 'utf8'), 'print("untouched")\n');
+				await rollbackFixProposal(document, receipt);
+				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
 			} finally {
 				previewProvider.dispose();
 				await fs.rm(tempDir, { recursive: true, force: true });
 			}
+		});
+
+		test('resolves only the four supported language families for AI fixes', () => {
+			assert.strictEqual(resolveFixLanguage('python', 'app.py')?.packId, 'python-sast');
+			assert.strictEqual(resolveFixLanguage('javascript', 'app.jsx')?.language, 'javascript');
+			assert.strictEqual(resolveFixLanguage('typescriptreact', 'component.tsx')?.language, 'typescript');
+			assert.strictEqual(resolveFixLanguage('java', 'Main.java')?.packId, 'java');
+			assert.strictEqual(resolveFixLanguage('go', 'main.go')?.packId, 'go');
+			assert.strictEqual(resolveFixLanguage('yaml', 'pipeline.yml'), undefined);
+		});
+
+		test('validates JavaScript and TypeScript syntax without executing source', async () => {
+			const js = await validateFixSource('javascript', 'sample.js', 'const value = (input) => String(input);');
+			assert.strictEqual(js.valid, true);
+			const badJs = await validateFixSource('javascript', 'sample.js', 'function broken( {');
+			assert.strictEqual(badJs.valid, false);
+			const tsValid = await validateFixSource('typescript', 'sample.ts', 'const value: string = "safe";');
+			assert.strictEqual(tsValid.valid, true);
+			const badTs = await validateFixSource('typescript', 'sample.ts', 'const value: string = ;');
+			assert.strictEqual(badTs.valid, false);
+		});
+
+		test('validates Java source with parse-only JDK validation', async () => {
+			const valid = await validateFixSource('java', 'Safe.java', 'class Safe { int value() { return 1; } }');
+			assert.strictEqual(valid.valid, true, valid.message);
+			const invalid = await validateFixSource('java', 'Broken.java', 'class Broken { void run( { }');
+			assert.strictEqual(invalid.valid, false);
+			assert.ok(invalid.validator.includes('parse-only'));
+		});
+
+		test('validates Go source with gofmt without changing workspace files', async () => {
+			const valid = await validateFixSource('go', 'safe.go', 'package main\nfunc main() { println("safe") }\n');
+			assert.strictEqual(valid.valid, true, valid.message);
+			const invalid = await validateFixSource('go', 'broken.go', 'package main\nfunc main( {\n');
+			assert.strictEqual(invalid.valid, false);
 		});
 
 		test('validates whole-file Python syntax without executing the proposed source', async () => {
