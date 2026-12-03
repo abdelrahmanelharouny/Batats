@@ -134,3 +134,45 @@ jobs:
           prerelease: false
           files: BATATS.vsix
           fail_on_unmatched_files: true
+
+  verify-published-release:
+    name: Verify published VSIX and production website
+    needs: [prepare, package-and-publish]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify release assets and canonical website
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG_URL="https://github.com/abdelrahmanelharouny/Batats/releases/download/v${VERSION}/BATATS.vsix"
+          LATEST_URL="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix"
+          curl --fail --location --retry 12 --retry-all-errors --retry-delay 5 "$TAG_URL" --output tagged.vsix
+          curl --fail --location --retry 12 --retry-all-errors --retry-delay 5 "$LATEST_URL" --output latest.vsix
+          test -s tagged.vsix
+          cmp --silent tagged.vsix latest.vsix
+          echo "Published VSIX SHA-256:"
+          sha256sum tagged.vsix
+          SITE_URL="https://batats-site.vercel.app"
+          site_ready=false
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent --show-error "$SITE_URL/" --output site.html &&
+               grep -q 'Security that' site.html &&
+               grep -q 'V<span data-version>2.0.0</span>' site.html; then
+              site_ready=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$site_ready" != true ]; then
+            echo "The canonical BATATS website did not publish V2.0.0."
+            exit 1
+          fi
+          curl --fail --location "$SITE_URL/site-config.js" --output site-config.js
+          grep -q 'version: "2.0.0"' site-config.js
+          grep -q 'tag: "v2.0.0"' site-config.js
+          grep -q 'releases/latest/download/BATATS.vsix' site-config.js
+          grep -q 'releases/tag/v2.0.0' site-config.js
+          echo "V2.0.0 site and release-download destinations verified."
