@@ -19,6 +19,7 @@ import { findingToDiagnostic } from '../diagnostics';
 import { FindingsStore, StoredFinding } from '../findings/findingsStore';
 import {
 	applyFixProposal,
+	rollbackFixProposal,
 	buildProposedDocumentText,
 	FixPreviewContentProvider,
 	isPathInsideWorkspace,
@@ -27,6 +28,7 @@ import {
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from '../fixes/fixService';
+import { resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
@@ -791,6 +793,53 @@ suite('BATATS Automated Test Suite', () => {
 			}
 		});
 
+		test('builds a language-specific TypeScript fix prompt and rejects mismatched SAST packs', async () => {
+			const document = await vscode.workspace.openTextDocument({
+				content: 'const query = input;\n',
+				language: 'typescript',
+			});
+			const finding = makeFinding(document.uri, {
+				start: { line: 1, column: 1 },
+				end: { line: 1, column: 30 },
+				packId: 'javascript',
+				ruleId: 'batats.javascript.sql-injection',
+			});
+			const original = 'const query = input;';
+			let capturedPrompt = '';
+			const service = new AiService(
+				new MockSecretStorage({ 'batats.ai.groq.apiKey': 'gsk_typescript_fix' }),
+				async (_input, init) => {
+					const body = JSON.parse(String(init.body)) as { messages: Array<{ content: string }> };
+					capturedPrompt = body.messages[0].content;
+					return jsonResponse({
+						choices: [{ message: { content: JSON.stringify({
+							original,
+							replacement: 'const query = String(input);',
+							explanation: 'Normalize the input before use.',
+							securityImprovement: 'Avoids implicit coercion.',
+							compatibilityImpact: 'Check caller expectations.',
+							whySafe: 'Only transforms the selected value.',
+							validationChecklist: 'Run the relevant application tests.',
+						}) } }],
+					});
+				},
+			);
+			const cts = new vscode.CancellationTokenSource();
+			try {
+				const proposal = await service.proposeFix(finding, document, cts.token, 'groq');
+				assert.strictEqual(proposal.original, original);
+				assert.ok(capturedPrompt.includes('Return one minimal TypeScript replacement'));
+				assert.ok(capturedPrompt.includes('Replacement must be valid TypeScript code'));
+				const mismatched = makeFinding(document.uri, { packId: 'java' });
+				await assert.rejects(
+					service.proposeFix(mismatched, document, cts.token, 'groq'),
+					(err: unknown) => err instanceof Error && err.message.includes('does not belong to the active file language'),
+				);
+			} finally {
+				cts.dispose();
+			}
+		});
+
 		test('validates fix proposals and rejects mismatched, markdown-fenced, or no-op proposals', async () => {
 			const document = await vscode.workspace.openTextDocument({
 				content: SYNTHETIC_SQL_SNIPPET,
@@ -894,12 +943,99 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
 
 				// Approved patch application modifies target file only
-				await applyFixProposal(document, finding, proposal, initialVersion, [workspaceFolder]);
+				const receipt = await applyFixProposal(document, finding, proposal, initialVersion, [workspaceFolder]);
 				const updatedDisk = await fs.readFile(targetPath, 'utf8');
 				assert.ok(updatedDisk.includes('WHERE username = ?'));
+				assert.strictEqual(receipt.language, 'python');
 				assert.strictEqual(await fs.readFile(unrelatedPath, 'utf8'), 'print("untouched")\n');
+				await rollbackFixProposal(document, receipt, [workspaceFolder]);
+				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), SYNTHETIC_SQL_SNIPPET);
 			} finally {
 				previewProvider.dispose();
+				await fs.rm(tempDir, { recursive: true, force: true });
+			}
+		});
+
+		test('resolves only the four supported language families for AI fixes', () => {
+			assert.strictEqual(resolveFixLanguage('python', 'app.py')?.packId, 'python-sast');
+			assert.strictEqual(resolveFixLanguage('javascript', 'app.jsx')?.language, 'javascript');
+			assert.strictEqual(resolveFixLanguage('typescriptreact', 'component.tsx')?.language, 'typescript');
+			assert.strictEqual(resolveFixLanguage('java', 'Main.java')?.packId, 'java');
+			assert.strictEqual(resolveFixLanguage('go', 'main.go')?.packId, 'go');
+			assert.strictEqual(resolveFixLanguage('yaml', 'pipeline.yml'), undefined);
+			assert.strictEqual(resolveFixLanguage('javascript', 'mismatch.ts'), undefined);
+		});
+
+		test('validates JavaScript and TypeScript syntax without executing source', async () => {
+			const js = await validateFixSource('javascript', 'sample.js', 'const value = (input) => String(input);');
+			assert.strictEqual(js.valid, true);
+			const badJs = await validateFixSource('javascript', 'sample.js', 'function broken( {');
+			assert.strictEqual(badJs.valid, false);
+			const tsValid = await validateFixSource('typescript', 'sample.ts', 'const value: string = "safe";');
+			assert.strictEqual(tsValid.valid, true);
+			const badTs = await validateFixSource('typescript', 'sample.ts', 'const value: string = ;');
+			assert.strictEqual(badTs.valid, false);
+		});
+
+		test('validates Java source with parse-only JDK validation', async function () {
+			this.timeout(30_000);
+			const valid = await validateFixSource('java', 'Safe.java', 'class Safe { int value() { return 1; } }');
+			assert.strictEqual(valid.valid, true, valid.message);
+			const invalid = await validateFixSource('java', 'Broken.java', 'class Broken { void run( { }');
+			assert.strictEqual(invalid.valid, false);
+			assert.ok(invalid.validator.includes('parse-only'));
+		});
+
+		test('validates Go source with gofmt without changing workspace files', async function () {
+			this.timeout(15_000);
+			const valid = await validateFixSource('go', 'safe.go', 'package main\nfunc main() { _ = 1 }\n');
+			assert.strictEqual(valid.valid, true, valid.message);
+			const invalid = await validateFixSource('go', 'broken.go', 'package main\nfunc main( {\n');
+			assert.strictEqual(invalid.valid, false);
+		});
+
+		test('fails closed when a required validator is missing or the source exceeds the safety limit', async () => {
+			const missingGo = await validateFixSource('go', 'missing.go', 'package main\n', { gofmtPath: path.join(os.tmpdir(), 'batats-gofmt-that-does-not-exist') });
+			assert.strictEqual(missingGo.valid, false);
+			assert.ok(missingGo.message?.includes('Could not start'));
+			const oversized = await validateFixSource('javascript', 'oversized.js', 'x'.repeat(2 * 1024 * 1024 + 1));
+			assert.strictEqual(oversized.valid, false);
+			assert.ok(oversized.message?.includes('2 MiB'));
+		});
+
+		test('refuses rollback when a user has edited the applied candidate', async () => {
+			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-rollback-conflict-'));
+			const targetPath = path.join(tempDir, 'app.py');
+			const workspaceFolder: vscode.WorkspaceFolder = { uri: vscode.Uri.file(tempDir), name: 'rollback-test', index: 0 };
+			const original = 'print("before")\n';
+			try {
+				await fs.writeFile(targetPath, original, 'utf8');
+				const document = await vscode.workspace.openTextDocument(vscode.Uri.file(targetPath));
+				const applied = 'print("approved")\n';
+				const appliedEdit = new vscode.WorkspaceEdit();
+				appliedEdit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length)), applied);
+				assert.strictEqual(await vscode.workspace.applyEdit(appliedEdit), true);
+				assert.strictEqual(await document.save(), true);
+				const receipt = {
+					uri: document.uri,
+					originalText: original,
+					appliedText: applied,
+					appliedVersion: document.version,
+					language: 'python',
+					validation: { valid: true, language: 'python' as const, validator: 'test parser' },
+				};
+				const changed = 'print("newer user edit")\n';
+				const userEdit = new vscode.WorkspaceEdit();
+				userEdit.replace(document.uri, new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length)), changed);
+				assert.strictEqual(await vscode.workspace.applyEdit(userEdit), true);
+				assert.strictEqual(await document.save(), true);
+				await assert.rejects(
+					rollbackFixProposal(document, receipt, [workspaceFolder]),
+					(err: unknown) => err instanceof Error && err.message.includes('Rollback refused'),
+				);
+				assert.strictEqual(document.getText(), changed);
+				assert.strictEqual(await fs.readFile(targetPath, 'utf8'), changed);
+			} finally {
 				await fs.rm(tempDir, { recursive: true, force: true });
 			}
 		});

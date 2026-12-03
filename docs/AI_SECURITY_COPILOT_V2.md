@@ -47,24 +47,33 @@ This is defense-in-depth, not a hard security boundary: a model can still produc
 
 Retries can create another provider request and potentially incur additional usage. Set Retry Attempts to 0 when you want strictly one attempt.
 
-## Human-approved patch lifecycle
+## Human-approved multi-language patch lifecycle
 
-1. **Detect** — local Semgrep provides the finding and deterministic metadata.
+1. **Detect** — the local language-specific Semgrep pack supplies the finding and deterministic metadata.
 2. **Understand** — AI receives the selected finding plus bounded, redacted context and explains cause, preconditions, impact, and safe alternatives.
-3. **Propose** — AI returns a single-range Python replacement with an exact original source string, why it is safer, compatibility notes, and a validation checklist.
-4. **Validate** — BATATS checks workspace containment, original text, document version, and parses the complete proposed Python file with an isolated interpreter using Python's AST parser. It does not execute the file. After the parser returns, BATATS rechecks the document version and selected source to catch edits made during validation.
-5. **Preview & Approve** — the developer reviews a VS Code diff and must explicitly select Apply Fix. Closing or discarding the preview does not change the file.
-6. **Verify** — BATATS saves the approved patch, runs local Semgrep again, and compares stable finding fingerprints. Line-number shifts alone do not change the identity.
-7. **Report** — BATATS reports whether the target fingerprint remains, disappeared, new findings appeared, or the scanner failed.
+3. **Propose** — AI is instructed to return one minimal replacement in the active file language: Python, JavaScript, TypeScript, Java, or Go. The original source must match exactly; the proposal remains untrusted.
+4. **Validate** — BATATS checks local workspace containment, the finding-to-language pack match, original text and document version. It parses the complete proposed document using a registered adapter:
+   - Python: isolated Python AST parser; proposed source is sent on stdin and is not imported or executed.
+   - JavaScript / TypeScript: the bundled TypeScript compiler parser API and parse diagnostics (syntax-only).
+   - Java: a JDK compiler front-end helper invoking `JavacTask.parse()` with annotation processing disabled; no attribution, class generation or workspace source execution.
+   - Go: `gofmt -d` against a restricted temporary file; the formatter output is discarded and workspace files are never formatted in place.
+   Missing tools, unsupported language IDs, timeout, parser errors or a source file over 2 MiB fail closed. After asynchronous validation, BATATS rechecks the entire document version and the selected source before applying.
+5. **Preview & Approve** — BATATS shows the complete proposed file in a VS Code diff. The developer must explicitly choose Apply Fix; closing or discarding leaves the original unchanged. The complete-document validation is repeated after approval to close the preview-to-apply race.
+6. **Verify** — after saving, BATATS reruns the matching local SAST pack for that file (Python, JS/TS, Java or Go) and compares stable finding fingerprints. Line-number shifts alone do not change finding identity.
+7. **Recover & Report** — the fix is automatically rolled back if the original finding remains, new SAST findings appear, or the verification scan fails/cancels. The rollback is conditional on the document still matching the exact applied text and version; if a developer makes newer edits, BATATS refuses to overwrite them and reports that manual reconciliation is required. If the restored-file re-scan fails, the pre-fix finding snapshot is restored in the Findings Store and diagnostics are refreshed.
 
-A finding disappearing only means the enabled rules did not report that fingerprint in the re-scan. It does not prove that the code or application is secure. Tests, manual review, broader scanning, and runtime validation may still be required.
+The adapters are intentionally syntax parsers, not full semantic validators. TypeScript's parser does not type-check the project; the Java adapter does not perform compiler attribution or dependency-aware compilation; `gofmt` does not run `go test` or validate application behavior; Python AST parsing does not execute the program. Dependency resolution, framework behavior, API compatibility, test suites and runtime properties can still fail. A syntactically valid patch is not necessarily correct or secure.
+
+A target finding disappearing only means the active SAST pack did not report that fingerprint on the re-scan. It does not prove that the code or application is secure. Tests, manual review, broader scanning and runtime validation are still required.
 
 ## Permission boundaries
 
-- BATATS never runs AI-provided shell commands or generated code.
+- BATATS never runs AI-provided shell commands or generated workspace code.
 - BATATS never applies a patch without a developer's explicit approval.
-- The syntax checker runs only a fixed AST parse snippet and passes the proposed source over stdin; workspace Python files are not executed.
-- The separate VS Code Language Model Tools for Copilot Agent mode are read-only. They return scan metadata and, after confirmation, a bounded source excerpt; they do not write or patch files.
+- The validators run fixed parser/compiler commands with `shell: false`, bounded output and a timeout. Java's only executed source is BATATS' fixed helper, not the candidate file.
+- Temporary Java/Go candidate files are created in an OS temporary directory and deleted after validation; the original workspace file is not passed to the compiler or formatter.
+- Applying a patch uses a VS Code WorkspaceEdit after rechecking the document. Recovery restores the exact original text only when the applied candidate has not been modified by the developer.
+- The separate VS Code Language Model Tools for Copilot Agent mode remain read-only. They return scan metadata and, after confirmation, a bounded source excerpt; they do not write or patch files.
 - The VS Code editor or another agent extension may have its own permissions outside BATATS. Review those separate controls independently.
 - Model responses, secure-code examples, and fix-safety explanations are untrusted recommendations, not security certification.
 
@@ -73,4 +82,4 @@ A finding disappearing only means the enabled rules did not report that fingerpr
 
 The separate native Copilot Agent tools scan Python, JavaScript/TypeScript, Java and Go using the installed local rule pack for the active file or workspace. Confirmed source-context retrieval re-runs the matching Semgrep pack against the saved file, verifies the same rule and location, and refuses Secret Detection findings or excerpts that trigger the local secret detector. Workspace scans stage all four SAST pack results and commit them only after every scan and document read succeeds, preventing a later pack failure from leaving a partial refresh.
 
-This does not expand the AI patch lifecycle. Structured fix proposals, isolated whole-file syntax parsing, diff approval and post-fix verification remain Python-only. BATATS does not use Python AST parsing to validate JavaScript, Java or Go patches and does not claim those languages have safe patch-application support in V2.
+The AI patch lifecycle now supports Python, JavaScript/TypeScript, Java and Go through language-specific syntax adapters and matching post-fix SAST packs. This is syntax validation and guarded patch application, not full type-checking, compilation against project dependencies, test execution or a security guarantee. The exact validators and limitations are documented in [Multi-Language Fix Engine](MULTI_LANGUAGE_FIX_ENGINE.md).

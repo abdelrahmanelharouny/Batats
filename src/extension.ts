@@ -7,6 +7,8 @@ import { FindingsStore, StoredFinding } from './findings/findingsStore';
 import { FindingNode, FindingsTreeProvider } from './findings/findingsTree';
 import {
 	applyFixProposal,
+	rollbackFixProposal,
+	validateProposedDocument,
 	buildProposedDocumentText,
 	FIX_PREVIEW_SCHEME,
 	FixPreviewContentProvider,
@@ -15,6 +17,7 @@ import {
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from './fixes/fixService';
+import { resolveFixLanguage } from './fixes/languageAdapters';
 import { createReport, createHtmlReport, exportReport } from './reports/reportService';
 import { createSarifLog } from './reports/sarifService';
 import { SecurityBaselineStore } from './reports/baselineService';
@@ -53,8 +56,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.workspace.registerTextDocumentContentProvider(FIX_PREVIEW_SCHEME, previewProvider),
 		vscode.window.registerTreeDataProvider('batats.findings', tree),
 		vscode.window.registerWebviewViewProvider('batats.dashboard', dashboard, { webviewOptions: { retainContextWhenHidden: true } }),
-		vscode.languages.registerCodeActionsProvider({ language: 'python', scheme: 'file' }, codeActions, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
-		vscode.languages.registerCodeLensProvider({ language: 'python', scheme: 'file' }, codeLenses),
+		vscode.languages.registerCodeActionsProvider(['python', 'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'java', 'go'].map((language) => ({ language, scheme: 'file' })), codeActions, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+		vscode.languages.registerCodeLensProvider(['python', 'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'java', 'go'].map((language) => ({ language, scheme: 'file' })), codeLenses),
 	);
 
 	const updateStatus = () => {
@@ -579,21 +582,32 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 	};
 
 	const scanFileWithStatus = async (document: vscode.TextDocument, signal?: AbortSignal): Promise<{ findings?: SemgrepFinding[]; error?: string; cancelled?: boolean }> => {
-		if (document.languageId !== 'python') {
-			return { error: 'BATATS currently supports Python files only.' };
+		const profile = resolveFixLanguage(document.languageId, document.fileName);
+		if (!profile) {
+			return { error: 'BATATS has no single-file SAST profile for this language. Supported languages are Python, JavaScript/TypeScript, Java and Go.' };
 		}
 		if (!vscode.workspace.getWorkspaceFolder(document.uri) || document.isUntitled) {
-			return { error: 'Save a Python file in a workspace before scanning.' };
+			return { error: 'Save a supported source file in an open workspace before scanning.' };
+		}
+		if (profile.packId !== 'python-sast' && !packEnabled(profile.packId as SecurityPackId)) {
+			return { error: 'The ' + profile.label + ' SAST pack is disabled. Enable it before applying or verifying an AI fix.' };
 		}
 		if (document.isDirty && !(await document.save())) {
 			return { error: 'Scan cancelled because the file could not be saved.' };
 		}
-		const token = store.beginScan('file', 1);
+		const token = store.beginScan('file', 1, profile.packId);
 		status.text = '$(sync~spin) BATATS: Scanning…';
 		try {
-			const findings = await scan(document.uri.fsPath, undefined, signal);
+			const rawFindings = await scanWithSemgrep({
+				executable: semgrepExecutable(),
+				rulesPath: path.join(context.extensionPath, 'rules', profile.rulesFile),
+				targetPath: document.uri.fsPath,
+				signal,
+			});
+			const technology = profile.language === 'typescript' ? 'TypeScript' : profile.label;
+			const findings = rawFindings.map((finding) => ({ ...finding, packId: profile.packId, technology, filePath: document.uri.fsPath }));
 			store.updateScanProgress(token, 1, vscode.workspace.asRelativePath(document.uri, false));
-			if (!store.replaceFile(document.uri, findings, token)) {
+			if (!store.replacePackFile(profile.packId, document.uri, findings, token)) {
 				return { findings };
 			}
 			await refreshPackDiagnostics([document.uri]);
@@ -606,7 +620,6 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			}
 			const errorMessage = message(error);
 			store.completeScan(token, { error: errorMessage });
-			diagnostics.delete(document.uri);
 			return { error: errorMessage };
 		} finally {
 			updateStatus();
@@ -990,21 +1003,27 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		}),
 		vscode.commands.registerCommand('batats.generateSecureFix', async (value?: FindingNode | StoredFinding) => {
 			const finding = selectedFinding(value);
-			if (!finding) {
-				return;
-			}
+			if (!finding) { return; }
 			const pathError = validateWorkspaceFileUri(finding.uri);
 			if (pathError) {
 				void vscode.window.showErrorMessage(`BATATS: ${pathError}`);
 				return;
 			}
-			if (!(await consent('Generate Secure Fix'))) {
+			const document = await vscode.workspace.openTextDocument(finding.uri);
+			const language = resolveFixLanguage(document.languageId, document.fileName);
+			if (!language) {
+				void vscode.window.showErrorMessage('BATATS: No language-specific AI fix validator is registered for this file type.');
 				return;
 			}
-			const document = await vscode.workspace.openTextDocument(finding.uri);
+			if (finding.packId && finding.packId !== language.packId) {
+				void vscode.window.showErrorMessage('BATATS: The selected finding does not match this file language security pack.');
+				return;
+			}
+			if (!(await consent('Generate Secure Fix'))) { return; }
 			const version = document.version;
 			const beforeFindings = store.forFile(finding.uri);
-			const baseline = beforeFindings.length > 0 ? beforeFindings : [finding];
+			const baseline = beforeFindings.filter((item) => item.packId === language.packId);
+			const originalBaseline = baseline.length > 0 ? baseline : [finding];
 
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Generating secure fix…', cancellable: true },
@@ -1014,6 +1033,10 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 						const proposal = await ai.proposeFix(finding, document, token);
 						const range = rangeForFinding(document, finding);
 						const proposedContent = buildProposedDocumentText(document, range, proposal.replacement);
+						const preflight = await validateProposedDocument(document, proposedContent);
+						if (!preflight.valid) {
+							throw new Error('The proposed ' + language.label + ' patch failed local validation (' + preflight.validator + '): ' + (preflight.message ?? 'invalid syntax'));
+						}
 						previewProvider.setContent(previewUri, proposedContent);
 						await vscode.commands.executeCommand(
 							'vscode.diff',
@@ -1024,26 +1047,40 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 						);
 
 						const choice = await vscode.window.showInformationMessage(
-							`${proposal.explanation}\n\nSecurity improvement: ${proposal.securityImprovement}\nWhy this is safer: ${proposal.whySafe}\nCompatibility: ${proposal.compatibilityImpact}\nValidation checklist: ${proposal.validationChecklist}`,
+							`${proposal.explanation}\n\nSecurity improvement: ${proposal.securityImprovement}\nWhy this is safer: ${proposal.whySafe}\nCompatibility: ${proposal.compatibilityImpact}\nValidation: ${preflight.validator}\nValidation checklist: ${proposal.validationChecklist}`,
 							{ modal: true },
 							'Apply Fix',
 							'Discard',
 						);
-						if (choice !== 'Apply Fix') {
+						if (choice !== 'Apply Fix') { return; }
+
+						const current = await vscode.workspace.openTextDocument(finding.uri);
+						const receipt = await applyFixProposal(current, finding, proposal, version);
+						const afterResult = await scanFileWithStatus(await vscode.workspace.openTextDocument(finding.uri));
+						const verification = verifyPostFixFindings(finding, originalBaseline, afterResult.findings, afterResult.error);
+						if (verification.status === 'resolved') {
+							void vscode.window.showInformationMessage(`BATATS: Verification: ${verification.message}`);
 							return;
 						}
 
-						const current = await vscode.workspace.openTextDocument(finding.uri);
-						await applyFixProposal(current, finding, proposal, version);
-
-						const afterResult = await scanFileWithStatus(await vscode.workspace.openTextDocument(finding.uri));
-						const verification = verifyPostFixFindings(finding, baseline, afterResult.findings, afterResult.error);
-						if (verification.status === 'scanner_error') {
-							void vscode.window.showErrorMessage(`BATATS: ${verification.message}`);
-						} else if (verification.status === 'resolved') {
-							void vscode.window.showInformationMessage(`BATATS: Verification: ${verification.message}`);
-						} else {
-							void vscode.window.showWarningMessage(`BATATS: Verification: ${verification.message}`);
+						try {
+							const rollbackDocument = await vscode.workspace.openTextDocument(finding.uri);
+							await rollbackFixProposal(rollbackDocument, receipt);
+							const restoredResult = await scanFileWithStatus(await vscode.workspace.openTextDocument(finding.uri));
+							if (restoredResult.error || restoredResult.cancelled) {
+								const restoreToken = store.beginScan('file', 1, language.packId);
+								store.replacePackFile(language.packId, finding.uri, originalBaseline, restoreToken);
+								store.completeScan(restoreToken, { error: restoredResult.error ?? 'Post-rollback re-scan was cancelled; the pre-fix finding snapshot was restored.' });
+								await refreshPackDiagnostics([finding.uri]);
+							}
+							const recovery = restoredResult.error
+								? ' Original file restored; the SAST re-scan failed, so the pre-fix findings snapshot was restored.'
+								: restoredResult.cancelled
+									? ' Original file restored; the pre-fix findings snapshot was restored because the re-scan was cancelled.'
+									: ' Original file restored and scanned again.';
+							void vscode.window.showWarningMessage(`BATATS rejected the fix and automatically rolled it back. ${verification.message}${recovery}`);
+						} catch (rollbackError) {
+							void vscode.window.showErrorMessage(`BATATS: Verification failed: ${verification.message} Automatic rollback was not performed: ${message(rollbackError)}`);
 						}
 					} catch (error) {
 						void vscode.window.showErrorMessage(`BATATS: ${message(error)}`);
