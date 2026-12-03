@@ -981,7 +981,7 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(parsed.findings[0].dataflowTraceStatus, 'available');
 				assert.strictEqual((parsed.findings[0].dataflow as { source: { line: number }; sink: { line: number } }).source.line, 3);
 				assert.strictEqual(parsed.findings[0].sourceType, 'HTTP request query');
-				assert.ok(report.markdown.includes('source: HTTP request query → sink: JDBC SQL execution'));
+				assert.ok(report.markdown.includes('modeled source: HTTP request query → modeled sink: JDBC SQL execution'));
 				assert.strictEqual(parsed.findings[0].snippet, undefined);
 				assert.ok(!report.json.includes('apiKey'));
 				assert.ok(!report.json.includes('SELECT * FROM'));
