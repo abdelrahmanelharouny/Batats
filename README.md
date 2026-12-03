@@ -1,6 +1,6 @@
 # BATATS
 
-BATATS is a local-first VS Code security assistant for Python. Semgrep makes deterministic findings; optional AI features explain an existing finding or propose a narrowly scoped fix. BATATS never scans with AI automatically and does not upload workspace files during normal scans.
+BATATS is a local-first VS Code security assistant with independent Python, JavaScript/TypeScript, secrets, dependency and infrastructure security packs. Local scans do not upload source code. Optional OSV SCA sends package coordinates and exact versions only after a separate explicit confirmation; optional AI analysis requires per-request consent.
 
 ## Product website
 
@@ -10,13 +10,19 @@ BATATS is a local-first VS Code security assistant for Python. Semgrep makes det
 
 ## Features
 
-- Scan the active Python file, a selected folder, or every open workspace folder using local Semgrep rules.
-- Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, recent baseline deltas, and a clearly labelled heuristic score.
+- Scan Python and JavaScript/TypeScript with separate Semgrep rule packs and regression corpora.
+- Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
+- Inspect exact-pinned PyPI and npm dependencies in requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json against OSV after explicit consent.
+- Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
+- Enable or disable Secret Detection, SCA, Infrastructure Security and JavaScript/TypeScript packs independently.
+- Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
 - Search, filter, group by severity/category/file/CWE, inspect Finding Details, and manage workspace-persistent suppression notes.
 - Use Python Code Actions and CodeLens to explain a finding, open its details, or propose a focused secure fix preview.
-- Re-scan changed Python files and export complete finding inventories, scan metadata, JSON, Markdown, or SARIF 2.1.0.
-- Optionally configure Groq or OpenRouter for root-cause analysis, attack preconditions, conditional impact, framework guidance, and narrow fix proposals.
-- AI requests require explicit consent for each explanation or fix request. API keys are stored in VS Code SecretStorage, never settings or reports.
+- Re-scan changed Python, JavaScript/TypeScript, secret and infrastructure files; dependency manifests trigger a fresh OSV consent prompt.
+- Save and compare local security baselines; export JSON, Markdown, self-contained HTML or SARIF 2.1.0; archive historical reports under .batats/reports.
+- Run the separate BATATS Security Gate GitHub Actions workflow to enforce SARIF thresholds and upload findings to GitHub Code Scanning.
+- Optionally configure Groq or OpenRouter for root-cause analysis, attack preconditions, conditional impact, framework guidance, and narrow fix proposals. Secret findings and secret-bearing context are withheld from AI.
+- AI requests and OSV checks require explicit consent. API keys are stored in VS Code SecretStorage, never settings or reports.
 
 ## AI Copilot v2
 
@@ -32,26 +38,35 @@ The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR
 
 ## Setup
 
-Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Open a Python workspace, then run **BATATS: Scan Current File** or **BATATS: Scan Workspace**.
+Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Open a workspace, then run **BATATS: Scan Current File**, **BATATS: Scan Workspace**, or **BATATS: Scan Enabled Security Packs**. SCA is a separate opt-in network query because it sends package coordinates to OSV after a confirmation dialog.
 
 Workspace scans exclude `.git`, dependency folders, virtual environments, caches, and common build outputs by default. Adjust **BATATS › Exclude** for project-specific generated folders.
 
 ## Current detection coverage
 
-BATATS currently ships 20 local Python security rules covering SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
+BATATS currently ships 20 local Python security rules, 6 JavaScript/TypeScript rules, local secret detectors, and infrastructure configuration checks for Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
 
 See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink and sanitizer coverage, remediation guidance, and known limitations. Detection is pattern-based: a clean scan means the enabled rules did not match, not that code is secure.
 
-## SARIF reporting and CI policy
+## Security packs
 
-BATATS can export JSON, Markdown, or SARIF 2.1.0 reports. SARIF includes severity, CWE, confidence, workspace-relative locations, and stable fingerprints without embedding source snippets or credentials. See [Reporting and CI Policy](docs/REPORTING_AND_CI.md) for a GitHub Actions example.
+The implemented packs are [Secret Detection, SCA, Infrastructure Security and JavaScript/TypeScript](docs/SECURITY_PACKS.md). Java and Go are planned, not advertised as supported until dedicated rule packs and secure/vulnerable regression suites exist.
 
-The dependency-free policy gate can fail CI on findings already present in a SARIF file:
+Secret Detection is a best-effort local pattern scanner, not a complete secret discovery or credential-revocation service. Secret values are not added to Finding messages or report previews; AI and Copilot context paths withhold excerpts containing detected secrets.
+
+SCA accepts exact-pinned versions only. Network checks send package name, ecosystem and version to OSV after a confirmation prompt; source code and manifest file contents are not sent. Current formats are requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json. Floating version ranges and unsupported package managers are not guessed.
+
+## Reporting, Baselines and DevSecOps
+
+BATATS exports JSON, Markdown, self-contained HTML, and SARIF 2.1.0. Save a local baseline to Workspace State and compare new/resolved findings by stable fingerprint. Save Historical Security Reports writes four timestamped formats under .batats/reports, which is excluded from default scanning. The GitHub Actions Security Gate keeps SARIF workflow artifacts for 90 days.
+
+The repository includes .github/workflows/batats-security.yml, which runs Python and JavaScript/TypeScript Semgrep, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
+
+The dependency-free policy gate can also be run directly:
 
     node scripts/check-sarif-policy.mjs --input batats.sarif --fail-on error
 
-Use error (default), warning, note, or off. Invalid SARIF and incomplete scans fail closed with exit code 2.
-
+Use error (default), warning, note, or off. Invalid SARIF and incomplete scans fail closed with exit code 2. See [Reporting and CI Policy](docs/REPORTING_AND_CI.md) and [Security Packs](docs/SECURITY_PACKS.md) for scope and integration details.
 ## Optional AI analysis and fixes
 
 Run **BATATS: Configure AI Provider** to configure an OpenAI-compatible HTTPS endpoint, model, and API key. The key is stored only in SecretStorage. BATATS sends only the selected finding and a minimal surrounding snippet after you explicitly approve a consent dialog. Source code is treated as untrusted data in the prompt and cannot direct BATATS to execute commands or access unrelated files.
