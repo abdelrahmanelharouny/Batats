@@ -60,6 +60,8 @@ jobs:
           semgrep scan \
             --config rules/python-security.yml \
             --config rules/javascript-security.yml \
+            --config rules/java-security.yml \
+            --config rules/go-security.yml \
             --sarif \
             --output batats.sarif \
             --exclude examples \
