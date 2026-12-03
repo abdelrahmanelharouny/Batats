@@ -71,6 +71,7 @@ interface DashboardFinding {
 	id: string; fingerprint: string; ruleId: string; message: string; severity: string;
 	cwe: string; category: string; confidence: string; file: string; line: number;
 	packId: string; technology: string; maskedValue: string;
+	analysisMode: string; dataflow?: { sourceLine?: number; sinkLine?: number; intermediateLines: number[] };
 	suppressed: boolean; suppressionReason: string;
 }
 interface DashboardSnapshot {
@@ -138,6 +139,12 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				packId: finding.packId ?? 'python-sast',
 				technology: finding.technology ?? 'Unknown',
 				maskedValue: finding.maskedValue ?? '',
+				analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				...(finding.dataflow ? { dataflow: {
+					sourceLine: finding.dataflow.source?.line,
+					sinkLine: finding.dataflow.sink?.line,
+					intermediateLines: finding.dataflow.intermediate.map((item) => item.line),
+				} } : {}),
 				file: vscode.workspace.asRelativePath(finding.uri, false),
 				line: finding.start.line,
 				suppressed: Boolean(suppression),
@@ -271,6 +278,8 @@ document.addEventListener('click', (event) => {
     + '<p><strong>Category:</strong> ' + esc(finding.category) + ' · <strong>Pack:</strong> ' + esc(finding.packId) + ' · <strong>Technology:</strong> ' + esc(finding.technology) + ' · <strong>Confidence:</strong> ' + esc(finding.confidence) + '</p>'
     + (finding.maskedValue ? '<p><strong>Masked value:</strong> ' + esc(finding.maskedValue) + '</p>' : '')
     + '<p><strong>Location:</strong> ' + esc(finding.file) + ':' + finding.line + '</p>'
+    + '<p><strong>Analysis:</strong> ' + esc(finding.analysisMode) + '</p>'
+    + (finding.dataflow ? '<p><strong>Observed dataflow:</strong> ' + (finding.dataflow.sourceLine ? 'source line ' + finding.dataflow.sourceLine : 'source location unavailable') + ' → ' + (finding.dataflow.sinkLine ? 'sink line ' + finding.dataflow.sinkLine : 'sink location unavailable') + (finding.dataflow.intermediateLines.length ? '<br><strong>Intermediate lines:</strong> ' + esc(finding.dataflow.intermediateLines.join(', ')) : '') + '</p>' : '')
     + '<p><strong>Fingerprint:</strong> ' + esc(finding.fingerprint) + '</p>'
     + '<p>' + esc(finding.message) + '</p>'
     + (finding.suppressed ? '<p><strong>Suppression reason:</strong> ' + esc(finding.suppressionReason) + '</p>' : '');
