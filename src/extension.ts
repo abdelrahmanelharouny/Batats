@@ -296,7 +296,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			return;
 		}
 		if (dependencies.length === 0) {
-			const token = store.beginScan('workspace', files.length);
+			const token = store.beginScan('workspace', files.length, 'sca');
 			const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 			for (const uri of files) { entries.set(uri.toString(), { uri, findings: [] }); }
 			store.replacePackResults('sca', entries, token);
@@ -433,6 +433,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 		await refreshPackDiagnostics([uri]);
 		if (isDependencyManifest && packEnabled('sca')) {
+			store.markChanged(uri);
 			return { needsSca: true, added, resolved };
 		}
 		if (scannedAny) { store.clearChanged(uri); }
