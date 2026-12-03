@@ -165,12 +165,33 @@ suite('BATATS Automated Test Suite', () => {
 			}],
 		}));
 		assert.strictEqual(findings[0].analysisMode, 'taint');
+		assert.strictEqual(findings[0].dataflowTraceStatus, 'available');
 		assert.strictEqual(findings[0].sourceType, 'Servlet request parameters');
 		assert.strictEqual(findings[0].sinkType, 'JDBC Statement SQL argument');
 		assert.deepStrictEqual(findings[0].dataflow?.source, { line: 4, column: 18 });
 		assert.deepStrictEqual(findings[0].dataflow?.sink, { line: 6, column: 9 });
 		assert.deepStrictEqual(findings[0].dataflow?.intermediate, [{ line: 5, column: 5 }]);
 		assert.ok(!JSON.stringify(findings).includes('super-secret-trace-value'));
+	});
+
+	test('labels taint matches when the active Semgrep engine does not emit line-level traces', () => {
+		const findings = parseSemgrepJson(JSON.stringify({
+			results: [{
+				check_id: 'batats.javascript.command-execution',
+				extra: {
+					message: 'HTTP request data flows into a shell command.',
+					severity: 'ERROR',
+					metadata: { cwe: 'CWE-78', category: 'security', confidence: 'HIGH', analysisMode: 'taint', sourceType: 'HTTP request query', sinkType: 'child_process.exec shell command' },
+					engine_kind: 'OSS',
+				},
+				path: 'src/server.js',
+				start: { line: 14, col: 5 },
+				end: { line: 14, col: 20 },
+			}],
+		}));
+		assert.strictEqual(findings[0].analysisMode, 'taint');
+		assert.strictEqual(findings[0].dataflowTraceStatus, 'not-emitted');
+		assert.strictEqual(findings[0].dataflow, undefined);
 	});
 
 	test('redacts common secret patterns without claiming complete detection', () => {
@@ -957,6 +978,7 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(parsed.findings[0].cwe, 'CWE-89');
 				assert.strictEqual(parsed.findings[0].line, 8);
 				assert.strictEqual(parsed.findings[0].analysisMode, 'taint');
+				assert.strictEqual(parsed.findings[0].dataflowTraceStatus, 'available');
 				assert.strictEqual((parsed.findings[0].dataflow as { source: { line: number }; sink: { line: number } }).source.line, 3);
 				assert.strictEqual(parsed.findings[0].sourceType, 'HTTP request query');
 				assert.ok(report.markdown.includes('source: HTTP request query → sink: JDBC SQL execution'));
@@ -1047,6 +1069,7 @@ suite('BATATS Automated Test Suite', () => {
 				assert.ok(taintItem);
 				if (!taintItem) { throw new Error('Expected a taint finding in Copilot metadata.'); }
 				assert.strictEqual(taintItem.source_type, 'HTTP request query');
+				assert.strictEqual(taintItem.dataflow_trace_status, 'available');
 				assert.strictEqual(taintItem.sink_type, 'Express redirect destination');
 				assert.deepStrictEqual(taintItem.dataflow, { source_line: 2, sink_line: 1, intermediate_step_count: 1 });
 
@@ -1090,6 +1113,7 @@ suite('SARIF Export Integration', () => {
 						cwe: 'CWE-89',
 						confidence: 'HIGH',
 						analysisMode: 'taint',
+						dataflowTraceStatus: 'available',
 						sourceType: 'HTTP request query',
 						sinkType: 'JDBC SQL execution',
 						dataflow: { source: { line: 3, column: 12 }, intermediate: [{ line: 5, column: 9 }], sink: { line: 8, column: 5 } },
@@ -1125,6 +1149,7 @@ suite('SARIF Export Integration', () => {
 				assert.strictEqual(run.results[0].locations[0].physicalLocation.region.startLine, 8);
 				assert.strictEqual(run.results[0].properties.cwe, 'CWE-89');
 				assert.strictEqual(run.results[0].properties.analysisMode, 'taint');
+				assert.strictEqual(run.results[0].properties.dataflowTraceStatus, 'available');
 				assert.strictEqual(run.results[0].properties.sourceType, 'HTTP request query');
 				const exportedCodeFlow = run.results[0].codeFlows?.[0]?.threadFlows?.[0]?.locations;
 				assert.ok(exportedCodeFlow);
