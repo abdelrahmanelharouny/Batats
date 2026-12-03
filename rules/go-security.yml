@@ -77,4 +77,4 @@ rules:
       category: security
       confidence: MEDIUM
       technology: Go
-    pattern: http.Server{Handler: $HANDLER}
+    pattern: 'http.Server{Handler: $HANDLER}'
