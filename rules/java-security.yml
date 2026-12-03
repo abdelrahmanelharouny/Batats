@@ -8,34 +8,55 @@ rules:
       category: security
       confidence: MEDIUM
       technology: Java
-    patterns:
-      - pattern: Runtime.getRuntime().exec($CMD)
+    pattern: Runtime.getRuntime().exec($CMD)
+
   - id: batats.java.command-injection-processbuilder
     languages: [java]
+    mode: taint
     severity: ERROR
-    message: ProcessBuilder receives a dynamically constructed command. Validate the executable and every argument.
+    message: HTTP request data flows into a shell-backed ProcessBuilder command.
     metadata:
       cwe: "CWE-78"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Java
-    patterns:
-      - pattern: new ProcessBuilder(..., $INPUT, ...)
+      analysisMode: taint
+      sourceType: Servlet request parameters and headers
+      sinkType: ProcessBuilder shell interpreter
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.getParameter(...)
+          - pattern: $REQUEST.getHeader(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: new ProcessBuilder("sh", "-c", $COMMAND)
+          - pattern: new ProcessBuilder("bash", "-c", $COMMAND)
+
   - id: batats.java.sql-string-concatenation
     languages: [java]
+    mode: taint
     severity: ERROR
-    message: SQL query is constructed with string concatenation. Use PreparedStatement parameters.
+    message: HTTP request data flows into a JDBC SQL execution string. Use PreparedStatement parameters.
     metadata:
       cwe: "CWE-89"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Java
-    patterns:
+      analysisMode: taint
+      sourceType: Servlet request parameters
+      sinkType: JDBC Statement SQL argument
+    pattern-sources:
       - pattern-either:
-          - pattern: $STMT.executeQuery($QUERY + $INPUT)
-          - pattern: $STMT.execute($QUERY + $INPUT)
-          - pattern: $STMT.executeUpdate($QUERY + $INPUT)
-          - pattern: $CONN.prepareStatement($QUERY + $INPUT)
+          - pattern: $REQUEST.getParameter(...)
+          - pattern: $REQUEST.getHeader(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.executeQuery($QUERY)
+              - pattern: $STMT.execute($QUERY)
+              - pattern: $STMT.executeUpdate($QUERY)
+          - focus-metavariable: $QUERY
+
   - id: batats.java.unsafe-deserialization
     languages: [java]
     severity: ERROR
@@ -46,6 +67,7 @@ rules:
       confidence: HIGH
       technology: Java
     pattern: $STREAM.readObject()
+
   - id: batats.java.xml-parser-hardening-review
     languages: [java]
     severity: WARNING
@@ -56,6 +78,7 @@ rules:
       confidence: MEDIUM
       technology: Java
     pattern: DocumentBuilderFactory.newInstance()
+
   - id: batats.java.insecure-tls-trust-manager
     languages: [java]
     severity: ERROR
@@ -72,6 +95,7 @@ rules:
             public void checkServerTrusted(...) { }
             ...
           }
+
   - id: batats.java.spring-open-redirect
     languages: [java]
     severity: WARNING
