@@ -1,0 +1,133 @@
+name: Publish BATATS on package version bump
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - package.json
+      - package-lock.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: batats-version-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Determine release version
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Check out complete history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Require a real package version change and an unused tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}"
+          if ! git diff HEAD^ HEAD --quiet -- package.json; then
+            PREVIOUS_VERSION="$(git show HEAD^:package.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).version));")"
+          else
+            echo "No package.json change in this push; skipping publication."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$VERSION" = "$PREVIOUS_VERSION" ]; then
+            echo "Package version is unchanged; skipping publication."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git show-ref --tags --verify --quiet "refs/tags/$TAG"; then
+            echo "Tag $TAG already exists; refusing to overwrite an existing release."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+  package-and-publish:
+    name: Validate, package and publish VSIX
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the reviewed main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Compile
+        run: npm run compile
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Set up Python for Semgrep
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Semgrep
+        run: python -m pip install --disable-pip-version-check semgrep==1.187.0
+
+      - name: Run extension-host tests
+        run: xvfb-run -a npm test
+
+      - name: Test Python Semgrep rules
+        run: npm run test:rules
+
+      - name: Test JavaScript, Java and Go security packs
+        run: npm run test:security-packs
+
+      - name: Test SARIF policy gate
+        run: npm run test:policy
+
+      - name: Validate release metadata and V2 acceptance inputs
+        run: npm run test:release
+
+      - name: Test V2 product website
+        run: npm run test:website
+
+      - name: Package VS Code extension
+        run: npx --yes @vscode/vsce@3 package --out BATATS.vsix
+
+      - name: Verify VSIX artifact and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s BATATS.vsix
+          test "v$(node -p "require('./package.json').version")" = "${{ needs.prepare.outputs.tag }}"
+
+      - name: Publish GitHub Release and VSIX asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: BATATS ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: BATATS.vsix
+          fail_on_unmatched_files: true
