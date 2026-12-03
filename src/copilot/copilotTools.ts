@@ -55,7 +55,7 @@ function extractField(block: string, indentation: number, field: string): string
 /** Parses the stable subset of BATATS rule metadata without adding a YAML runtime dependency. */
 export function parseSecurityRuleMetadata(source: string): CopilotRuleMetadata[] {
 	return source.split(/^  - id: /m).slice(1).flatMap((block) => {
-		const id = block.split(/\\r?\\n/, 1)[0]?.trim();
+		const id = block.split(/\r?\n/, 1)[0]?.trim();
 		const message = extractField(block, 4, 'message');
 		const severity = extractField(block, 4, 'severity');
 		const normalize = (value: string | undefined): string | undefined => value?.trim().replace(/^["']|["']$/g, '');
@@ -77,7 +77,7 @@ export function parseSecurityRuleMetadata(source: string): CopilotRuleMetadata[]
 			cwe,
 			confidence,
 			remediation,
-			...(technology ? { technology: technology.replace(/^\\[|\\]$/g, '') } : {}),
+			...(technology ? { technology: technology.replace(/^\[|\]$/g, '') } : {}),
 			...(analysisMode === 'taint' ? { analysisMode: 'taint' as const } : {}),
 			...(sourceType ? { sourceType } : {}),
 			...(sinkType ? { sinkType } : {}),
@@ -287,13 +287,13 @@ export class CopilotToolService {
 		if (finding.sensitive || finding.packId === 'secrets') {
 			throw new Error('BATATS never shares source text for secret findings with Copilot. Review the masked finding locally.');
 		}
-		if ((finding.packId ?? 'python-sast') !== 'python-sast' || document.languageId !== 'python') {
-			throw new Error('Copilot source-context revalidation currently supports Python SAST findings only. Use the local dataflow evidence and finding details for other packs; no source context was shared.');
-		}
 		if (finding.uri.scheme !== 'file' || !vscode.workspace.getWorkspaceFolder(finding.uri)) {
 			throw new Error('Source context is restricted to files inside the current trusted workspace.');
 		}
 		const document = await vscode.workspace.openTextDocument(finding.uri);
+		if ((finding.packId ?? 'python-sast') !== 'python-sast' || document.languageId !== 'python') {
+			throw new Error('Copilot source-context revalidation currently supports Python SAST findings only. Use the local dataflow evidence and finding details for other packs; no source context was shared.');
+		}
 		if (document.isDirty) {
 			throw new Error('Save the file and rerun BATATS before sharing source context so the excerpt matches the latest finding.');
 		}
