@@ -6,6 +6,20 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Phase 6 — Expand Security Coverage
+- Added independent, versioned Secret Detection, SCA, Infrastructure Security and JavaScript/TypeScript security packs.
+- Added local, masked secret findings and blocked secret-bearing findings/context from BATATS AI and Copilot source sharing.
+- Added exact-pinned PyPI/npm dependency analysis for requirements, Pipfile.lock, Poetry, uv, npm package-lock and shrinkwrap manifests via OSV after explicit consent.
+- Added Dockerfile, Terraform, Kubernetes and GitHub Actions configuration checks.
+- Added a six-rule JavaScript/TypeScript Semgrep pack with vulnerable and secure regression corpora in CI. Java and Go remain planned until dedicated rule packs and regression suites are available.
+
+### Phase 7 — Reporting & DevSecOps Integration
+- Added self-contained escaped HTML reports alongside JSON, Markdown and SARIF 2.1.0.
+- Added workspace-persistent baseline snapshots and multiset fingerprint comparison for new, resolved and unchanged findings.
+- Added timestamped historical JSON/Markdown/HTML/SARIF archives under .batats/reports.
+- Added the BATATS Security Gate GitHub Actions workflow with configurable severity threshold, SARIF upload to GitHub Code Scanning and a 90-day SARIF artifact.
+
+
 ### Phase 4 — SARIF Reporting & CI Policy
 - Added SARIF 2.1.0 export with workspace-relative artifact locations, CWE/severity metadata, and deterministic fingerprints without source snippets.
 - Added a dependency-free CI policy gate with configurable severity thresholds and fail-closed handling for invalid or incomplete scans.
