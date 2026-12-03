@@ -207,14 +207,14 @@ export async function validateJavaSyntax(source: string, javaExecutable = 'java'
 	}
 }
 
-/** gofmt parses the temporary file and emits a diff only; it never formats or writes workspace files. */
+/** gofmt parses a temporary candidate and writes formatted output only to a bounded capture stream; it never formats workspace files. */
 export async function validateGoSyntax(source: string, gofmtExecutable = 'gofmt', timeoutMs = DEFAULT_TIMEOUT_MS): Promise<FixValidationResult> {
 	const validator = 'gofmt parser (syntax-only)';
 	try {
 		return await withTemporaryDirectory(async (directory) => {
 			const candidatePath = path.join(directory, 'candidate.go');
 			await writeFile(candidatePath, source, { encoding: 'utf8', mode: 0o600 });
-			const result = await runFixedProcess(gofmtExecutable, ['-d', candidatePath], undefined, timeoutMs);
+			const result = await runFixedProcess(gofmtExecutable, ['-e', candidatePath], undefined, timeoutMs);
 			return {
 				valid: result.code === 0,
 				language: 'go',

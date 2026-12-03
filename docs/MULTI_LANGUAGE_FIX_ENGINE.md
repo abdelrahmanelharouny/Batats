@@ -36,7 +36,7 @@ BATATS requires a JDK (Java 11 or newer) and a working configured `java` executa
 
 ### Go
 
-BATATS requires the configured `gofmt` executable. It writes a temporary candidate file and invokes `gofmt -d`; it discards any formatting diff, does not format the workspace file, and treats parser errors or missing tooling as validation failures. It does not run `go build`, `go vet` or `go test`.
+BATATS requires the configured `gofmt` executable. It writes a temporary candidate file and invokes `gofmt -e`; formatted stdout is discarded, so valid but non-canonical formatting is accepted without rewriting the workspace file. Parser errors or missing tooling fail validation. It does not run `go build`, `go vet` or `go test`.
 
 ## Human-approved lifecycle
 
