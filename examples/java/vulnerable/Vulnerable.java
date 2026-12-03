@@ -18,9 +18,8 @@ class Vulnerable {
     }
 
     void parse(HttpServletRequest request) throws Exception {
-        String xml = request.getParameter("xml");
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        factory.newDocumentBuilder().parse(request.getInputStream());
     }
 
     void run(HttpServletRequest request) throws Exception {
