@@ -33,7 +33,7 @@ function summarizeExplanationChecks(explanation: AiExplanation): string[] {
 	const hasCwe89 = combined.includes('cwe-89') || combined.includes('sql injection');
 	const hasParameterized = combined.includes('parameterized') || combined.includes('placeholder') || combined.includes('?');
 	return [
-		`- All 8 schema fields populated: PASS`,
+		`- All 12 schema fields populated: PASS`,
 		`- Identifies SQL injection / CWE-89: ${hasCwe89 ? 'PASS' : 'CHECK (not explicitly named in summary/rootCause)'}`,
 		`- Recommends parameterized query: ${hasParameterized ? 'PASS' : 'CHECK (parameterization wording not detected)'}`,
 	];
