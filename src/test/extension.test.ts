@@ -1006,6 +1006,7 @@ suite('BATATS Automated Test Suite', () => {
 		test('refuses rollback when a user has edited the applied candidate', async () => {
 			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-rollback-conflict-'));
 			const targetPath = path.join(tempDir, 'app.py');
+			const workspaceFolder: vscode.WorkspaceFolder = { uri: vscode.Uri.file(tempDir), name: 'rollback-test', index: 0 };
 			const original = 'print("before")\n';
 			try {
 				await fs.writeFile(targetPath, original, 'utf8');
