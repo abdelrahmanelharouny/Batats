@@ -21,10 +21,10 @@ rules:
       confidence: MEDIUM
       technology: Go
     pattern-either:
-      - pattern: $DB.Query("..." + $INPUT)
-      - pattern: $DB.QueryContext($CTX, "..." + $INPUT)
-      - pattern: $DB.Exec("..." + $INPUT)
-      - pattern: $DB.ExecContext($CTX, "..." + $INPUT)
+      - pattern: $DB.Query($QUERY + $INPUT)
+      - pattern: $DB.QueryContext($CTX, $QUERY + $INPUT)
+      - pattern: $DB.Exec($QUERY + $INPUT)
+      - pattern: $DB.ExecContext($CTX, $QUERY + $INPUT)
   - id: batats.go.tls-insecure-skip-verify
     languages: [go]
     severity: ERROR
