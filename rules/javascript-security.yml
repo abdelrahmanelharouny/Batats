@@ -77,4 +77,4 @@ rules:
       cwe: CWE-295
       confidence: HIGH
       remediation: Keep certificate verification enabled and configure a trusted CA where required.
-    pattern: rejectUnauthorized: false
+    pattern: 'rejectUnauthorized: false'
