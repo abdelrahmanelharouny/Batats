@@ -53,7 +53,6 @@ jobs:
 
       - name: Run Python and JavaScript/TypeScript SAST
         id: semgrep
-        continue-on-error: true
         run: |
           semgrep scan \
             --config rules/python-security.yml \
@@ -72,11 +71,11 @@ jobs:
 
       - name: Evaluate SARIF security policy
         id: policy
-        if: always() && hashFiles('batats.sarif') != ''
+        if: success() && hashFiles('batats.sarif') != ''
         run: node scripts/check-sarif-policy.mjs --input batats.sarif --fail-on "${{ github.event.inputs.fail_on || vars.BATATS_FAIL_ON || 'error' }}"
 
       - name: Upload SARIF to GitHub Code Scanning
-        if: ${{ always() && hashFiles('batats.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) }}
+        if: ${{ success() && hashFiles('batats.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: batats.sarif
@@ -91,13 +90,6 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Enforce successful Semgrep execution
-        if: always()
-        run: |
-          if [ "${{ steps.semgrep.outcome }}" != "success" ]; then
-            echo "Semgrep execution failed; the security scan is incomplete."
-            exit 2
-          fi
 
       - name: Enforce passing policy gate
         if: always() && steps.semgrep.outcome == 'success' && steps.policy.outcome != 'success'
