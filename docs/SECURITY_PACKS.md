@@ -9,9 +9,9 @@ BATATS keeps security scanners independently versioned and independently replace
 | Secret Detection | Local patterns + entropy heuristics | AWS, GitHub, GitLab, Slack, Google, Groq, OpenRouter, Stripe, npm, Discord, SendGrid, Twilio, PyPI and Azure key formats; private-key blocks; credential assignments; high-entropy values in credential contexts | No |
 | Software Composition Analysis (SCA) | Exact-version parsers + OSV API | PyPI and npm package versions from supported requirements/lockfiles | Yes, only after explicit confirmation |
 | Infrastructure Security | Local line and block-aware checks | Docker final-stage user, Docker risky build commands/tags, multi-line Terraform ingress blocks, Kubernetes pod/container hardening, GitHub Actions permissions and immutable action references | No |
-| JavaScript / TypeScript SAST | Separate Semgrep rule pack | Dynamic eval/Function, command execution, DOM XSS, Express open redirects and disabled TLS verification | No |
-| Java SAST | Separate Semgrep rule pack | Runtime/process execution, JDBC SQL concatenation, native deserialization, XML parser hardening review, trust managers and Spring redirects | No |
-| Go SAST | Separate Semgrep rule pack | Shell execution, SQL concatenation, TLS verification, filesystem paths, weak hashes and HTTP server timeouts | No |
+| JavaScript / TypeScript SAST | Pattern + taint-mode Semgrep rules | Dynamic eval/Function and disabled TLS patterns; HTTP request-to-shell execution, innerHTML and Express redirect flows; DOMPurify sanitizer model | No |
+| Java SAST | Pattern + taint-mode Semgrep rules | Servlet request-to-Runtime.exec/ProcessBuilder and JDBC SQL flows; request-controlled XML parser input; native deserialization, trust managers and Spring redirects | No |
+| Go SAST | Pattern + taint-mode Semgrep rules | HTTP request-to-shell/SQL/filesystem path flows; TLS verification, weak hash construction and HTTP server timeout review | No |
 
 ### Secret Detection
 
@@ -39,13 +39,19 @@ The local configuration pack now combines line checks with bounded structural co
 
 ### JavaScript / TypeScript SAST
 
-The six-rule Semgrep pack is separate from the shipped Python rule pack. CI regression tests run a vulnerable corpus that must trigger the expected rules and a secure corpus that must produce zero findings. The current rule set covers a deliberately bounded set of high-signal patterns; it is not a full JavaScript/TypeScript taint engine or framework inventory. The scan uses Semgrep installed on PATH or the configured Semgrep executable.
+The six-rule Semgrep pack combines pattern checks for dynamic `eval`/Function construction and disabled TLS verification with taint-mode rules for request-controlled shell commands, `innerHTML` assignments and Express redirect destinations. The DOM XSS rule recognizes `DOMPurify.sanitize(...)` as a sanitizer model. A vulnerable/secure regression corpus verifies all six rule IDs, the three expected taint traces, and zero findings in the secure corpus.
+
+### Dataflow evidence and precision
+
+BATATS enables Semgrep's `--dataflow-traces` output for local scans and the CI SARIF gate. Taint findings record the source, sink and up to 12 intermediate locations as line/column coordinates. Raw trace code snippets are discarded before the finding is stored. The dashboard, finding tree, diagnostics, Copilot metadata, JSON/Markdown/HTML reports and SARIF can therefore show the observed path without carrying the source text embedded in Semgrep's trace payload.
+
+Taint rules only reason about the sources, sinks and sanitizers explicitly modelled in each rule. They reduce context-free pattern matches for selected risky operations, but are not full application-wide trust-boundary analysis. Custom wrappers, aliases, framework-specific request types, reflection, dynamic code, unsupported APIs and application-specific sanitizers can still cause false negatives or false positives. Pattern-only findings remain labelled as pattern analysis and may need contextual review. See [Advanced Security Intelligence](ADVANCED_SECURITY_INTELLIGENCE.md).
 
 ### Java and Go SAST
 
-Java and Go now have independent Semgrep rule packs, settings, commands, CI regression fixtures and Code Scanning/SARIF coverage. Java rules cover common Runtime/ProcessBuilder command execution, JDBC SQL concatenation, ObjectInputStream deserialization, XML parser hardening, permissive X509TrustManager implementations and Spring redirect concatenation. Go rules cover shell execution, database/sql query concatenation, InsecureSkipVerify, direct filesystem paths, MD5/SHA-1 use and HTTP server timeout omissions.
+Java and Go use independent Semgrep rule packs and CI fixtures. Selected command injection, SQL injection, XML parser input and file path rules now use taint mode with configured request sources and execution/parse/query/file sinks; other rules remain pattern-based configuration or API review checks. CI requires the vulnerable examples to produce all expected rule IDs, requires source-to-sink trace evidence for taint rules, and requires the secure examples to produce zero findings.
 
-These are static pattern rules, not full interprocedural taint analysis or whole-program verification. Aliases, wrappers, indirect data flows, framework-specific sinks, generated code, reflection and build-tag-specific paths may be missed. Some rules deliberately produce review findings that depend on application context. A clean scan is not proof of safety. See [Java and Go Security](JAVA_GO_SECURITY.md).
+See [Java and Go Security](JAVA_GO_SECURITY.md) for the source/sink inventory and limitations. A clean scan is not proof of safety.
 
 ## Independent settings and scan commands
 
