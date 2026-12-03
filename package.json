@@ -28,7 +28,8 @@
     "onCommand:batats.scanFolder",
     "onCommand:batats.scanUsingProfile",
     "onCommand:batats.selectScanProfile",
-    "onCommand:batats.showAiUsage"
+    "onCommand:batats.showAiUsage",
+    "onCommand:batats.rescanChangedFiles"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -136,6 +137,10 @@
       {
         "command": "batats.showAiUsage",
         "title": "BATATS: Show AI Usage Metrics"
+      },
+      {
+        "command": "batats.rescanChangedFiles",
+        "title": "BATATS: Re-scan Changed Python Files"
       }
     ],
     "configuration": {
