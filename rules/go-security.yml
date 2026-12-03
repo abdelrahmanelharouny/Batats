@@ -1,30 +1,52 @@
 rules:
   - id: batats.go.command-injection-shell
     languages: [go]
+    mode: taint
     severity: ERROR
-    message: Shell command is built through exec.Command with a shell interpreter. Avoid shell evaluation and pass validated arguments directly.
+    message: HTTP request data flows into a shell interpreter command.
     metadata:
       cwe: "CWE-78"
       category: security
       confidence: HIGH
       technology: Go
-    pattern-either:
-      - pattern: exec.Command("sh", "-c", $CMD)
-      - pattern: exec.Command("bash", "-c", $CMD)
+      analysisMode: taint
+      sourceType: HTTP URL query or form values
+      sinkType: os/exec shell interpreter
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.URL.Query().Get(...)
+          - pattern: $REQUEST.FormValue(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: exec.Command("sh", "-c", $COMMAND)
+          - pattern: exec.Command("bash", "-c", $COMMAND)
+
   - id: batats.go.sql-string-concatenation
     languages: [go]
+    mode: taint
     severity: ERROR
-    message: SQL query is constructed using string concatenation. Use database/sql placeholders and pass values separately.
+    message: HTTP request data flows into a database/sql query string. Pass values as query arguments instead.
     metadata:
       cwe: "CWE-89"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Go
-    pattern-either:
-      - pattern: $DB.Query($QUERY + $INPUT)
-      - pattern: $DB.QueryContext($CTX, $QUERY + $INPUT)
-      - pattern: $DB.Exec($QUERY + $INPUT)
-      - pattern: $DB.ExecContext($CTX, $QUERY + $INPUT)
+      analysisMode: taint
+      sourceType: HTTP URL query or form values
+      sinkType: database/sql query or execution string
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.URL.Query().Get(...)
+          - pattern: $REQUEST.FormValue(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.Query($QUERY)
+              - pattern: $DB.QueryContext($CTX, $QUERY)
+              - pattern: $DB.Exec($QUERY)
+              - pattern: $DB.ExecContext($CTX, $QUERY)
+          - focus-metavariable: $QUERY
+
   - id: batats.go.tls-insecure-skip-verify
     languages: [go]
     severity: ERROR
@@ -35,19 +57,30 @@ rules:
       confidence: HIGH
       technology: Go
     pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
+
   - id: batats.go.path-traversal-file-open
     languages: [go]
+    mode: taint
     severity: WARNING
-    message: File path is passed directly to a filesystem API. Validate and constrain it to an expected root directory.
+    message: HTTP request data flows into a filesystem path without a recognized trusted-path boundary.
     metadata:
       cwe: "CWE-22"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Go
-    pattern-either:
-      - pattern: os.Open($PATH)
-      - pattern: os.ReadFile($PATH)
-      - pattern: os.Create($PATH)
+      analysisMode: taint
+      sourceType: HTTP URL query or form values
+      sinkType: filesystem open/read/write path
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.URL.Query().Get(...)
+          - pattern: $REQUEST.FormValue(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: os.Open($PATH)
+          - pattern: os.ReadFile($PATH)
+          - pattern: os.Create($PATH)
+
   - id: batats.go.weak-md5
     languages: [go]
     severity: WARNING
@@ -55,9 +88,10 @@ rules:
     metadata:
       cwe: "CWE-328"
       category: security
-      confidence: HIGH
+      confidence: LOW
       technology: Go
     pattern: md5.New()
+
   - id: batats.go.weak-sha1
     languages: [go]
     severity: WARNING
@@ -65,9 +99,10 @@ rules:
     metadata:
       cwe: "CWE-328"
       category: security
-      confidence: HIGH
+      confidence: LOW
       technology: Go
     pattern: sha1.New()
+
   - id: batats.go.http-server-no-timeouts
     languages: [go]
     severity: WARNING

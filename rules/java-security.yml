@@ -1,41 +1,71 @@
 rules:
   - id: batats.java.command-injection-runtime
     languages: [java]
+    mode: taint
     severity: ERROR
-    message: Untrusted input reaches Runtime.exec. Use a fixed executable and argument array; validate each argument.
+    message: HTTP request data flows into Runtime.exec. Use a fixed executable and argument array; validate each argument.
     metadata:
       cwe: "CWE-78"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Java
-    patterns:
-      - pattern: Runtime.getRuntime().exec($CMD)
+      analysisMode: taint
+      sourceType: Servlet request parameters and headers
+      sinkType: Runtime.exec command argument
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.getParameter(...)
+          - pattern: $REQUEST.getHeader(...)
+    pattern-sinks:
+      - pattern: Runtime.getRuntime().exec($COMMAND)
+
   - id: batats.java.command-injection-processbuilder
     languages: [java]
+    mode: taint
     severity: ERROR
-    message: ProcessBuilder receives a dynamically constructed command. Validate the executable and every argument.
+    message: HTTP request data flows into a shell-backed ProcessBuilder command.
     metadata:
       cwe: "CWE-78"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Java
-    patterns:
-      - pattern: new ProcessBuilder(..., $INPUT, ...)
+      analysisMode: taint
+      sourceType: Servlet request parameters and headers
+      sinkType: ProcessBuilder shell interpreter
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.getParameter(...)
+          - pattern: $REQUEST.getHeader(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: new ProcessBuilder("sh", "-c", $COMMAND)
+          - pattern: new ProcessBuilder("bash", "-c", $COMMAND)
+
   - id: batats.java.sql-string-concatenation
     languages: [java]
+    mode: taint
     severity: ERROR
-    message: SQL query is constructed with string concatenation. Use PreparedStatement parameters.
+    message: HTTP request data flows into a JDBC SQL execution string. Use PreparedStatement parameters.
     metadata:
       cwe: "CWE-89"
       category: security
-      confidence: MEDIUM
+      confidence: HIGH
       technology: Java
-    patterns:
+      analysisMode: taint
+      sourceType: Servlet request parameters
+      sinkType: JDBC Statement SQL argument
+    pattern-sources:
       - pattern-either:
-          - pattern: $STMT.executeQuery($QUERY + $INPUT)
-          - pattern: $STMT.execute($QUERY + $INPUT)
-          - pattern: $STMT.executeUpdate($QUERY + $INPUT)
-          - pattern: $CONN.prepareStatement($QUERY + $INPUT)
+          - pattern: $REQUEST.getParameter(...)
+          - pattern: $REQUEST.getHeader(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.executeQuery($QUERY)
+              - pattern: $STMT.execute($QUERY)
+              - pattern: $STMT.executeUpdate($QUERY)
+          - focus-metavariable: $QUERY
+
   - id: batats.java.unsafe-deserialization
     languages: [java]
     severity: ERROR
@@ -46,16 +76,30 @@ rules:
       confidence: HIGH
       technology: Java
     pattern: $STREAM.readObject()
+
   - id: batats.java.xml-parser-hardening-review
     languages: [java]
+    mode: taint
     severity: WARNING
-    message: XML parser factory is created. Verify that DOCTYPE and external entities are disabled before parsing untrusted XML.
+    message: HTTP request data reaches a DOM XML parser. Verify that DOCTYPE and external entities are disabled before parsing.
     metadata:
       cwe: "CWE-611"
       category: security
       confidence: MEDIUM
       technology: Java
-    pattern: DocumentBuilderFactory.newInstance()
+      analysisMode: taint
+      sourceType: Servlet request parameters and request bodies
+      sinkType: DocumentBuilder XML parse input
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQUEST.getParameter(...)
+          - pattern: $REQUEST.getInputStream()
+          - pattern: $REQUEST.getReader()
+    pattern-sinks:
+      - pattern-either:
+          - pattern: $BUILDER.parse($XML)
+          - pattern: $FACTORY.newDocumentBuilder().parse($XML)
+
   - id: batats.java.insecure-tls-trust-manager
     languages: [java]
     severity: ERROR
@@ -72,6 +116,7 @@ rules:
             public void checkServerTrusted(...) { }
             ...
           }
+
   - id: batats.java.spring-open-redirect
     languages: [java]
     severity: WARNING

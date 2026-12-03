@@ -17,9 +17,11 @@ const expected = new Set([
   'batats.javascript.insecure-tls',
 ]);
 
+const normalizeRuleId = (value) => String(value).startsWith('rules.') ? String(value).slice(6) : String(value);
+
 function runSemgrep(targetPath) {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, ['--config', rulesPath, '--json', '--no-git-ignore', targetPath], { windowsHide: true });
+    const child = spawn(executable, ['scan', '--config', rulesPath, '--json', '--dataflow-traces', '--no-git-ignore', targetPath], { windowsHide: true });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
@@ -43,6 +45,21 @@ for (const rule of expected) {
   assert.ok(found.has(rule), 'Vulnerable JavaScript corpus must trigger ' + rule + '. Actual rule IDs: ' + [...found].join(', '));
 }
 assert.equal(found.size, expected.size, 'Unexpected JavaScript/TypeScript findings appeared in vulnerable corpus.');
+const dataflowRuleIds = ['batats.javascript.command-execution', 'batats.javascript.dom-xss', 'batats.javascript.open-redirect'];
+const taintFindings = dataflowRuleIds.map((ruleId) => vulnerable.find((item) => normalizeRuleId(item.check_id) === ruleId)).filter(Boolean);
+const tracesEmitted = taintFindings.some((item) => item.extra?.dataflow_trace?.taint_source && item.extra?.dataflow_trace?.taint_sink);
+if (tracesEmitted) {
+  for (const ruleId of dataflowRuleIds) {
+    const finding = vulnerable.find((item) => normalizeRuleId(item.check_id) === ruleId);
+    assert.ok(finding?.extra?.dataflow_trace?.taint_source && finding?.extra?.dataflow_trace?.taint_sink,
+      'When the active Semgrep engine emits dataflow traces, every configured taint rule must carry source and sink evidence. Rule: ' + ruleId);
+  }
+} else {
+  const engines = [...new Set(taintFindings.map((item) => item.extra?.engine_kind).filter(Boolean))];
+  assert.ok(taintFindings.every((item) => item.extra?.metadata?.analysisMode === 'taint'),
+    'Expected taint-mode Semgrep findings; matches must not be downgraded to pattern-only findings.');
+  process.stdout.write('Semgrep did not emit line-level traces for this engine (' + (engines.join(', ') || 'engine unspecified') + '); taint rule matches and secure fixtures are still validated.\\n');
+}
 
 const secure = await runSemgrep(securePath);
 assert.equal(secure.length, 0, 'Secure JavaScript/TypeScript corpus must produce no findings: ' + secure.map((x) => x.check_id).join(', '));

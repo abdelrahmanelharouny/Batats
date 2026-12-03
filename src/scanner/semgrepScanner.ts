@@ -4,6 +4,17 @@ import { promisify } from 'util';
 
 const execFile = promisify(nodeExecFile);
 
+export interface SemgrepFlowLocation {
+	line: number;
+	column: number;
+}
+
+export interface SemgrepDataflowTrace {
+	source?: SemgrepFlowLocation;
+	sink?: SemgrepFlowLocation;
+	intermediate: SemgrepFlowLocation[];
+}
+
 export interface SemgrepFinding {
 	ruleId: string;
 	message: string;
@@ -19,11 +30,16 @@ export interface SemgrepFinding {
 	maskedValue?: string;
 	technology?: string;
 	references?: string[];
+	analysisMode?: 'pattern' | 'taint';
+	dataflowTraceStatus?: 'available' | 'not-emitted';
+	sourceType?: string;
+	sinkType?: string;
+	dataflow?: SemgrepDataflowTrace;
 }
 
 interface SemgrepJsonResult {
 	check_id?: unknown;
-	extra?: { message?: unknown; severity?: unknown; metadata?: { cwe?: unknown; category?: unknown; confidence?: unknown } };
+	extra?: { message?: unknown; severity?: unknown; metadata?: { cwe?: unknown; category?: unknown; confidence?: unknown; analysisMode?: unknown; sourceType?: unknown; sinkType?: unknown }; dataflow_trace?: unknown };
 	path?: unknown;
 	start?: { line?: unknown; col?: unknown };
 	end?: { line?: unknown; col?: unknown };
@@ -41,6 +57,7 @@ export interface SemgrepRunOptions {
 	timeoutMs?: number;
 	maxBuffer?: number;
 	exclude?: string[];
+	dataflowTraces?: boolean;
 	signal?: AbortSignal;
 }
 
@@ -62,6 +79,42 @@ export function resolveSemgrepFindingPath(workspaceRoot: string, findingPath: st
 	return path.isAbsolute(findingPath) ? path.resolve(findingPath) : path.resolve(workspaceRoot, findingPath);
 }
 
+/** Extracts only coordinates from Semgrep's tagged dataflow trace. Code snippets are deliberately discarded. */
+function collectTraceLocations(value: unknown, output: SemgrepFlowLocation[] = [], seen = new Set<string>()): SemgrepFlowLocation[] {
+	if (Array.isArray(value)) {
+		for (const item of value) { collectTraceLocations(item, output, seen); }
+		return output;
+	}
+	if (!value || typeof value !== 'object') { return output; }
+	const record = value as Record<string, unknown>;
+	const start = record.start;
+	if (start && typeof start === 'object') {
+		const position = start as Record<string, unknown>;
+		const line = position.line;
+		const column = position.col ?? position.column;
+		if (typeof line === 'number' && Number.isFinite(line) && typeof column === 'number' && Number.isFinite(column)) {
+			const location = { line: asPositiveInteger(line, 1), column: asPositiveInteger(column, 1) };
+			const key = location.line + ':' + location.column;
+			if (!seen.has(key)) { seen.add(key); output.push(location); }
+		}
+	}
+	for (const child of Object.values(record)) { collectTraceLocations(child, output, seen); }
+	return output;
+}
+
+function parseDataflowTrace(value: unknown): SemgrepDataflowTrace | undefined {
+	if (!value || typeof value !== 'object') { return undefined; }
+	const record = value as Record<string, unknown>;
+	const source = collectTraceLocations(record.taint_source)[0];
+	const sink = collectTraceLocations(record.taint_sink)[0];
+	const excluded = new Set([source, sink].filter((item): item is SemgrepFlowLocation => Boolean(item)).map((item) => item.line + ':' + item.column));
+	const intermediate = collectTraceLocations(record.intermediate_vars)
+		.filter((item) => !excluded.has(item.line + ':' + item.column))
+		.slice(0, 12);
+	if (!source && !sink && intermediate.length === 0) { return undefined; }
+	return { ...(source ? { source } : {}), ...(sink ? { sink } : {}), intermediate };
+}
+
 /** Parses Semgrep JSON while retaining its one-based source coordinates. */
 export function parseSemgrepJson(output: string): SemgrepFinding[] {
 	let payload: SemgrepJsonPayload;
@@ -81,6 +134,11 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 		const cwe = result.extra?.metadata?.cwe;
 		const category = result.extra?.metadata?.category;
 		const confidence = result.extra?.metadata?.confidence;
+		const dataflow = parseDataflowTrace(result.extra?.dataflow_trace);
+		const analysisMode = dataflow || result.extra?.metadata?.analysisMode === 'taint' ? 'taint' : 'pattern';
+		const dataflowTraceStatus = analysisMode === 'taint' ? (dataflow ? 'available' : 'not-emitted') : undefined;
+		const sourceType = result.extra?.metadata?.sourceType;
+		const sinkType = result.extra?.metadata?.sinkType;
 		return [{
 			ruleId: result.check_id,
 			message: typeof result.extra?.message === 'string' ? result.extra.message : result.check_id,
@@ -91,6 +149,11 @@ export function parseSemgrepJson(output: string): SemgrepFinding[] {
 			category: typeof category === 'string' ? category : undefined,
 			confidence: typeof confidence === 'string' ? confidence : undefined,
 			filePath: typeof result.path === 'string' ? result.path : undefined,
+			analysisMode,
+			...(dataflowTraceStatus ? { dataflowTraceStatus } : {}),
+			...(typeof sourceType === 'string' ? { sourceType } : {}),
+			...(typeof sinkType === 'string' ? { sinkType } : {}),
+			...(dataflow ? { dataflow } : {}),
 		}];
 	});
 }
@@ -102,7 +165,7 @@ export async function scanWithSemgrep(options: SemgrepRunOptions, execute: Semgr
 		throw new SemgrepScannerError('Semgrep scan was cancelled.', 'cancelled');
 	}
 	try {
-		const args = ['--config', options.rulesPath, '--json', '--no-git-ignore', ...((options.exclude ?? []).flatMap((pattern) => ['--exclude', pattern])), options.targetPath];
+		const args = ['--config', options.rulesPath, '--json', ...(options.dataflowTraces === false ? [] : ['--dataflow-traces']), '--no-git-ignore', ...((options.exclude ?? []).flatMap((pattern) => ['--exclude', pattern])), options.targetPath];
 		const { stdout } = await execute(options.executable, args, {
 			timeout,
 			maxBuffer,

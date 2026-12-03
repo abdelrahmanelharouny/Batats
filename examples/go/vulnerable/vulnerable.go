@@ -10,14 +10,17 @@ import (
     "os/exec"
 )
 
-func run(input string) error {
-    if err := exec.Command("sh", "-c", input).Run(); err != nil { return err }
-    _, _ = os.ReadFile(input)
-    return nil
-}
+func handler(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+    username := r.URL.Query().Get("name")
+    query := "SELECT * FROM users WHERE name = '" + username + "'"
+    _, _ = db.Query(query)
 
-func query(db *sql.DB, input string) {
-    _, _ = db.Query("SELECT * FROM users WHERE name = '" + input + "'")
+    commandInput := r.FormValue("command")
+    command := "echo " + commandInput
+    _ = exec.Command("sh", "-c", command).Run()
+
+    filename := r.URL.Query().Get("file")
+    _, _ = os.ReadFile(filename)
 }
 
 func hashes() {

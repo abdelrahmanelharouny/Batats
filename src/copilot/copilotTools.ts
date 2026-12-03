@@ -18,12 +18,16 @@ export interface CopilotRuleMetadata {
 	confidence: string;
 	remediation: string;
 	technology?: string;
+	analysisMode?: 'pattern' | 'taint';
+	sourceType?: string;
+	sinkType?: string;
 }
 
 export interface CopilotToolDependencies {
 	store: FindingsStore;
 	diagnostics: vscode.DiagnosticCollection;
 	rulesPath: () => string;
+	additionalRulesPaths?: () => string[];
 	semgrepExecutable: () => string;
 }
 
@@ -54,11 +58,15 @@ export function parseSecurityRuleMetadata(source: string): CopilotRuleMetadata[]
 		const id = block.split(/\r?\n/, 1)[0]?.trim();
 		const message = extractField(block, 4, 'message');
 		const severity = extractField(block, 4, 'severity');
-		const cwe = extractField(block, 6, 'cwe');
-		const confidence = extractField(block, 6, 'confidence');
-		const remediation = extractField(block, 6, 'remediation');
-		const technology = extractField(block, 6, 'technology');
-		if (!id || !message || !cwe || !confidence || !remediation
+		const normalize = (value: string | undefined): string | undefined => value?.trim().replace(/^["']|["']$/g, '');
+		const cwe = normalize(extractField(block, 6, 'cwe'));
+		const confidence = normalize(extractField(block, 6, 'confidence'));
+		const remediation = normalize(extractField(block, 6, 'remediation')) ?? 'Review the matched source and sink in application context; validate the dataflow and remediation.';
+		const technology = normalize(extractField(block, 6, 'technology'));
+		const analysisMode = normalize(extractField(block, 6, 'analysisMode'));
+		const sourceType = normalize(extractField(block, 6, 'sourceType'));
+		const sinkType = normalize(extractField(block, 6, 'sinkType'));
+		if (!id || !message || !cwe || !confidence
 			|| (severity !== 'ERROR' && severity !== 'WARNING' && severity !== 'INFO')) {
 			return [];
 		}
@@ -70,6 +78,9 @@ export function parseSecurityRuleMetadata(source: string): CopilotRuleMetadata[]
 			confidence,
 			remediation,
 			...(technology ? { technology: technology.replace(/^\[|\]$/g, '') } : {}),
+			...(analysisMode === 'taint' ? { analysisMode: 'taint' as const } : {}),
+			...(sourceType ? { sourceType } : {}),
+			...(sinkType ? { sinkType } : {}),
 		}];
 	});
 }
@@ -252,6 +263,15 @@ export class CopilotToolService {
 				severity: finding.severity,
 				cwe: finding.cwe,
 				confidence: finding.confidence,
+				analysis_mode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				dataflow_trace_status: finding.dataflowTraceStatus ?? (finding.dataflow ? 'available' : (finding.analysisMode === 'taint' ? 'not-emitted' : 'not-applicable')),
+				source_type: finding.sourceType,
+				sink_type: finding.sinkType,
+				...(finding.dataflow ? { dataflow: {
+					source_line: finding.dataflow.source?.line,
+					sink_line: finding.dataflow.sink?.line,
+					intermediate_step_count: finding.dataflow.intermediate.length,
+				} } : {}),
 				line: finding.start.line,
 				column: finding.start.column,
 			})),
@@ -272,6 +292,9 @@ export class CopilotToolService {
 			throw new Error('Source context is restricted to files inside the current trusted workspace.');
 		}
 		const document = await vscode.workspace.openTextDocument(finding.uri);
+		if ((finding.packId ?? 'python-sast') !== 'python-sast' || document.languageId !== 'python') {
+			throw new Error('Copilot source-context revalidation currently supports Python SAST findings only. Use the local dataflow evidence and finding details for other packs; no source context was shared.');
+		}
 		if (document.isDirty) {
 			throw new Error('Save the file and rerun BATATS before sharing source context so the excerpt matches the latest finding.');
 		}
@@ -318,6 +341,14 @@ export class CopilotToolService {
 			rule_id: finding.ruleId,
 			cwe: finding.cwe,
 			severity: finding.severity,
+			analysis_mode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+			source_type: finding.sourceType,
+			sink_type: finding.sinkType,
+			dataflow: finding.dataflow ? {
+				source: finding.dataflow.source,
+				sink: finding.dataflow.sink,
+				intermediate_step_count: finding.dataflow.intermediate.length,
+			} : undefined,
 			start_line: finding.start.line,
 			end_line: finding.end.line,
 			source_excerpt: redactSourceForCopilot(snippet),
@@ -327,12 +358,15 @@ export class CopilotToolService {
 	}
 
 	getSecurityCoverage(): object {
-		const source = fs.readFileSync(this.deps.rulesPath(), 'utf8');
-		const rules = parseSecurityRuleMetadata(source);
+		const paths = [this.deps.rulesPath(), ...(this.deps.additionalRulesPaths?.() ?? [])];
+		const rules = paths.flatMap((rulePath) => {
+			try { return parseSecurityRuleMetadata(fs.readFileSync(rulePath, 'utf8')); }
+			catch { return []; }
+		});
 		return {
 			rule_count: rules.length,
 			rules,
-			limitation: 'Pattern and taint matches provide bounded detection, not proof of exploitability or proof that unreported code is secure.',
+			limitation: 'Pattern and taint matches provide bounded detection, not proof of exploitability or proof that unreported code is secure. Source/sink traces retain coordinates and omit source snippets.',
 		};
 	}
 

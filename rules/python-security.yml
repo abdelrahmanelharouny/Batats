@@ -8,6 +8,9 @@ rules:
       category: security
       cwe: CWE-89
       confidence: HIGH
+      analysisMode: taint
+      sourceType: User input and supported HTTP request values
+      sinkType: SQL query and execution arguments
       remediation: Pass values as query parameters instead of interpolating them into SQL.
     pattern-sources:
       - pattern-either:
@@ -60,6 +63,9 @@ rules:
       category: security
       cwe: CWE-78
       confidence: HIGH
+      analysisMode: taint
+      sourceType: User input and supported HTTP request values
+      sinkType: OS command execution arguments
       remediation: Use an argument list with shell=False and avoid constructing shell command strings.
     pattern-sources:
       - pattern-either:
@@ -106,6 +112,9 @@ rules:
       category: security
       cwe: CWE-95
       confidence: HIGH
+      analysisMode: taint
+      sourceType: User input and supported HTTP request values
+      sinkType: Dynamic eval/exec code argument
       remediation: Parse untrusted data with a non-executing format parser instead of eval or exec.
     pattern-sources:
       - pattern-either:
@@ -145,6 +154,9 @@ rules:
       category: security
       cwe: CWE-22
       confidence: MEDIUM
+      analysisMode: taint
+      sourceType: User input and supported HTTP request values
+      sinkType: Filesystem path arguments
       remediation: Resolve untrusted paths against an allowlisted base directory and reject paths that escape it.
     pattern-sources:
       - pattern-either:
@@ -198,6 +210,9 @@ rules:
       category: security
       cwe: CWE-502
       confidence: HIGH
+      analysisMode: taint
+      sourceType: User input and supported HTTP request values
+      sinkType: Unsafe deserialization loader input
       remediation: Use safe data formats and safe loaders; never unpickle data from an untrusted source.
     pattern-sources:
       - pattern-either:
@@ -276,6 +291,9 @@ rules:
       category: security
       cwe: CWE-79
       confidence: MEDIUM
+      analysisMode: taint
+      sourceType: Supported HTTP request values
+      sinkType: Raw HTML / trusted-markup creation sinks
       owasp: A03:2021
       technology: [flask, django, markupsafe]
       remediation: Escape untrusted text with a context-appropriate encoder before marking it safe; prefer auto-escaped templates.
@@ -312,6 +330,9 @@ rules:
       category: security
       cwe: CWE-918
       confidence: MEDIUM
+      analysisMode: taint
+      sourceType: Supported HTTP request URL values
+      sinkType: Outbound HTTP client destination URL
       owasp: A10:2021
       technology: [requests, httpx, flask, django, fastapi]
       remediation: Allowlist destination hosts and schemes; block private, loopback, and link-local destinations after DNS resolution.
@@ -355,6 +376,9 @@ rules:
       category: security
       cwe: CWE-1336
       confidence: HIGH
+      analysisMode: taint
+      sourceType: Supported HTTP request values
+      sinkType: Flask render_template_string template source
       owasp: A03:2021
       technology: [flask, jinja2]
       remediation: Pass untrusted values as template context; never render user-controlled template source.
@@ -393,6 +417,9 @@ rules:
       category: security
       cwe: CWE-601
       confidence: MEDIUM
+      analysisMode: taint
+      sourceType: Supported HTTP request destination values
+      sinkType: Framework redirect destination
       owasp: A01:2021
       technology: [flask, django]
       remediation: Redirect only to relative paths or destinations validated against a strict allowlist.
@@ -503,6 +530,9 @@ rules:
       category: security
       cwe: CWE-79
       confidence: MEDIUM
+      analysisMode: taint
+      sourceType: Supported HTTP request values
+      sinkType: HTML response body construction
       owasp: A03:2021
       technology: [django, fastapi, starlette]
       remediation: Escape untrusted text for HTML or use an auto-escaped template; never concatenate it into an HTML response.
@@ -542,6 +572,9 @@ rules:
       category: security
       cwe: CWE-1336
       confidence: HIGH
+      analysisMode: taint
+      sourceType: Supported HTTP request values
+      sinkType: Dynamic template source compilation
       owasp: A03:2021
       technology: [jinja2, django]
       remediation: Keep template source developer-controlled and pass untrusted data only as template context.

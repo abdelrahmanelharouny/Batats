@@ -10,8 +10,8 @@ export class FindingNode extends vscode.TreeItem {
 		super(`${finding.ruleId}${finding.cwe ? ` (${finding.cwe})` : ''}`, vscode.TreeItemCollapsibleState.None);
 		this.id = finding.id;
 		this.contextValue = 'batatsFinding';
-		this.description = `${path.basename(finding.uri.fsPath)}:${finding.start.line}`;
-		this.tooltip = `${finding.message}\nRule: ${finding.ruleId}${finding.cwe ? `\n${finding.cwe}` : ''}${finding.confidence ? `\nConfidence: ${finding.confidence}` : ''}`;
+		this.description = `${path.basename(finding.uri.fsPath)}:${finding.start.line} · ${(finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern')).toUpperCase()} · ${finding.confidence ?? 'UNKNOWN'}`;
+		this.tooltip = `${finding.message}\nRule: ${finding.ruleId}${finding.cwe ? `\n${finding.cwe}` : ''}${finding.confidence ? `\nConfidence: ${finding.confidence}` : ''}${finding.dataflow?.source && finding.dataflow?.sink ? `\nDataflow: source line ${finding.dataflow.source.line} → sink line ${finding.dataflow.sink.line} (${finding.dataflow.intermediate.length} intermediate step(s))` : `\nAnalysis: ${finding.analysisMode ?? 'pattern'}`}`;
 		this.command = { command: 'batats.openFinding', title: 'Open Finding', arguments: [this] };
 		this.iconPath = new vscode.ThemeIcon(finding.severity === 'ERROR' ? 'error' : finding.severity === 'WARNING' ? 'warning' : 'info');
 	}

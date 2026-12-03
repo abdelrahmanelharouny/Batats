@@ -10,14 +10,20 @@ function compileHandler(source) {
   return new Function(source);
 }
 
-function listFiles(command) {
+function listFiles(req) {
+  const commandFromRequest = req.query.command;
+  const command = commandFromRequest;
   exec(command);
 }
 
 app.get('/preview', (req, res) => {
   const element = document.querySelector('#preview');
-  element.innerHTML = req.query.content;
-  res.redirect(req.query.next);
+  const requestedMarkup = req.query.content;
+  const markup = requestedMarkup;
+  element.innerHTML = markup;
+  const requestedDestination = req.query.next;
+  const destination = requestedDestination;
+  res.redirect(destination);
 });
 
 const clientOptions = { rejectUnauthorized: false };

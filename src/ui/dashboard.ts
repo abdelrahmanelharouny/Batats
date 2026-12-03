@@ -71,6 +71,8 @@ interface DashboardFinding {
 	id: string; fingerprint: string; ruleId: string; message: string; severity: string;
 	cwe: string; category: string; confidence: string; file: string; line: number;
 	packId: string; technology: string; maskedValue: string;
+	analysisMode: string; dataflowTraceStatus: string; sourceType: string; sinkType: string;
+	dataflow?: { sourceLine?: number; sinkLine?: number; intermediateLines: number[] };
 	suppressed: boolean; suppressionReason: string;
 }
 interface DashboardSnapshot {
@@ -138,6 +140,15 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				packId: finding.packId ?? 'python-sast',
 				technology: finding.technology ?? 'Unknown',
 				maskedValue: finding.maskedValue ?? '',
+				analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
+				dataflowTraceStatus: finding.dataflowTraceStatus ?? (finding.dataflow ? 'available' : (finding.analysisMode === 'taint' ? 'not-emitted' : 'not-applicable')),
+				sourceType: finding.sourceType ?? 'Not modeled',
+				sinkType: finding.sinkType ?? 'Not modeled',
+				...(finding.dataflow ? { dataflow: {
+					sourceLine: finding.dataflow.source?.line,
+					sinkLine: finding.dataflow.sink?.line,
+					intermediateLines: finding.dataflow.intermediate.map((item) => item.line),
+				} } : {}),
 				file: vscode.workspace.asRelativePath(finding.uri, false),
 				line: finding.start.line,
 				suppressed: Boolean(suppression),
@@ -249,7 +260,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 <div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="saveSecurityBaseline">Save Baseline</button><button class="secondary" data-action="compareSecurityBaseline">Compare Baseline</button><button class="secondary" data-action="saveHistoricalReport">Save Report History</button><button class="secondary" data-action="openReportHistory">Open Report History</button><button class="secondary" data-action="exportReport">Export Report</button></div>
 <div id="overview"><div class="muted">Loading security overview…</div></div>
 <div class="section-title">Findings Explorer</div>
-<div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
+<div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><select id="analysisMode"><option value="">All analysis modes</option><option value="taint">Dataflow / taint</option><option value="pattern">Pattern match</option></select><select id="confidence"><option value="">All confidence levels</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
 <div id="findings"></div>
 <div id="detailPanel" class="detail-panel" hidden></div>
 <div class="foot">The security signal is a simple rule-weighted indicator, not a probability, compliance score, or proof that code is secure. A clean scan only means the enabled BATATS rules did not match within the scanned scope.</div>
@@ -271,6 +282,10 @@ document.addEventListener('click', (event) => {
     + '<p><strong>Category:</strong> ' + esc(finding.category) + ' · <strong>Pack:</strong> ' + esc(finding.packId) + ' · <strong>Technology:</strong> ' + esc(finding.technology) + ' · <strong>Confidence:</strong> ' + esc(finding.confidence) + '</p>'
     + (finding.maskedValue ? '<p><strong>Masked value:</strong> ' + esc(finding.maskedValue) + '</p>' : '')
     + '<p><strong>Location:</strong> ' + esc(finding.file) + ':' + finding.line + '</p>'
+    + '<p><strong>Analysis:</strong> ' + esc(finding.analysisMode) + '</p>'
+    + (finding.analysisMode === 'taint' ? '<p><strong>Modeled source:</strong> ' + esc(finding.sourceType) + ' · <strong>Modeled sink:</strong> ' + esc(finding.sinkType) + '</p>' : '')
+    + (finding.analysisMode === 'taint' ? '<p><strong>Line-level trace:</strong> ' + (finding.dataflowTraceStatus === 'available' ? 'available' : 'not emitted by the active Semgrep engine') + '</p>' : '')
+    + (finding.dataflow ? '<p><strong>Observed dataflow:</strong> ' + (finding.dataflow.sourceLine ? 'source line ' + finding.dataflow.sourceLine : 'source location unavailable') + ' → ' + (finding.dataflow.sinkLine ? 'sink line ' + finding.dataflow.sinkLine : 'sink location unavailable') + (finding.dataflow.intermediateLines.length ? '<br><strong>Intermediate lines:</strong> ' + esc(finding.dataflow.intermediateLines.join(', ')) : '') + '</p>' : '')
     + '<p><strong>Fingerprint:</strong> ' + esc(finding.fingerprint) + '</p>'
     + '<p>' + esc(finding.message) + '</p>'
     + (finding.suppressed ? '<p><strong>Suppression reason:</strong> ' + esc(finding.suppressionReason) + '</p>' : '');
@@ -280,7 +295,7 @@ document.addEventListener('click', (event) => {
  }
  const button = event.target.closest('[data-action]'); if (button) action(button.dataset.action, button.dataset.id);
 });
-['search','severity','groupBy','category','showSuppressed'].forEach((id) => $(id).addEventListener('input', renderFindings));
+['search','severity','groupBy','category','analysisMode','confidence','showSuppressed'].forEach((id) => $(id).addEventListener('input', renderFindings));
 window.addEventListener('message', (event) => { const message = event.data; if (message?.type === 'snapshot') { snapshot = message.data; renderOverview(); renderFindings(); } });
 function renderOverview() {
  if (!snapshot) return;
@@ -320,6 +335,8 @@ function renderFindings() {
  const severity = $('severity').value;
  const category = $('category').value;
  const groupBy = $('groupBy').value;
+ const analysisMode = $('analysisMode').value;
+ const confidence = $('confidence').value;
  const showSuppressed = $('showSuppressed').checked;
  const categoryOptions = [...new Set(snapshot.findings.map((f) => f.category))].sort();
  const currentCategory = $('category').value;
@@ -329,7 +346,9 @@ function renderFindings() {
   if (!showSuppressed && f.suppressed) return false;
   if (severity && f.severity !== severity) return false;
   if (category && f.category !== category) return false;
-  return !query || [f.ruleId,f.message,f.file,f.cwe,f.category].join(' ').toLowerCase().includes(query);
+  if (analysisMode && (f.analysisMode ?? 'pattern') !== analysisMode) return false;
+  if (confidence && f.confidence !== confidence) return false;
+  return !query || [f.ruleId,f.message,f.file,f.cwe,f.category,f.analysisMode,f.sourceType,f.sinkType].join(' ').toLowerCase().includes(query);
  });
  if (!filtered.length) {
   $('findings').innerHTML = '<div class="empty"><img src="' + esc(document.querySelector('header img').src) + '" alt=""><strong>'
@@ -356,7 +375,7 @@ function renderFindings() {
    return '<article class="finding">'
     + '<div class="finding-head"><strong>' + esc(f.ruleId) + '</strong><span class="tag ' + severityClass + '">' + esc(f.severity) + '</span></div>'
     + '<p>' + esc(f.message) + '</p>'
-    + '<div class="meta">' + esc(f.file) + ':' + f.line + ' · ' + esc(f.cwe) + ' · confidence ' + esc(f.confidence) + (f.suppressed ? ' · SUPPRESSED' : '') + '</div>'
+    + '<div class="meta">' + esc(f.file) + ':' + f.line + ' · ' + esc(f.cwe) + ' · ' + esc(f.analysisMode ?? 'pattern') + ' · confidence ' + esc(f.confidence) + (f.suppressed ? ' · SUPPRESSED' : '') + '</div>'
     + suppressionReason
     + '<div class="finding-actions">'
     + '<button data-action="openFinding" data-id="' + esc(f.id) + '">Open</button>'

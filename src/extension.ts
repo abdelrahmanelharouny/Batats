@@ -656,6 +656,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		store,
 		diagnostics,
 		rulesPath,
+		additionalRulesPaths: () => ['javascript-security.yml', 'java-security.yml', 'go-security.yml'].map((name) => path.join(context.extensionPath, 'rules', name)),
 		semgrepExecutable,
 	});
 

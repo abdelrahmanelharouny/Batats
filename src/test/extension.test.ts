@@ -145,6 +145,55 @@ suite('BATATS Automated Test Suite', () => {
 		assert.strictEqual(findings[0].start.line, 3);
 	});
 
+	test('parses taint traces as coordinate-only evidence and discards source snippets', () => {
+		const findings = parseSemgrepJson(JSON.stringify({
+			results: [{
+				check_id: 'batats.java.taint-sql-injection',
+				extra: {
+					message: 'Untrusted request input reaches a SQL sink.',
+					severity: 'ERROR',
+					metadata: { cwe: 'CWE-89', category: 'security', confidence: 'HIGH', analysisMode: 'taint', sourceType: 'Servlet request parameters', sinkType: 'JDBC Statement SQL argument' },
+					dataflow_trace: {
+						taint_source: ['CliLoc', [{ path: 'src/App.java', start: { line: 4, col: 18 }, end: { line: 4, col: 44 } }, 'request.getParameter("id")']],
+						intermediate_vars: [[{ start: { line: 5, col: 5 }, end: { line: 5, col: 24 } }, 'query = "SELECT " + id']],
+						taint_sink: ['CliLoc', [{ path: 'src/App.java', start: { line: 6, col: 9 }, end: { line: 6, col: 42 } }, 'statement.executeQuery(query) // API_KEY="super-secret-trace-value"']],
+					},
+				},
+				path: 'src/App.java',
+				start: { line: 6, col: 9 },
+				end: { line: 6, col: 42 },
+			}],
+		}));
+		assert.strictEqual(findings[0].analysisMode, 'taint');
+		assert.strictEqual(findings[0].dataflowTraceStatus, 'available');
+		assert.strictEqual(findings[0].sourceType, 'Servlet request parameters');
+		assert.strictEqual(findings[0].sinkType, 'JDBC Statement SQL argument');
+		assert.deepStrictEqual(findings[0].dataflow?.source, { line: 4, column: 18 });
+		assert.deepStrictEqual(findings[0].dataflow?.sink, { line: 6, column: 9 });
+		assert.deepStrictEqual(findings[0].dataflow?.intermediate, [{ line: 5, column: 5 }]);
+		assert.ok(!JSON.stringify(findings).includes('super-secret-trace-value'));
+	});
+
+	test('labels taint matches when the active Semgrep engine does not emit line-level traces', () => {
+		const findings = parseSemgrepJson(JSON.stringify({
+			results: [{
+				check_id: 'batats.javascript.command-execution',
+				extra: {
+					message: 'HTTP request data flows into a shell command.',
+					severity: 'ERROR',
+					metadata: { cwe: 'CWE-78', category: 'security', confidence: 'HIGH', analysisMode: 'taint', sourceType: 'HTTP request query', sinkType: 'child_process.exec shell command' },
+					engine_kind: 'OSS',
+				},
+				path: 'src/server.js',
+				start: { line: 14, col: 5 },
+				end: { line: 14, col: 20 },
+			}],
+		}));
+		assert.strictEqual(findings[0].analysisMode, 'taint');
+		assert.strictEqual(findings[0].dataflowTraceStatus, 'not-emitted');
+		assert.strictEqual(findings[0].dataflow, undefined);
+	});
+
 	test('redacts common secret patterns without claiming complete detection', () => {
 		const source = [
 			'API_KEY = "gsk_abcdefghijklmnop123456"',
@@ -169,13 +218,16 @@ suite('BATATS Automated Test Suite', () => {
 	});
 
 	test('uses valid JSON from a non-zero Semgrep execution and reports ENOENT', async () => {
+		let capturedArgs: string[] = [];
 		const result = await scanWithSemgrep(
 			{ executable: 'semgrep', rulesPath: 'rules.yml', targetPath: 'file.py' },
-			async () => {
+			async (_file, args) => {
+				capturedArgs = args;
 				throw Object.assign(new Error('findings'), { code: 1, stdout: '{"results":[]}' });
 			},
 		);
 		assert.deepStrictEqual(result, []);
+		assert.ok(capturedArgs.includes('--dataflow-traces'));
 
 		await assert.rejects(
 			scanWithSemgrep(
@@ -898,6 +950,10 @@ suite('BATATS Automated Test Suite', () => {
 							category: 'security',
 							cwe: 'CWE-89',
 							confidence: 'HIGH',
+							analysisMode: 'taint',
+							sourceType: 'HTTP request query',
+							sinkType: 'JDBC SQL execution',
+							dataflow: { source: { line: 3, column: 12 }, intermediate: [{ line: 5, column: 9 }], sink: { line: 8, column: 5 } },
 							start: { line: 8, column: 5 },
 							end: { line: 8, column: 73 },
 						},
@@ -921,6 +977,11 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(parsed.findings[0].ruleId, 'batats.python.sql-injection');
 				assert.strictEqual(parsed.findings[0].cwe, 'CWE-89');
 				assert.strictEqual(parsed.findings[0].line, 8);
+				assert.strictEqual(parsed.findings[0].analysisMode, 'taint');
+				assert.strictEqual(parsed.findings[0].dataflowTraceStatus, 'available');
+				assert.strictEqual((parsed.findings[0].dataflow as { source: { line: number }; sink: { line: number } }).source.line, 3);
+				assert.strictEqual(parsed.findings[0].sourceType, 'HTTP request query');
+				assert.ok(report.markdown.includes('modeled source: HTTP request query → modeled sink: JDBC SQL execution'));
 				assert.strictEqual(parsed.findings[0].snippet, undefined);
 				assert.ok(!report.json.includes('apiKey'));
 				assert.ok(!report.json.includes('SELECT * FROM'));
@@ -946,6 +1007,15 @@ suite('BATATS Automated Test Suite', () => {
 			assert.ok(metadata.every((rule) => rule.cwe.startsWith('CWE-')));
 			assert.ok(metadata.every((rule) => rule.remediation.length > 0));
 			assert.ok(metadata.some((rule) => rule.id === 'batats.python.framework-permissive-cors' && rule.cwe === 'CWE-942'));
+			const languageRules = await Promise.all(['javascript-security.yml', 'java-security.yml', 'go-security.yml'].map((name) =>
+				fs.readFile(path.join(extension.extensionPath, 'rules', name), 'utf8'),
+			));
+			const multiLanguageMetadata = languageRules.flatMap(parseSecurityRuleMetadata);
+			assert.ok(multiLanguageMetadata.some((rule) => rule.id === 'batats.javascript.dom-xss' && rule.analysisMode === 'taint'));
+			assert.ok(multiLanguageMetadata.some((rule) => rule.id === 'batats.java.sql-string-concatenation' && rule.sourceType && rule.sinkType));
+			assert.ok(multiLanguageMetadata.some((rule) => rule.id === 'batats.go.path-traversal-file-open' && rule.analysisMode === 'taint'));
+			assert.ok(multiLanguageMetadata.every((rule) => rule.remediation.length > 0));
+
 		});
 
 		test('redacts hard-coded credentials, bearer tokens, and provider API key patterns before context sharing', () => {
@@ -979,6 +1049,7 @@ suite('BATATS Automated Test Suite', () => {
 					cwe: index % 2 ? 'CWE-89' : 'CWE-601',
 					category: 'security',
 					confidence: 'MEDIUM',
+					...(index === 0 ? { analysisMode: 'taint' as const, sourceType: 'HTTP request query', sinkType: 'Express redirect destination', dataflow: { source: { line: 2, column: 4 }, intermediate: [{ line: 3, column: 2 }], sink: { line: index + 1, column: 1 } } } : {}),
 				}));
 				const scanToken = store.beginScan('file', findings.length);
 				assert.strictEqual(store.replaceFile(uri, findings, scanToken), true);
@@ -994,6 +1065,14 @@ suite('BATATS Automated Test Suite', () => {
 				assert.strictEqual(all.returned, 50);
 				assert.strictEqual(all.truncated, true);
 				assert.ok(all.items.every((item) => !('source' in item) && !('source_excerpt' in item)));
+				const taintItem = all.items.find((item) => item.analysis_mode === 'taint');
+				assert.ok(taintItem);
+				if (!taintItem) { throw new Error('Expected a taint finding in Copilot metadata.'); }
+				assert.strictEqual(taintItem.source_type, 'HTTP request query');
+				assert.strictEqual(taintItem.dataflow_trace_status, 'available');
+				assert.strictEqual(taintItem.sink_type, 'Express redirect destination');
+				assert.deepStrictEqual(taintItem.dataflow, { source_line: 2, sink_line: 1, intermediate_step_count: 1 });
+
 				const errors = service.listFindings({ severity: 'ERROR', limit: 5 }) as { total: number; returned: number; items: Array<Record<string, unknown>> };
 				assert.strictEqual(errors.total, 30);
 				assert.strictEqual(errors.returned, 5);
@@ -1033,6 +1112,11 @@ suite('SARIF Export Integration', () => {
 						category: 'security',
 						cwe: 'CWE-89',
 						confidence: 'HIGH',
+						analysisMode: 'taint',
+						dataflowTraceStatus: 'available',
+						sourceType: 'HTTP request query',
+						sinkType: 'JDBC SQL execution',
+						dataflow: { source: { line: 3, column: 12 }, intermediate: [{ line: 5, column: 9 }], sink: { line: 8, column: 5 } },
 						start: { line: 8, column: 5 },
 						end: { line: 8, column: 73 },
 					},
@@ -1064,6 +1148,15 @@ suite('SARIF Export Integration', () => {
 				assert.strictEqual(run.results[0].locations[0].physicalLocation.artifactLocation.uriBaseId, '%SRCROOT%');
 				assert.strictEqual(run.results[0].locations[0].physicalLocation.region.startLine, 8);
 				assert.strictEqual(run.results[0].properties.cwe, 'CWE-89');
+				assert.strictEqual(run.results[0].properties.analysisMode, 'taint');
+				assert.strictEqual(run.results[0].properties.dataflowTraceStatus, 'available');
+				assert.strictEqual(run.results[0].properties.sourceType, 'HTTP request query');
+				const exportedCodeFlow = run.results[0].codeFlows?.[0]?.threadFlows?.[0]?.locations;
+				assert.ok(exportedCodeFlow);
+				if (!exportedCodeFlow) { throw new Error('Expected SARIF source-to-sink code flow.'); }
+				assert.strictEqual(exportedCodeFlow.length, 3);
+				assert.strictEqual(exportedCodeFlow[0].location.message.text, 'Taint source');
+				assert.strictEqual(exportedCodeFlow[2].location.message.text, 'Taint sink');
 				assert.ok(run.results[0].partialFingerprints['batats/v1/findingFingerprint']);
 				assert.ok(run.results[0].partialFingerprints.primaryLocationLineHash);
 				assert.strictEqual(run.invocations[0].executionSuccessful, true);
@@ -1308,6 +1401,10 @@ suite('Phase 7 — Baseline and Professional Reporting', () => {
 			ruleId: 'batats.javascript.dom-xss',
 			message: '<script>alert("unsafe")</script>',
 			packId: 'javascript',
+			analysisMode: 'taint',
+			sourceType: 'HTTP request query',
+			sinkType: 'DOM innerHTML assignment',
+			dataflow: { source: { line: 3, column: 10 }, intermediate: [], sink: { line: 5, column: 2 } },
 		});
 		try {
 			const token = store.beginScan('workspace', 1);
@@ -1317,6 +1414,8 @@ suite('Phase 7 — Baseline and Professional Reporting', () => {
 			assert.ok(html.includes('gsk_••••••••••••3456'));
 			assert.ok(!html.includes('<script>alert'));
 			assert.ok(html.includes('&lt;script&gt;'));
+			assert.ok(html.includes('DOM innerHTML assignment'));
+			assert.ok(html.includes('source 3:10 → sink 5:2'));
 			assert.ok(!html.includes('<script>'));
 			assert.ok(!html.includes('https://fonts.googleapis.com'));
 			assert.ok(!html.includes('SELECT * FROM'));
