@@ -83,6 +83,8 @@ for (const command of ['npm run compile','npm run lint','npm test','npm run test
   assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
   assert.ok(versionWorkflow.includes(command), 'Version-triggered publication workflow missing ' + command + '.');
 }
+assert.ok(ciWorkflow.includes('node scripts/test-vsix-install.mjs'), 'CI must install the packaged VSIX into a clean profile before merge.');
+assert.ok(ciWorkflow.includes('@vscode/vsce@3 package --out BATATS.vsix'), 'CI must package the VSIX before the clean-profile install test.');
 assert.ok(releaseWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Tag release must install the packaged VSIX into a clean profile.');
 for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
   assert.ok(workflow.includes('actions/setup-java@v4'), name + ' must provision the JDK required by Java syntax validation.');
