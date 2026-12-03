@@ -16,10 +16,8 @@ function listFiles() {
 
 app.get('/preview', (req, res) => {
   const element = document.querySelector('#preview');
-  element.textContent = String(req.query.content ?? '');
-  const allowed = new Set(['/home', '/profile']);
-  const destination = allowed.has(String(req.query.next)) ? String(req.query.next) : '/home';
-  res.redirect(destination);
+  element.innerHTML = DOMPurify.sanitize(req.query.content ?? '');
+  res.redirect('/home');
 });
 
 const clientOptions = { rejectUnauthorized: true };
