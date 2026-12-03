@@ -114,3 +114,191 @@ rules:
       - pattern-either:
           - pattern: hashlib.md5(...)
           - pattern: hashlib.sha1(...)
+  - id: batats.python.xss-markup
+    languages: [python]
+    severity: ERROR
+    message: Untrusted request input is marked as trusted HTML; preserve context-aware output escaping.
+    metadata:
+      category: security
+      cwe: CWE-79
+      confidence: MEDIUM
+      owasp: A03:2021
+      technology: [flask, django, markupsafe]
+      remediation: Render untrusted values through auto-escaping templates; do not wrap them in Markup or safe filters.
+    patterns:
+      - pattern-either:
+          - pattern: markupsafe.Markup(request.args.get(...))
+          - pattern: markupsafe.Markup(request.form.get(...))
+          - pattern: Markup(request.args.get(...))
+          - pattern: Markup(request.form.get(...))
+
+  - id: batats.python.ssrf-requests
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: User-controlled URL reaches an HTTP client and may enable SSRF.
+    metadata:
+      category: security
+      cwe: CWE-918
+      confidence: MEDIUM
+      owasp: A10:2021
+      technology: [requests, httpx, flask, django, fastapi]
+      remediation: Allowlist destination hosts and schemes; block private, loopback, and link-local destinations after DNS resolution.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: request.args.get(...)
+              - pattern: request.form.get(...)
+              - pattern: request.query_params.get(...)
+              - pattern: request.GET.get(...)
+              - pattern: request.POST.get(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: requests.get($URL, ...)
+          - pattern: requests.post($URL, ...)
+          - pattern: httpx.get($URL, ...)
+          - pattern: httpx.AsyncClient(...).get($URL, ...)
+
+  - id: batats.python.ssti-flask
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: Untrusted input reaches dynamic template rendering and may cause SSTI.
+    metadata:
+      category: security
+      cwe: CWE-1336
+      confidence: HIGH
+      owasp: A03:2021
+      technology: [flask, jinja2]
+      remediation: Pass untrusted values as template context; never render user-controlled template source.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: request.args.get(...)
+              - pattern: request.form.get(...)
+              - pattern: request.query_params.get(...)
+    pattern-sinks:
+      - pattern: render_template_string($TEMPLATE, ...)
+
+  - id: batats.python.xxe-lxml
+    languages: [python]
+    severity: WARNING
+    message: XML parser configuration does not explicitly disable entity resolution and network access; review for XXE.
+    metadata:
+      category: security
+      cwe: CWE-611
+      confidence: MEDIUM
+      owasp: A05:2021
+      technology: [lxml]
+      remediation: Use XMLParser(resolve_entities=False, no_network=True) for untrusted XML.
+    patterns:
+      - pattern-either:
+          - pattern: lxml.etree.fromstring($DATA)
+          - pattern: etree.fromstring($DATA)
+          - pattern: lxml.etree.XML($DATA)
+
+  - id: batats.python.open-redirect
+    languages: [python]
+    mode: taint
+    severity: WARNING
+    message: User-controlled destination reaches a redirect response and may enable an open redirect.
+    metadata:
+      category: security
+      cwe: CWE-601
+      confidence: MEDIUM
+      owasp: A01:2021
+      technology: [flask, django]
+      remediation: Redirect only to relative paths or destinations validated against a strict allowlist.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: request.args.get(...)
+              - pattern: request.GET.get(...)
+              - pattern: request.form.get(...)
+    pattern-sinks:
+      - pattern-either:
+          - pattern: redirect($DESTINATION, ...)
+          - pattern: HttpResponseRedirect($DESTINATION)
+
+  - id: batats.python.insecure-cipher-mode
+    languages: [python]
+    severity: ERROR
+    message: ECB mode leaks repeated plaintext patterns and does not provide semantic security.
+    metadata:
+      category: security
+      cwe: CWE-327
+      confidence: HIGH
+      owasp: A02:2021
+      technology: [pycryptodome]
+      remediation: Use authenticated encryption such as AES-GCM with a unique nonce.
+    patterns:
+      - pattern-either:
+          - pattern: AES.new($KEY, AES.MODE_ECB, ...)
+          - pattern: $AES.new($KEY, $AES.MODE_ECB, ...)
+
+  - id: batats.python.hardcoded-auth-secret
+    languages: [python]
+    severity: ERROR
+    message: Authentication compares a request credential with a hard-coded secret.
+    metadata:
+      category: security
+      cwe: CWE-798
+      confidence: MEDIUM
+      owasp: A07:2021
+      remediation: Load secrets from a secret manager or environment and rotate exposed credentials.
+    patterns:
+      - pattern-either:
+          - pattern: request.headers.get("Authorization") == "..."
+          - pattern: request.headers.get("X-API-Key") == "..."
+
+  - id: batats.python.django-idor-direct-lookup
+    languages: [python]
+    severity: WARNING
+    message: Request-controlled ID is used for a direct Django ORM lookup; verify object-level authorization.
+    metadata:
+      category: security
+      cwe: CWE-639
+      confidence: LOW
+      owasp: A01:2021
+      technology: [django]
+      remediation: Scope querysets to the authenticated user or enforce object-level permissions before access.
+    patterns:
+      - pattern-either:
+          - pattern: $MODEL.objects.get(pk=request.GET.get(...))
+          - pattern: $MODEL.objects.get(id=request.GET.get(...))
+          - pattern: $MODEL.objects.filter(pk=request.GET.get(...))
+
+  - id: batats.python.flask-debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: Flask debug mode is enabled and may expose an interactive debugger.
+    metadata:
+      category: security
+      cwe: CWE-489
+      confidence: HIGH
+      owasp: A05:2021
+      technology: [flask]
+      remediation: Disable debug mode in deployed environments.
+    patterns:
+      - pattern-either:
+          - pattern: app.run(..., debug=True, ...)
+          - pattern: Flask(...).run(..., debug=True, ...)
+
+  - id: batats.python.insecure-random-token
+    languages: [python]
+    severity: WARNING
+    message: A token-like value is generated with the non-cryptographic random module.
+    metadata:
+      category: security
+      cwe: CWE-330
+      confidence: MEDIUM
+      owasp: A02:2021
+      remediation: Use secrets.token_urlsafe, secrets.token_bytes, or secrets.randbelow.
+    patterns:
+      - pattern-either:
+          - pattern: $TOKEN = random.randint(...)
+          - pattern: $TOKEN = random.choice(...)
+          - pattern: $TOKEN = random.randrange(...)
+      - metavariable-regex:
+          metavariable: $TOKEN
+          regex: (?i).*(token|secret|session|nonce|otp|verification.?code|reset.?code|api.?key).*
