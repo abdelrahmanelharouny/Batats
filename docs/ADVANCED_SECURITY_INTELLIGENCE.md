@@ -24,7 +24,7 @@ These source/sink models are intentionally explicit. The rules do not automatica
 
 ## Dataflow trace privacy
 
-Local Semgrep scans request `--dataflow-traces`. Semgrep's raw trace can contain source-code snippets in addition to locations. BATATS recursively extracts the location coordinates and discards the attached code text before the finding enters the Findings Store.
+Local Semgrep scans request `--dataflow-traces`. Semgrep's JSON trace field is optional and may be omitted by the active engine. When emitted, the raw trace can contain source-code snippets in addition to locations. BATATS extracts only the location coordinates and discards attached code text before the finding enters the Findings Store. When no trace is emitted for a taint match, BATATS records `dataflowTraceStatus: not-emitted`, retains taint mode and modeled source/sink types, and never creates synthetic line coordinates.
 
 When available, the same coordinate-only evidence is used in:
 - editor diagnostics and related locations;
