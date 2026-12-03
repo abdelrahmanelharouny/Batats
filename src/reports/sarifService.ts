@@ -80,6 +80,8 @@ export function createSarifLog(
 				'security-severity': scoreForSeverity(finding.severity),
 				precision: finding.confidence?.toLowerCase() ?? 'unknown',
 				category: finding.category ?? 'security',
+				packId: finding.packId ?? 'python-sast',
+				technology: finding.technology,
 				cwe: finding.cwe,
 			},
 		};
@@ -114,6 +116,9 @@ export function createSarifLog(
 				cwe: finding.cwe,
 				confidence: finding.confidence,
 				category: finding.category,
+				packId: finding.packId ?? 'python-sast',
+				technology: finding.technology,
+				references: finding.references,
 			},
 		};
 	});
