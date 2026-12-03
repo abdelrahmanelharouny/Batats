@@ -16,7 +16,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
 - Enable or disable Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
-- Search, filter, group by severity/category/file/CWE, inspect Finding Details, and manage workspace-persistent suppression notes.
+- Search, filter by analysis mode and confidence, group by severity/category/file/CWE, inspect source-to-sink evidence, and manage workspace-persistent suppression notes.
 - Use Python Code Actions and CodeLens to explain a finding, open its details, or propose a focused secure fix preview.
 - Re-scan changed Python, JavaScript/TypeScript, Java, Go, secret and infrastructure files; dependency manifests trigger a fresh OSV consent prompt.
 - Save and compare local security baselines; export JSON, Markdown, self-contained HTML or SARIF 2.1.0; archive historical reports under .batats/reports.
@@ -44,9 +44,9 @@ Workspace scans exclude `.git`, dependency folders, virtual environments, caches
 
 ## Current detection coverage
 
-BATATS currently ships 20 local Python security rules, 6 JavaScript/TypeScript rules, dedicated Java and Go Semgrep packs, local secret detectors, and structural infrastructure checks for Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
+BATATS currently ships 20 Python security rules, 6 JavaScript/TypeScript rules, and dedicated Java and Go Semgrep packs. Selected request-to-sink rules use taint analysis; configuration/API checks remain pattern-based. Local secret detectors and structural infrastructure checks cover Docker, Terraform, Kubernetes and GitHub Actions. SCA checks exact pinned versions against OSV. The 20 Python rules cover SQL/command injection, dynamic execution, path traversal, unsafe deserialization, TLS verification, weak hashes, XSS sinks, SSRF, SSTI, XXE parser configuration, open redirects, insecure cipher modes, hard-coded authentication secrets, Django object-authorization review, Flask debug mode, insecure token randomness, framework HTML response XSS, dynamic template compilation, and permissive CORS.
 
-See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink and sanitizer coverage, remediation guidance, and known limitations. Detection is pattern-based: a clean scan means the enabled rules did not match, not that code is secure.
+See [the Security Rules reference](docs/SECURITY_RULES.md) for CWE mappings, confidence, framework/source/sink and sanitizer coverage, remediation guidance, and known limitations. See [Advanced Security Intelligence](docs/ADVANCED_SECURITY_INTELLIGENCE.md) for taint-flow evidence, sanitizer models, confidence filters and false-positive boundaries. A clean scan means the enabled rules did not match, not that code is secure.
 
 ## Security packs
 
@@ -101,7 +101,7 @@ The extension-host suite can use an installed VS Code executable through `VSCODE
 
 ## Limitations
 
-Python is the only supported language. AI provider responses are validated but require user review; live AI integration is not exercised by default tests and no AI-generated change should be considered automatically secure. Reports contain finding metadata, not source code, API keys, or AI prompts.
+The local SAST packs cover Python, JavaScript/TypeScript, Java and Go with bounded rule coverage. Copilot's current scan/fix automation and source-context revalidation remain Python-only; other language packs surface local findings and dataflow metadata without sharing source context through those tools. AI provider responses are validated but require user review; live AI integration is not exercised by default tests and no AI-generated change should be considered automatically secure. Reports contain finding metadata, not source code, API keys, or AI prompts.
 
 
 ## BATATS identity
