@@ -335,6 +335,8 @@ export function activate(context: vscode.ExtensionContext): void {
 					const cancellation = progressToken.onCancellationRequested(() => controller.abort());
 					let completed = 0;
 					let failed = 0;
+					let added = 0;
+					let resolved = 0;
 					try {
 						for (const uri of changed) {
 							if (controller.signal.aborted) { break; }
@@ -342,6 +344,7 @@ export function activate(context: vscode.ExtensionContext): void {
 								const document = await vscode.workspace.openTextDocument(uri);
 								const result = await scanFileWithStatus(document, controller.signal);
 								if (result.error) { failed++; }
+								else { added += store.lastDelta.added; resolved += store.lastDelta.resolved; }
 								if (result.cancelled) { break; }
 							} catch {
 								failed++;
@@ -349,7 +352,8 @@ export function activate(context: vscode.ExtensionContext): void {
 							completed++;
 							progress.report({ increment: changed.length ? 100 / changed.length : 0, message: 'Re-scanned ' + completed + ' of ' + changed.length + ' changed files' });
 						}
-						void vscode.window.showInformationMessage('BATATS: Re-scan finished. ' + completed + ' processed, ' + failed + ' failed, ' + store.changedFiles().length + ' still pending.');
+						store.setLastDelta({ added, resolved });
+						void vscode.window.showInformationMessage('BATATS: Re-scan finished. ' + completed + ' processed, ' + failed + ' failed, ' + store.changedFiles().length + ' still pending. New: ' + added + ', resolved: ' + resolved + '.');
 					} finally {
 						cancellation.dispose();
 					}
