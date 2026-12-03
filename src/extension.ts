@@ -848,6 +848,19 @@ export function activate(context: vscode.ExtensionContext): void {
 				semgrepExecutable: semgrepExecutable(),
 			});
 		}),
+		vscode.commands.registerCommand('batats.scanSecurityPacks', () => scanEnabledSecurityPacks()),
+		vscode.commands.registerCommand('batats.scanSecrets', () => scanLocalTextPack(
+			'secrets',
+			['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'],
+			scanSecrets,
+		)),
+		vscode.commands.registerCommand('batats.scanInfrastructure', () => scanLocalTextPack(
+			'infrastructure',
+			['**/Dockerfile*', '**/*.tf', '**/*.tfvars', '**/*.yaml', '**/*.yml'],
+			scanInfrastructure,
+		)),
+		vscode.commands.registerCommand('batats.scanJavaScript', () => scanJavaScriptPack()),
+		vscode.commands.registerCommand('batats.scanDependencies', () => scanDependencyPack()),
 				vscode.commands.registerCommand('batats.exportReport', () => exportReport(store)),
 		vscode.commands.registerCommand('batats.clearHistory', async () => {
 			await context.workspaceState.update('batats.history', undefined);
