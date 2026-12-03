@@ -27,14 +27,18 @@ const expected = [
 ];
 
 function scan(files) {
-  const args = ['scan', '--config', 'rules/java-security.yml', '--config', 'rules/go-security.yml', '--json', '--quiet', ...files.map((entry) => entry[1])];
+  const args = ['scan', '--config', 'rules/java-security.yml', '--config', 'rules/go-security.yml', '--json', '--dataflow-traces', '--quiet', ...files.map((entry) => entry[1])];
   const output = execFileSync(executable, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   return JSON.parse(output).results.map((item) => item.check_id.replace(/^rules\./, ''));
 }
 
 const vulnerableResults = scan(vulnerable);
 const secureResults = scan(secure);
-const missing = expected.filter((rule) => !vulnerableResults.includes(rule));
+const normalizedIds = vulnerableResults.map((item) => String(item.check_id).replace(/^rules\\./, ''));
+const missing = expected.filter((rule) => !normalizedIds.includes(rule));
 if (missing.length) throw new Error('Java/Go vulnerable fixtures missed expected rules: ' + missing.join(', '));
-if (secureResults.length) throw new Error('Java/Go secure fixtures produced findings: ' + secureResults.join(', '));
-console.log('Java/Go regression passed: ' + vulnerableResults.length + ' vulnerable findings, 0 secure findings.');
+if (secureResults.length) throw new Error('Java/Go secure fixtures produced findings: ' + secureResults.map((item) => item.check_id).join(', '));
+const dataflowRules = ['batats.java.command-injection-processbuilder', 'batats.java.sql-string-concatenation', 'batats.go.command-injection-shell', 'batats.go.sql-string-concatenation', 'batats.go.path-traversal-file-open'];
+const missingTraces = dataflowRules.filter((rule) => !vulnerableResults.some((item) => String(item.check_id).replace(/^rules\\./, '') === rule && item.extra?.dataflow_trace?.taint_source && item.extra?.dataflow_trace?.taint_sink));
+if (missingTraces.length) throw new Error('Java/Go dataflow traces are missing for: ' + missingTraces.join(', '));
+console.log('Java/Go regression passed: ' + vulnerableResults.length + ' vulnerable findings with expected source-to-sink evidence, 0 secure findings.');
