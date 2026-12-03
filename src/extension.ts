@@ -17,6 +17,7 @@ import {
 } from './fixes/fixService';
 import { exportReport } from './reports/reportService';
 import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
+import { registerCopilotTools } from './copilot/copilotTools';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -137,6 +138,15 @@ export function activate(context: vscode.ExtensionContext): void {
 		);
 		return choice === 'Continue';
 	};
+
+
+	// Register read-only, local-first tools for VS Code Copilot Agent mode.
+	registerCopilotTools(context, {
+		store,
+		diagnostics,
+		rulesPath,
+		semgrepExecutable,
+	});
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('batats.helloWorld', () => void vscode.window.showInformationMessage('BATATS is ready.')),
