@@ -88,7 +88,7 @@ rules:
     metadata:
       cwe: "CWE-328"
       category: security
-      confidence: MEDIUM
+      confidence: LOW
       technology: Go
     pattern: md5.New()
 
@@ -99,7 +99,7 @@ rules:
     metadata:
       cwe: "CWE-328"
       category: security
-      confidence: MEDIUM
+      confidence: LOW
       technology: Go
     pattern: sha1.New()
 
