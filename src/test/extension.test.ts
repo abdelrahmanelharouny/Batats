@@ -157,6 +157,62 @@ suite('BATATS Automated Test Suite', () => {
 		);
 	});
 
+	test('keeps the last committed findings when a workspace scan is cancelled', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-cancelled-workspace', 'app.py'));
+		const finding: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'SQL injection',
+			severity: 'ERROR',
+			start: { line: 3, column: 1 },
+			end: { line: 3, column: 20 },
+			cwe: 'CWE-89',
+		};
+		try {
+			const initialToken = store.beginScan('file', 1);
+			assert.strictEqual(store.replaceFile(uri, [finding], initialToken), true);
+			assert.strictEqual(store.completeScan(initialToken), true);
+
+			const cancelledToken = store.beginScan('workspace', 2);
+			assert.strictEqual(store.completeScan(cancelledToken, { error: 'Scan cancelled.' }), true);
+			assert.strictEqual(store.all().length, 1);
+			assert.strictEqual(store.forFile(uri)[0].ruleId, finding.ruleId);
+			assert.strictEqual(store.lastScan?.error, 'Scan cancelled.');
+			assert.ok(store.lastScan?.completedAt);
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('keeps same-relative-path findings isolated across multiple workspace roots', () => {
+		const store = new FindingsStore();
+		const firstRootFile = vscode.Uri.file(path.join(os.tmpdir(), 'batats-root-a', 'app.py'));
+		const secondRootFile = vscode.Uri.file(path.join(os.tmpdir(), 'batats-root-b', 'app.py'));
+		const finding: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'SQL injection',
+			severity: 'ERROR',
+			start: { line: 3, column: 1 },
+			end: { line: 3, column: 20 },
+			cwe: 'CWE-89',
+		};
+		try {
+			const token = store.beginScan('workspace', 2);
+			const entries = new Map([
+				[firstRootFile.toString(), { uri: firstRootFile, findings: [finding] }],
+				[secondRootFile.toString(), { uri: secondRootFile, findings: [finding] }],
+			]);
+			assert.strictEqual(store.replaceWorkspace(entries, token), true);
+			assert.strictEqual(store.completeScan(token), true);
+			assert.strictEqual(store.all().length, 2);
+			assert.strictEqual(store.forFile(firstRootFile).length, 1);
+			assert.strictEqual(store.forFile(secondRootFile).length, 1);
+			assert.notStrictEqual(store.forFile(firstRootFile)[0].id, store.forFile(secondRootFile)[0].id);
+		} finally {
+			store.dispose();
+		}
+	});
+
 	test('forwards cancellation to Semgrep and classifies aborted scans', async () => {
 		const controller = new AbortController();
 		await assert.rejects(
