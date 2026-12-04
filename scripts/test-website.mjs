@@ -23,7 +23,7 @@ assert.match(html, /aria-controls="primary-navigation"/, "The menu toggle must i
 assert.match(html, /aria-expanded="false"/, "The menu toggle must expose its initial state.");
 
 assert.match(html, /src="\/assets\/batats-mascot\.svg"/, "The product hero must use the BATATS potato guardian.");
-assert.match(mascot, /<title(?:\\s+[^>]*)?>BATATS potato security guardian<\\/title>/, "The mascot must identify the potato-first BATATS character.");
+assert.match(mascot, /<title(?:\s+[^>]*)?>BATATS potato security guardian<\/title>/, "The mascot must identify the potato-first BATATS character.");
 assert.match(mascot, /#C9915B|#B87949/, "The mascot must retain its russet potato skin palette.");
 assert.match(mark, /#C9905C/, "The product mark must use the potato identity.");
 assert.match(css, /--paper: #f6f4ec/, "The warm paper design system must remain in place.");
