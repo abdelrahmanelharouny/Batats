@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => readFile(path.join(root, relative), "utf8");
-const [manifestText, html, css, js, config] = await Promise.all([
+const [manifestText, html, css, js, config, mascot, mark] = await Promise.all([
   read("package.json"), read("website/index.html"), read("website/styles.css"),
-  read("website/script.js"), read("website/site-config.js")
+  read("website/script.js"), read("website/site-config.js"),
+  read("website/assets/batats-mascot.svg"), read("website/assets/batats-mark.svg")
 ]);
 const manifest = JSON.parse(manifestText);
 assert.equal(manifest.version, "2.0.0", "Website acceptance is pinned to V2.0.0.");
@@ -21,6 +22,11 @@ assert.match(html, /aria-label="Primary navigation"/, "Primary navigation must b
 assert.match(html, /aria-controls="primary-navigation"/, "The menu toggle must identify its controlled region.");
 assert.match(html, /aria-expanded="false"/, "The menu toggle must expose its initial state.");
 
+assert.match(html, /src="\/assets\/batats-mascot\.svg"/, "The product hero must use the BATATS potato guardian.");
+assert.match(mascot, /<title(?:\s+[^>]*)?>BATATS potato security guardian<\/title>/, "The mascot must identify the potato-first BATATS character.");
+assert.match(mascot, /#C9915B|#B87949/, "The mascot must retain its russet potato skin palette.");
+assert.match(mark, /#C9905C/, "The product mark must use the potato identity.");
+assert.match(css, /--paper: #f6f4ec/, "The warm paper design system must remain in place.");
 assert.match(config, /version: "2\.0\.0"/, "Site version must match the extension.");
 assert.match(config, /tag: "v2\.0\.0"/, "Site tag must match the extension.");
 assert.match(config, /releases\/latest\/download\/BATATS\.vsix/, "Download must target the latest VSIX.");

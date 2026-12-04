@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+
   const config = window.BATATS_SITE_CONFIG || {};
   const repository = config.repository || "abdelrahmanelharouny/Batats";
   const version = config.version || "2.0.0";
@@ -23,17 +24,27 @@
   toggle.addEventListener("click", () => {
     setNavigationOpen(toggle.getAttribute("aria-expanded") !== "true");
   });
+
   navigation.addEventListener("click", (event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest('a[href^="#"]')) setNavigationOpen(false);
+    if (target instanceof Element && target.closest("a")) setNavigationOpen(false);
   });
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
       setNavigationOpen(false);
       toggle.focus();
     }
   });
+
+  document.addEventListener("click", (event) => {
+    if (toggle.getAttribute("aria-expanded") !== "true") return;
+    if (event.target instanceof Node && !toggle.contains(event.target) && !navigation.contains(event.target)) {
+      setNavigationOpen(false);
+    }
+  });
+
   window.addEventListener("resize", () => {
-    if (window.matchMedia("(min-width: 651px)").matches) setNavigationOpen(false);
+    if (window.matchMedia("(min-width: 781px)").matches) setNavigationOpen(false);
   });
 })();

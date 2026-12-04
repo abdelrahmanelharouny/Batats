@@ -3,26 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1115">
-  <meta name="description" content="BATATS is a local-first, multi-language security workbench for VS Code: SAST, secrets, dependency and infrastructure checks, Copilot tools, and developer-approved AI fixes.">
+  <meta name="theme-color" content="#f6f4ec">
+  <meta name="description" content="BATATS is a local-first VS Code security workbench for multi-language SAST, secret detection, dependency and infrastructure checks, Copilot tools, and developer-approved AI fixes.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="BATATS V2 — Security that stays in your flow">
-  <meta property="og:description" content="Local-first security analysis for Python, JavaScript, TypeScript, Java and Go, with developer-controlled AI fixes.">
-  <meta property="og:image" content="/assets/batats-mascot.png">
+  <meta property="og:title" content="BATATS — Security that stays in your flow">
+  <meta property="og:description" content="Find risky code, understand the issue, review a proposed fix, and verify it locally.">
+  <meta property="og:image" content="/assets/batats-mascot.svg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://batats-site.vercel.app/">
   <link rel="icon" href="/assets/batats-mark.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="/assets/batats-mascot.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
-  <title>BATATS V2 — Local-first security workbench for VS Code</title>
+  <title>BATATS — Local-first security for VS Code</title>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
-  <header class="topbar">
-    <div class="wrap topbar-inner">
+  <header class="site-header">
+    <div class="wrap nav-shell">
       <a class="brand" href="#top" aria-label="BATATS home">
-        <img src="/assets/batats-mark.svg" alt="" width="38" height="38">
-        <span>BATATS<span class="brand-dot">.</span></span>
-        <span class="version-chip">V<span data-version>2.0.0</span></span>
+        <img src="/assets/batats-mark.svg" alt="" width="42" height="42">
+        <span class="brand-name">BATATS<span class="brand-period">.</span></span>
+        <span class="version-pill">V<span data-version>2.0.0</span></span>
       </a>
       <button class="menu-toggle" type="button" aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded="false" data-nav-toggle>
         <span></span><span></span>
@@ -31,8 +32,8 @@
         <a href="#capabilities">Capabilities</a>
         <a href="#languages">Languages</a>
         <a href="#copilot">AI workflow</a>
-        <a href="#trust">Trust & privacy</a>
-        <a class="nav-github" href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+        <a href="#trust">Privacy</a>
+        <a class="nav-source" href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">↗</span></a>
       </nav>
     </div>
   </header>
@@ -40,81 +41,100 @@
   <main id="main-content">
     <section class="hero wrap" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-line"></span> SECURITY WORKBENCH FOR VISUAL STUDIO CODE</p>
-        <h1 id="hero-title">Security that<br><em>stays in your flow.</em></h1>
-        <p class="hero-lead">Find weaknesses before they ship. Understand why they matter. Review a proposed fix. Verify the result with local security rules — while you stay in control.</p>
-        <p class="hero-support">BATATS brings multi-language SAST, secrets, dependency and infrastructure checks, plus consent-driven AI assistance into VS Code.</p>
+        <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> LOCAL-FIRST SECURITY · BUILT FOR VS CODE</p>
+        <h1 id="hero-title">Catch risky code.<br><em>Keep your flow.</em></h1>
+        <p class="hero-lead">Security should feel like part of building software — not another tool pulling you away from it.</p>
+        <p class="hero-description">BATATS brings code scanning, secret detection, dependency and infrastructure checks, plus developer-controlled AI assistance into your editor.</p>
         <div class="hero-actions">
-          <a class="button button-primary" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Download BATATS <span aria-hidden="true">↓</span></a>
-          <a class="button button-quiet" href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noopener noreferrer">Explore the source <span aria-hidden="true">↗</span></a>
+          <a class="button button-primary" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Get BATATS <span aria-hidden="true">↓</span></a>
+          <a class="button button-secondary" href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noopener noreferrer">Explore the project <span aria-hidden="true">↗</span></a>
         </div>
-        <div class="hero-meta"><span class="status-dot"></span><span>Local-first analysis</span><span class="meta-separator">/</span><span>VS Code extension</span><span class="meta-separator">/</span><span>V<span data-version>2.0.0</span></span></div>
+        <div class="hero-assurance">
+          <span class="assurance-dot" aria-hidden="true"></span>
+          <span>Local scans by default</span><span class="assurance-divider">/</span>
+          <span>Review before every AI change</span>
+        </div>
       </div>
 
-      <div class="hero-art">
-        <img class="mascot" src="/assets/batats-mascot.png" alt="BATATS potato guardian mascot">
-        <div class="app-window" aria-label="Illustration of the BATATS security dashboard">
-          <div class="app-window-top"><span class="window-dots"><i></i><i></i><i></i></span><span>BATATS / SECURITY OVERVIEW</span><span class="window-state">LOCAL</span></div>
-          <div class="app-summary">
-            <div><small>SUPPORTED LANGUAGES</small><strong>04</strong></div>
+      <div class="hero-visual" aria-label="BATATS potato mascot alongside a preview of the security workspace">
+        <div class="visual-halo" aria-hidden="true"></div>
+        <div class="visual-grid" aria-hidden="true"></div>
+        <div class="visual-stamp"><span class="stamp-dot"></span> YOUR LOCAL SECURITY WORKBENCH</div>
+        <img class="hero-mascot" src="/assets/batats-mascot.svg" alt="A friendly, russet potato security guardian wearing a forest-green utility vest">
+        <div class="scan-preview">
+          <div class="scan-preview-head">
+            <span class="preview-icon" aria-hidden="true">B</span>
+            <div><strong>Workspace scan</strong><small>BATATS security overview</small></div>
+            <span class="preview-status"><i></i> LOCAL</span>
+          </div>
+          <div class="preview-metrics">
             <div><small>SAST RULES</small><strong>40</strong></div>
-            <div><small>ANALYSIS MODE</small><strong>LOCAL</strong></div>
+            <div><small>LANGUAGES</small><strong>04</strong></div>
+            <div><small>REPORTS</small><strong>04</strong></div>
           </div>
-          <div class="window-label">ACTIVE SECURITY PACKS</div>
-          <div class="language-list">
-            <div class="language-row"><span class="lang-mark py">Py</span><span><b>Python</b><small>20 rules</small></span><span class="pack-enabled">ENABLED</span></div>
-            <div class="language-row"><span class="lang-mark js">JS</span><span><b>JavaScript / TypeScript</b><small>6 rules</small></span><span class="pack-enabled">ENABLED</span></div>
-            <div class="language-row"><span class="lang-mark java">J</span><span><b>Java</b><small>7 rules</small></span><span class="pack-enabled">ENABLED</span></div>
-            <div class="language-row"><span class="lang-mark go">Go</span><span><b>Go</b><small>7 rules</small></span><span class="pack-enabled">ENABLED</span></div>
+          <div class="preview-label">ACTIVE LANGUAGE PACKS</div>
+          <div class="preview-languages">
+            <span><b class="language-badge py">Py</b> Python</span>
+            <span><b class="language-badge js">JS</b> JavaScript</span>
+            <span><b class="language-badge java">J</b> Java</span>
+            <span><b class="language-badge go">Go</b> Go</span>
           </div>
-          <div class="window-bottom"><span class="check-icon" aria-hidden="true">✓</span><span>Workspace source stays on your machine during local scans.</span></div>
+          <div class="preview-footer"><span aria-hidden="true">✓</span> Source stays on your machine during local scans.</div>
         </div>
-        <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+        <div class="visual-note"><span class="note-shield" aria-hidden="true">✓</span><span><b>Developer in control</b><small>Nothing gets applied without approval.</small></span></div>
       </div>
     </section>
 
-    <section class="stats wrap" aria-label="BATATS product facts">
+    <section class="proof-strip wrap" aria-label="BATATS at a glance">
       <div><strong>40</strong><span>SAST rules</span></div>
       <div><strong>4</strong><span>Language families</span></div>
-      <div><strong>4</strong><span>Report formats</span></div>
-      <div><strong>LOCAL</strong><span>Source-code analysis</span></div>
+      <div><strong>4</strong><span>Export formats</span></div>
+      <div><strong>LOCAL</strong><span>Source-code scans</span></div>
     </section>
 
     <section class="section wrap" id="capabilities" aria-labelledby="capabilities-title">
       <div class="section-heading">
-        <div><p class="eyebrow">ONE WORKBENCH, MULTIPLE DEFENSES</p><h2 id="capabilities-title">Look beyond the<br>first warning.</h2></div>
-        <p>BATATS combines focused local analyzers with an auditable workflow. Each pack has a defined scope, and every network-assisted capability stays opt-in.</p>
+        <div>
+          <p class="eyebrow">MORE THAN A LINTER</p>
+          <h2 id="capabilities-title">One place to see<br>the bigger picture.</h2>
+        </div>
+        <p>Independent security packs cover different parts of your project. Local analysis stays local; network-assisted features ask before they connect.</p>
       </div>
       <div class="capability-grid">
-        <article class="feature-card feature-large">
-          <span class="feature-index">01 / CODE</span><div class="feature-symbol symbol-lime" aria-hidden="true">⌁</div>
+        <article class="feature-card feature-card-wide">
+          <div class="feature-topline"><span class="feature-number">01</span><span class="feature-category">CODE SECURITY</span></div>
+          <div class="feature-icon icon-code" aria-hidden="true"><span></span><span></span><span></span></div>
           <h3>Multi-language SAST</h3>
-          <p>Run separate Semgrep packs for Python, JavaScript/TypeScript, Java and Go, with vulnerable/secure regression fixtures and bounded source-to-sink analysis.</p>
-          <div class="mini-tags"><span>TAINT ANALYSIS</span><span>CWE MAPPING</span><span>CONFIDENCE</span></div>
+          <p>Run dedicated Semgrep rule packs for Python, JavaScript/TypeScript, Java and Go. Review findings with severity, CWE mapping and focused source context.</p>
+          <div class="feature-tags"><span>40 RULES</span><span>TAINT ANALYSIS</span><span>REGRESSION FIXTURES</span></div>
         </article>
         <article class="feature-card">
-          <span class="feature-index">02 / SECRETS</span><div class="feature-symbol symbol-amber" aria-hidden="true">◈</div>
+          <div class="feature-topline"><span class="feature-number">02</span><span class="feature-category">SECRETS</span></div>
+          <div class="feature-icon icon-secret" aria-hidden="true">✳</div>
           <h3>Secret Detection</h3>
-          <p>Find common credentials locally. Findings use masked previews and secret-bearing context is withheld from AI and Copilot source-sharing paths.</p>
-          <div class="mini-tags"><span>LOCAL SCAN</span><span>MASKED OUTPUT</span></div>
+          <p>Run best-effort local checks for common credential patterns and show masked finding previews. Secret detection is not a guarantee that every secret will be found; treat AI source context as sensitive even after a scan.</p>
+          <div class="feature-tags"><span>LOCAL</span><span>MASKED OUTPUT</span></div>
         </article>
         <article class="feature-card">
-          <span class="feature-index">03 / DEPENDENCIES</span><div class="feature-symbol symbol-cyan" aria-hidden="true">⌘</div>
+          <div class="feature-topline"><span class="feature-number">03</span><span class="feature-category">DEPENDENCIES</span></div>
+          <div class="feature-icon icon-dependency" aria-hidden="true">⌘</div>
           <h3>Dependency risk</h3>
-          <p>Check supported exact-pinned PyPI and npm dependencies against OSV after a separate confirmation. Floating ranges are not guessed.</p>
-          <div class="mini-tags"><span>OSV</span><span>EXACT VERSIONS</span><span>OPT-IN</span></div>
+          <p>Check supported exact-pinned PyPI and npm packages against OSV after a separate confirmation. BATATS does not guess floating versions.</p>
+          <div class="feature-tags"><span>OSV</span><span>EXACT VERSIONS</span><span>OPT-IN</span></div>
         </article>
         <article class="feature-card">
-          <span class="feature-index">04 / INFRASTRUCTURE</span><div class="feature-symbol symbol-green" aria-hidden="true">▤</div>
+          <div class="feature-topline"><span class="feature-number">04</span><span class="feature-category">INFRASTRUCTURE</span></div>
+          <div class="feature-icon icon-infra" aria-hidden="true"><span></span><span></span><span></span></div>
           <h3>Infrastructure checks</h3>
-          <p>Inspect Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local structural and rule-based checks.</p>
-          <div class="mini-tags"><span>DOCKER</span><span>TERRAFORM</span><span>KUBERNETES</span><span>ACTIONS</span></div>
+          <p>Inspect Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions configuration with local structural and rule-based checks.</p>
+          <div class="feature-tags"><span>DOCKER</span><span>TERRAFORM</span><span>KUBERNETES</span></div>
         </article>
         <article class="feature-card">
-          <span class="feature-index">05 / DELIVERY</span><div class="feature-symbol symbol-purple" aria-hidden="true">⌗</div>
+          <div class="feature-topline"><span class="feature-number">05</span><span class="feature-category">REPORTING</span></div>
+          <div class="feature-icon icon-report" aria-hidden="true">↗</div>
           <h3>Evidence you can keep</h3>
-          <p>Export JSON, Markdown, self-contained HTML or SARIF 2.1.0. Save local baselines, compare finding changes and keep historical reports.</p>
-          <div class="mini-tags"><span>SARIF</span><span>BASELINES</span><span>REPORT HISTORY</span></div>
+          <p>Export JSON, Markdown, self-contained HTML or SARIF 2.1.0. Save local baselines, compare changes and revisit historical reports.</p>
+          <div class="feature-tags"><span>SARIF</span><span>BASELINES</span><span>HISTORY</span></div>
         </article>
       </div>
     </section>
@@ -122,43 +142,73 @@
     <section class="language-section" id="languages" aria-labelledby="languages-title">
       <div class="wrap">
         <div class="section-heading">
-          <div><p class="eyebrow">SUPPORTED SAST LANGUAGES</p><h2 id="languages-title">Four language families.<br>Dedicated rule packs.</h2></div>
-          <p>Each language has its own pack and regression corpus. Rule counts describe shipped rules, not universal language coverage or a guarantee that every vulnerability will be detected.</p>
+          <div>
+            <p class="eyebrow">DEDICATED SECURITY RULE PACKS</p>
+            <h2 id="languages-title">Your stack.<br>Under closer review.</h2>
+          </div>
+          <p>Each language has its own rule pack and regression corpus. Rule counts describe shipped coverage, not universal language coverage or a guarantee that every vulnerability will be found.</p>
         </div>
         <div class="language-grid">
-          <article class="language-card"><div class="language-card-top"><span class="lang-mark py">Py</span><span class="rule-count">20 RULES</span></div><h3>Python</h3><p>Framework-aware checks across common database, command, path, template, web and cryptographic patterns.</p><div class="frameworks"><span>Flask</span><span>Django</span><span>FastAPI</span><span>Starlette</span></div></article>
-          <article class="language-card"><div class="language-card-top"><span class="lang-mark js">JS</span><span class="rule-count">6 RULES</span></div><h3>JavaScript / TypeScript</h3><p>Targeted taint and configuration rules for request, shell, DOM, redirect and database flows.</p><div class="frameworks"><span>Node.js</span><span>Express</span><span>DOM</span></div></article>
-          <article class="language-card"><div class="language-card-top"><span class="lang-mark java">J</span><span class="rule-count">7 RULES</span></div><h3>Java</h3><p>Focused checks for command execution, JDBC query construction, deserialization, XML, trust and redirects.</p><div class="frameworks"><span>Servlet</span><span>Spring</span><span>JDBC</span></div></article>
-          <article class="language-card"><div class="language-card-top"><span class="lang-mark go">Go</span><span class="rule-count">7 RULES</span></div><h3>Go</h3><p>Checks for shell execution, SQL, TLS configuration, filesystem paths, weak hashes and server timeouts.</p><div class="frameworks"><span>net/http</span><span>database/sql</span><span>os/exec</span></div></article>
+          <article class="language-card">
+            <div class="language-card-top"><span class="language-icon python-icon">Py</span><span class="rule-count">20 RULES</span></div>
+            <h3>Python</h3>
+            <p>Framework-aware checks for database, command, path, template, web and cryptographic patterns.</p>
+            <div class="frameworks"><span>Flask</span><span>Django</span><span>FastAPI</span><span>Starlette</span></div>
+          </article>
+          <article class="language-card">
+            <div class="language-card-top"><span class="language-icon javascript-icon">JS</span><span class="rule-count">6 RULES</span></div>
+            <h3>JavaScript / TypeScript</h3>
+            <p>Targeted taint and configuration checks for request, shell, DOM, redirect and database flows.</p>
+            <div class="frameworks"><span>Node.js</span><span>Express</span><span>DOM</span></div>
+          </article>
+          <article class="language-card">
+            <div class="language-card-top"><span class="language-icon java-icon">J</span><span class="rule-count">7 RULES</span></div>
+            <h3>Java</h3>
+            <p>Focused checks for command execution, JDBC, deserialization, XML, trust and redirect patterns.</p>
+            <div class="frameworks"><span>Servlet</span><span>Spring</span><span>JDBC</span></div>
+          </article>
+          <article class="language-card">
+            <div class="language-card-top"><span class="language-icon go-icon">Go</span><span class="rule-count">7 RULES</span></div>
+            <h3>Go</h3>
+            <p>Checks for shell execution, SQL, TLS configuration, filesystem paths, weak hashes and server timeouts.</p>
+            <div class="frameworks"><span>net/http</span><span>database/sql</span><span>os/exec</span></div>
+          </article>
         </div>
         <p class="coverage-note"><span aria-hidden="true">i</span> A clean scan means enabled rules did not match. It is not proof that an application is secure.</p>
       </div>
     </section>
 
-    <section class="section wrap" id="copilot" aria-labelledby="copilot-title">
-      <div class="section-heading">
-        <div><p class="eyebrow">AI ASSISTANCE, WITH CONTROL</p><h2 id="copilot-title">Copilot helps you inspect.<br>You decide what changes.</h2></div>
-        <p>BATATS exposes bounded, read-only security tools to GitHub Copilot Agent Mode, then keeps its separate AI fix lifecycle behind explicit consent and review.</p>
-      </div>
-      <div class="copilot-layout">
-        <div class="copilot-panel">
-          <div class="panel-kicker">COPILOT AGENT TOOLS</div>
-          <div class="tool-row"><span class="tool-number">01</span><div><b>Scan the active supported file</b><small>Uses the matching local SAST pack for Python, JavaScript/TypeScript, Java or Go.</small></div><span class="tool-state">READ ONLY</span></div>
-          <div class="tool-row"><span class="tool-number">02</span><div><b>Scan the workspace</b><small>Stages language results and commits them together only after all required scans succeed.</small></div><span class="tool-state">READ ONLY</span></div>
-          <div class="tool-row"><span class="tool-number">03</span><div><b>List findings and inspect coverage</b><small>Returns finding metadata and the rule coverage supported by the installed packs.</small></div><span class="tool-state">METADATA</span></div>
-          <div class="tool-row"><span class="tool-number">04</span><div><b>Review confirmed source context</b><small>Revalidates the finding and returns only a bounded, best-effort-redacted excerpt after separate confirmation.</small></div><span class="tool-state">CONSENT</span></div>
+    <section class="copilot-section" id="copilot" aria-labelledby="copilot-title">
+      <div class="wrap">
+        <div class="section-heading section-heading-light">
+          <div>
+            <p class="eyebrow">AI THAT KNOWS ITS BOUNDARIES</p>
+            <h2 id="copilot-title">Ask better questions.<br>Stay in charge of answers.</h2>
+          </div>
+          <p>BATATS exposes bounded, read-only security tools to GitHub Copilot Agent Mode. AI explanations and proposed fixes remain separate, consent-driven workflows.</p>
         </div>
-        <div class="copilot-copy">
-          <div class="copilot-callout"><span class="callout-mark" aria-hidden="true">AI</span><div><b>AI Security Copilot</b><p>Get a structured explanation of root cause, attacker-controlled input, exploitation preconditions, conditional impact and framework-specific alternatives.</p></div></div>
-          <h3>A reviewed patch lifecycle</h3>
-          <ol class="lifecycle">
-            <li><span>01</span><b>Understand</b><small>Ground the explanation in a selected finding.</small></li>
-            <li><span>02</span><b>Propose</b><small>Request a narrow, language-aware fix suggestion.</small></li>
-            <li><span>03</span><b>Validate</b><small>Parse the complete candidate with its language syntax adapter.</small></li>
-            <li><span>04</span><b>Approve</b><small>Inspect the diff and explicitly approve the exact edit.</small></li>
-            <li><span>05</span><b>Verify</b><small>Rerun the matching SAST pack; guarded rollback handles regressions.</small></li>
-          </ol>
-          <p class="fine-print">Syntax validation is not type checking, project compilation, behavioral testing or proof of security. AI-generated code and commands are never executed.</p>
+        <div class="copilot-grid">
+          <div class="copilot-console">
+            <div class="console-top"><span class="console-lights"><i></i><i></i><i></i></span><span>BATATS / COPILOT TOOLS</span><span class="console-readonly">READ ONLY</span></div>
+            <div class="console-tool"><span>01</span><div><b>Scan current file</b><small>Use the matching local language pack.</small></div><span class="console-check">✓</span></div>
+            <div class="console-tool"><span>02</span><div><b>Scan workspace</b><small>Collect results only after required scans succeed.</small></div><span class="console-check">✓</span></div>
+            <div class="console-tool"><span>03</span><div><b>List findings and coverage</b><small>Return finding metadata and supported rules.</small></div><span class="console-check">✓</span></div>
+            <div class="console-tool"><span>04</span><div><b>Review source context</b><small>Revalidate the finding and request separate consent.</small></div><span class="console-consent">CONSENT</span></div>
+            <div class="console-foot"><span class="console-lock" aria-hidden="true">⌑</span> Tools do not edit files or execute workspace code.</div>
+          </div>
+          <div class="copilot-explainer">
+            <div class="ai-label"><span>AI</span><div><b>AI Security Copilot</b><small>Explanations grounded in selected findings</small></div></div>
+            <h3>A fix is a proposal, not an instruction.</h3>
+            <p>Understand the root cause and exploitation preconditions, request a narrow change, then inspect the exact diff before anything is applied.</p>
+            <div class="fix-flow">
+              <div><span>01</span><b>Understand</b><small>Explain the selected finding.</small></div>
+              <div><span>02</span><b>Propose</b><small>Generate a focused patch.</small></div>
+              <div><span>03</span><b>Validate</b><small>Run language syntax validation.</small></div>
+              <div><span>04</span><b>Approve</b><small>You must explicitly approve the exact edit.</small></div>
+              <div><span>05</span><b>Verify</b><small>Re-run matching SAST and guard rollback.</small></div>
+            </div>
+            <p class="copilot-note">Syntax validation is not type checking, compilation, behavioral testing or proof of security. AI-generated code and commands are never executed.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -166,34 +216,58 @@
     <section class="trust-section" id="trust" aria-labelledby="trust-title">
       <div class="wrap">
         <div class="section-heading">
-          <div><p class="eyebrow">TRUST IS A PRODUCT FEATURE</p><h2 id="trust-title">Clear boundaries.<br>No silent sharing.</h2></div>
-          <p>Local analysis and optional network-assisted features are separate. BATATS asks before sending source excerpts or dependency coordinates outside the editor.</p>
+          <div>
+            <p class="eyebrow">PRIVACY IS PART OF THE DESIGN</p>
+            <h2 id="trust-title">Clear boundaries.<br>No silent sharing.</h2>
+          </div>
+          <p>Local checks and network-assisted features are separated. BATATS asks before sending source excerpts or dependency coordinates outside the editor.</p>
         </div>
         <div class="trust-grid">
-          <article><span class="trust-index">01</span><h3>Local by default</h3><p>Local SAST, Secret Detection and infrastructure checks do not upload workspace source code.</p></article>
-          <article><span class="trust-index">02</span><h3>Consent for network requests</h3><p>AI context and OSV checks require separate user confirmation. OSV receives supported package names, ecosystems and exact versions.</p></article>
-          <article><span class="trust-index">03</span><h3>Keys stay protected</h3><p>Groq and OpenRouter credentials are stored in VS Code SecretStorage, not settings or exported reports.</p></article>
-          <article><span class="trust-index">04</span><h3>Developer stays in charge</h3><p>No automatic provider failover, no automatic patch application and no execution of model-generated code or commands.</p></article>
+          <article><span class="trust-number">01</span><h3>Local by default</h3><p>Local SAST, Secret Detection and infrastructure checks do not upload workspace source code.</p></article>
+          <article><span class="trust-number">02</span><h3>Consent for connections</h3><p>AI context and OSV checks require separate confirmation. OSV receives supported package names, ecosystems and exact versions.</p></article>
+          <article><span class="trust-number">03</span><h3>Protected credentials</h3><p>Groq and OpenRouter keys are stored in VS Code SecretStorage, not settings or exported reports.</p></article>
+          <article><span class="trust-number">04</span><h3>You approve the change</h3><p>No automatic provider failover, automatic patch application or execution of model-generated code and commands.</p></article>
         </div>
-        <div class="provider-strip"><span>OPTIONAL AI PROVIDERS</span><b>Groq</b><i></i><b>OpenRouter</b><span class="provider-note">Select and configure a provider in VS Code</span></div>
+        <div class="provider-row"><span>OPTIONAL AI PROVIDERS</span><b>Groq</b><i></i><b>OpenRouter</b><small>Choose and configure a provider inside VS Code.</small></div>
       </div>
     </section>
 
-    <section class="release-section">
-      <div class="wrap release-inner">
-        <div><p class="eyebrow">BATATS V<span data-version>2.0.0</span></p><h2>Make security part<br>of every change.</h2><p>Start with local detection. Bring AI into the loop only when you choose.</p></div>
-        <div class="release-actions"><a class="button button-dark" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Download the VSIX <span aria-hidden="true">↓</span></a><a class="release-link" data-release href="https://github.com/abdelrahmanelharouny/Batats/releases/tag/v2.0.0">Read V<span data-version>2.0.0</span> release notes <span aria-hidden="true">↗</span></a><small>In VS Code: Extensions → Install from VSIX…</small></div>
+    <section class="install-section" id="install" aria-labelledby="install-title">
+      <div class="wrap install-grid">
+        <div class="install-copy">
+          <p class="eyebrow">GET STARTED IN YOUR EDITOR</p>
+          <h2 id="install-title">A clearer view<br>starts with one scan.</h2>
+          <p>Install the VSIX, open a workspace and run BATATS where you already write code.</p>
+          <a class="button button-primary" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Download BATATS <span aria-hidden="true">↓</span></a>
+          <p class="install-requirement">Requirement: Semgrep must be available on PATH or configured under BATATS → Semgrep Path.</p>
+        </div>
+        <ol class="install-steps">
+          <li><span>01</span><div><b>Download the VSIX</b><small>Get the latest BATATS extension package.</small></div></li>
+          <li><span>02</span><div><b>Install in VS Code</b><small>Open Extensions → menu → Install from VSIX…</small></div></li>
+          <li><span>03</span><div><b>Run your first scan</b><small>Open a project and run “BATATS: Scan Workspace”.</small></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <div class="wrap final-cta-inner">
+        <div><p class="eyebrow">BATATS V<span data-version>2.0.0</span></p><h2>Build boldly.<br>Review carefully.</h2><p>Useful security feedback, right where the code lives.</p></div>
+        <div class="final-cta-actions">
+          <a class="button button-light" data-download href="https://github.com/abdelrahmanelharouny/Batats/releases/latest/download/BATATS.vsix">Get the VSIX <span aria-hidden="true">↓</span></a>
+          <a class="final-release" data-release href="https://github.com/abdelrahmanelharouny/Batats/releases/tag/v2.0.0">Read V<span data-version>2.0.0</span> release notes <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
+  <footer class="site-footer">
     <div class="wrap footer-inner">
-      <a class="brand footer-brand" href="#top"><img src="/assets/batats-mark.svg" alt="" width="30" height="30"><span>BATATS<span class="brand-dot">.</span></span></a>
-      <span>Detect. Understand. Review. Verify.</span>
-      <div><a href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noopener noreferrer">Source code</a><span>·</span><span>V<span data-version>2.0.0</span></span></div>
+      <a class="brand footer-brand" href="#top"><img src="/assets/batats-mark.svg" alt="" width="34" height="34"><span class="brand-name">BATATS<span class="brand-period">.</span></span></a>
+      <span class="footer-motto">Detect. Understand. Review. Verify.</span>
+      <div class="footer-links"><a href="https://github.com/abdelrahmanelharouny/Batats" target="_blank" rel="noopener noreferrer">Source code</a><span>·</span><span>V<span data-version>2.0.0</span></span></div>
     </div>
   </footer>
+
   <script src="/site-config.js"></script>
   <script src="/script.js"></script>
 </body>
