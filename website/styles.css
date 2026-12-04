@@ -23,7 +23,7 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 92px; }
 body {
-  margin: 0; min-width: 320px; overflow-x: hidden; background: var(--paper);
+  margin: 0; min-width: 320px; overflow-x: hidden; position: relative; isolation: isolate; background: var(--paper);
   color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased;
 }
 body::before {
@@ -276,7 +276,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid #80a94e; outline-offs
   .trust-grid { grid-template-columns: repeat(2, 1fr); }
   .install-grid { grid-template-columns: 1fr; gap: 34px; }
 }
-@media (max-width: 560px) {
+@media (max-width: 650px) {
   html { scroll-padding-top: 76px; }
   .wrap { width: min(100% - 32px, 1160px); }
   .brand img { width: 36px; height: 36px; }
@@ -308,7 +308,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid #80a94e; outline-offs
   .preview-languages > span { gap: 4px; font-size: 6px; }
   .language-badge { width: 16px; height: 16px; font-size: 6px; }
   .preview-footer { margin-top: 8px; padding-top: 7px; font-size: 6px; }
-  .visual-note { left: 10px; bottom: 12px; padding: 8px; gap: 6px; }
+  .visual-note { display: none; }
   .note-shield { width: 21px; height: 21px; }
   .visual-note b { font-size: 7px; }
   .visual-note small { font-size: 6px; }
