@@ -10,7 +10,8 @@ Harden V2's existing capabilities so a scan is only reported as complete when it
 - Python SAST has an independent enable/disable setting and participates in the unified enabled-pack workspace scan.
 - The primary workspace scan runs Python SAST, JavaScript/TypeScript, Java and Go SAST, local secret detection and infrastructure checks when enabled.
 - The unified scan records each pack's status, file count and failure reason. Disabled packs and SCA (which requires separate consent) are explicit skipped entries.
-- The dashboard signal is unavailable after one-pack scans or incomplete aggregate scans. It only counts findings belonging to packs completed in the most recent unified scan; it is a rule-weighted indicator, not a probability or security certification.
+- The dashboard signal is unavailable after one-pack scans, incomplete aggregate scans, or while known files are pending re-scan. It only counts findings belonging to packs completed in the most recent unified scan; it is a rule-weighted indicator, not a probability or security certification.
+- File creation and rename events are recorded as pending changes. Rename events remove the old path's findings and queue the new path for re-scan.
 - AI fix generation requires a saved source file, re-runs the matching SAST scanner, confirms the selected finding still exists, and only then requests consent to transmit source context.
 - AI fix selection and source context use Semgrep start/end columns rather than replacing an entire line.
 - Docker analysis evaluates the effective USER in the final build stage and recognizes root and UID 0, including UID/GID forms.

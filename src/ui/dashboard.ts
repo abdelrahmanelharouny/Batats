@@ -165,7 +165,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		}
 		// This rule-weighted indicator only reflects packs completed in the latest unified scan.
 		// It is not a probability or a security certification.
-		const score = scan?.unified === true && scan.status === 'complete'
+		const hasUnscannedChanges = this.store.changedFiles().length > 0;
+		const score = scan?.unified === true && scan.status === 'complete' && !hasUnscannedChanges
 			? Math.max(0, 100 - scoredCounts.ERROR * 15 - scoredCounts.WARNING * 6 - scoredCounts.INFO * 2)
 			: null;
 		return {
@@ -333,7 +334,7 @@ function renderOverview() {
   + '<div class="metric"><strong class="info">' + snapshot.counts.INFO + '</strong><span>Information</span></div>'
   + '<div class="metric"><strong>+' + snapshot.delta.added + ' / −' + snapshot.delta.resolved + '</strong><span>New / resolved since previous scan</span></div>'
   + '</div>'
-  + '<div class="score"><div><strong>Enabled-pack signal · heuristic</strong><p>Available only after a complete unified workspace scan. Not a probability or security certification.</p></div><strong>' + score + '</strong></div>'
+  + '<div class="score"><div><strong>Enabled-pack signal · heuristic</strong><p>Available only after a complete unified scan with no pending file changes. Not a probability or security certification.</p></div><strong>' + score + '</strong></div>'
   + '<div class="section-title">Last scan</div><div class="scan-info">' + scanDetails + '</div>'
   + '<div class="section-title">Recent scans</div><div class="scan-info">' + recentHtml + '</div>'
   + '<div class="section-title">Findings by category</div><div class="chips">' + categoryHtml + '</div>';

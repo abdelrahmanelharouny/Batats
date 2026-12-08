@@ -79,6 +79,16 @@ export function activate(context: vscode.ExtensionContext): void {
 	);
 
 	context.subscriptions.push(
+		vscode.workspace.onDidCreateFiles((event) => {
+			event.files.forEach((uri) => store.markChanged(uri));
+		}),
+		vscode.workspace.onDidRenameFiles((event) => {
+			event.files.forEach(({ oldUri, newUri }) => {
+				store.removeMissingFile(oldUri);
+				diagnostics.delete(oldUri);
+				store.markChanged(newUri);
+			});
+		}),
 		vscode.workspace.onDidDeleteFiles((event) => {
 			event.files.forEach((uri) => {
 				store.removeMissingFile(uri);
@@ -635,13 +645,13 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 
 		store.recordUnifiedScan(startedAt, outcomes);
 		const failed = outcomes.filter((result) => result.status === 'failed');
-		if (failed.length) {
-			void vscode.window.showWarningMessage('BATATS: Unified workspace scan completed with incomplete packs: ' + failed.map((item) => item.packId).join(', ') + '. Previous results for failed packs were preserved.');
+		if (failed.length || outcomes.every((result) => result.status !== 'complete')) {
+			const detail = failed.length
+				? 'Incomplete packs: ' + failed.map((item) => item.packId).join(', ') + '. Previous successful results were preserved.'
+				: 'No enabled local security pack completed.';
+			void vscode.window.showWarningMessage('BATATS: Unified workspace scan is incomplete. ' + detail + ' The dashboard signal is unavailable.');
 		} else {
 			void vscode.window.showInformationMessage('BATATS: Unified workspace scan completed. Enabled local packs were checked; SCA remains a separate consent-gated scan.');
-		}
-		if (outcomes.every((result) => result.status !== 'complete')) {
-			void vscode.window.showWarningMessage('BATATS: No enabled local security pack completed. The dashboard signal score is unavailable.');
 		}
 	};
 
