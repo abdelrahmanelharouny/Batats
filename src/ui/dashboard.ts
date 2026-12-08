@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import * as vscode from 'vscode';
-import { StoredFinding, FindingsStore } from '../findings/findingsStore';
+import { StoredFinding, FindingsStore, PackScanOutcome } from '../findings/findingsStore';
 import { findingFingerprint } from '../findings/findingIdentity';
 
 interface SuppressionRecord {
@@ -82,7 +82,7 @@ interface DashboardSnapshot {
 	total: number;
 	score: number | null;
 	delta: { added: number; resolved: number };
-	scan?: { scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number; error?: string };
+	scan?: { scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number; error?: string; unified?: boolean; packResults?: PackScanOutcome[] };
 	suppressionCount: number;
 	changedFiles: number;
 	recentScans: Array<{ scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number }>;
@@ -156,9 +156,18 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			};
 		});
 		const scan = this.store.lastScan;
-		// Rule-weighted signal only: never a probability or a claim that the project is secure.
-		const score = scan?.status === 'complete' && scan.scope === 'workspace' && !scan.packId
-			? Math.max(0, 100 - counts.ERROR * 15 - counts.WARNING * 6 - counts.INFO * 2)
+		const completedPackIds = new Set(
+			(scan?.packResults ?? []).filter((result) => result.status === 'complete').map((result) => result.packId),
+		);
+		const scoredCounts = { ERROR: 0, WARNING: 0, INFO: 0 };
+		for (const finding of findings) {
+			if (completedPackIds.has(finding.packId ?? 'python-sast')) { scoredCounts[finding.severity]++; }
+		}
+		// This rule-weighted indicator only reflects packs completed in the latest unified scan.
+		// It is not a probability or a security certification.
+		const hasUnscannedChanges = this.store.changedFiles().length > 0;
+		const score = scan?.unified === true && scan.status === 'complete' && !hasUnscannedChanges
+			? Math.max(0, 100 - scoredCounts.ERROR * 15 - scoredCounts.WARNING * 6 - scoredCounts.INFO * 2)
 			: null;
 		return {
 			findings: items,
@@ -198,7 +207,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		try {
 			if (message.action === 'refresh') { this.refresh(); return; }
 			const commandMap: Record<string, string> = {
-				scanWorkspace: 'batats.scanWorkspace',
+				scanWorkspace: 'batats.scanSecurityPacks',
 				scanCurrentFile: 'batats.scanCurrentFile',
 				scanFolder: 'batats.scanFolder',
 				rescanChangedFiles: 'batats.rescanChangedFiles',
@@ -306,6 +315,7 @@ function renderOverview() {
     + '<br>Started ' + esc(new Date(scan.startedAt).toLocaleString())
     + (scan.status === 'running' ? '<br>Progress: ' + (scan.completedFiles ?? 0) + ' / ' + scan.filesScanned + (scan.currentTarget ? ' · ' + esc(scan.currentTarget) : '') + ' · Potato patrol active' : '')
     + (scan.completedAt ? '<br>Finished ' + esc(new Date(scan.completedAt).toLocaleString()) : '')
+    + (scan.packResults?.length ? '<br>Pack status: ' + esc(scan.packResults.map((item) => item.packId + ' = ' + item.status).join(' · ')) : '')
     + (scan.error ? '<br>' + esc(scan.error) : '')
   : 'No scan recorded yet. Run a local scan to populate this dashboard.';
  const recentHtml = snapshot.recentScans.length
@@ -324,7 +334,7 @@ function renderOverview() {
   + '<div class="metric"><strong class="info">' + snapshot.counts.INFO + '</strong><span>Information</span></div>'
   + '<div class="metric"><strong>+' + snapshot.delta.added + ' / −' + snapshot.delta.resolved + '</strong><span>New / resolved since previous scan</span></div>'
   + '</div>'
-  + '<div class="score"><div><strong>Security score · heuristic</strong><p>100 − (Errors × 15) − (Warnings × 6) − (Info × 2)</p></div><strong>' + score + '</strong></div>'
+  + '<div class="score"><div><strong>Enabled-pack signal · heuristic</strong><p>Available only after a complete unified scan with no pending file changes. Not a probability or security certification.</p></div><strong>' + score + '</strong></div>'
   + '<div class="section-title">Last scan</div><div class="scan-info">' + scanDetails + '</div>'
   + '<div class="section-title">Recent scans</div><div class="scan-info">' + recentHtml + '</div>'
   + '<div class="section-title">Findings by category</div><div class="chips">' + categoryHtml + '</div>';
@@ -354,7 +364,7 @@ function renderFindings() {
   $('findings').innerHTML = '<div class="empty"><img src="' + esc(document.querySelector('header img').src) + '" alt=""><strong>'
    + (snapshot.total ? 'No findings match these filters' : 'No security findings yet')
    + '</strong><span class="muted">'
-   + (snapshot.total ? 'Try clearing a filter or search term.' : 'Run a scan to review the Python workspace.')
+   + (snapshot.total ? 'Try clearing a filter or search term.' : 'Run a unified scan to review the enabled workspace packs.')
    + '</span></div>';
   return;
  }

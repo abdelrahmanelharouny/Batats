@@ -14,7 +14,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 - Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
 - Inspect exact-pinned PyPI and npm dependencies in requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json against OSV after explicit consent.
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
-- Enable or disable Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
+- Enable or disable Python, Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
 - Search, filter by analysis mode and confidence, group by severity/category/file/CWE, inspect source-to-sink evidence, and manage workspace-persistent suppression notes.
 - Use Code Actions and CodeLens across Python, JavaScript/TypeScript, Java and Go to explain findings, open details, or propose language-specific secure fixes.
@@ -34,11 +34,11 @@ BATATS separates local Semgrep detection from advisory AI analysis. The model ex
 
 The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report** across Python, JavaScript, TypeScript, Java and Go. BATATS validates the complete proposed document with a language-specific syntax adapter (isolated Python AST, the bundled TypeScript parser, the JDK compiler front end in parse-only mode, or gofmt), rechecks the document version, shows a diff, and applies only after explicit developer approval. It then reruns the matching local Semgrep pack and compares finding fingerprints; unresolved or regressed fixes trigger guarded rollback that never overwrites newer developer edits. These validators check syntax only, not types, project semantics, runtime behavior or security. BATATS never runs AI-generated code or shell commands and never applies a patch automatically.
 
-The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR − 6 × WARNING − 2 × INFO), shown only after a full workspace scan. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md), [Multi-Language Fix Engine](docs/MULTI_LANGUAGE_FIX_ENGINE.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
+The dashboard's rule-weighted signal (100 − 15 × ERROR − 6 × WARNING − 2 × INFO) is shown only after a complete unified scan with no pending file changes. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md), [Multi-Language Fix Engine](docs/MULTI_LANGUAGE_FIX_ENGINE.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
 
 ## Setup
 
-Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Open a workspace, then run **BATATS: Scan Current File**, **BATATS: Scan Workspace**, or **BATATS: Scan Enabled Security Packs**. SCA is a separate opt-in network query because it sends package coordinates to OSV after a confirmation dialog.
+Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Run **BATATS: Check Semgrep Installation** to verify the executable and compare its version with the tested CI baseline. Open a workspace, then run **BATATS: Scan Current File**, **BATATS: Scan Python Workspace**, or **BATATS: Scan All Enabled Workspace Packs**. SCA is a separate opt-in network query because it sends package coordinates to OSV after a confirmation dialog.
 
 Workspace scans exclude `.git`, dependency folders, virtual environments, caches, and common build outputs by default. Adjust **BATATS › Exclude** for project-specific generated folders.
 
@@ -61,6 +61,8 @@ SCA accepts exact-pinned versions only. Network checks send package name, ecosys
 BATATS exports JSON, Markdown, self-contained HTML, and SARIF 2.1.0. Save a local baseline to Workspace State and compare new/resolved findings by stable fingerprint. Save Historical Security Reports writes four timestamped formats under .batats/reports, which is excluded from default scanning. The GitHub Actions Security Gate keeps SARIF workflow artifacts for 90 days.
 
 The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep with dataflow-trace output requested plus JavaScript/TypeScript and Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
+
+**Unified workspace coverage:** **BATATS: Scan All Enabled Workspace Packs** runs Python SAST, JavaScript/TypeScript, Java and Go SAST, local secret detection and infrastructure checks. Before scanning, BATATS asks to save supported open files so disk-based scanners do not analyze stale buffers. Each pack reports its own completion state; incomplete runs do not count as successful aggregate coverage. Updating one pack alone does not clear a file's pending-freshness state; all enabled applicable local packs must complete, and manifests stay pending until a successful consented SCA query when SCA is enabled. SCA remains a separate explicit-consent OSV action. The Dashboard's rule-weighted signal is shown only after a completed unified scan with no pending file changes, only counts findings from packs completed in that scan, and is not a probability or security certification. Python SAST can be controlled independently through `batats.securityPacks.python.enabled`.
 
 The dependency-free policy gate can also be run directly:
 
@@ -99,7 +101,7 @@ npm run test:rules
 npm run test:security-packs
 ```
 
-The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. `test:rules` is the Python Semgrep regression test; `test:security-packs` validates the JavaScript/TypeScript, Java and Go rule packs, expected dataflow evidence and secure fixtures. Both require Semgrep.
+The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. Workspace enumeration uses a one-result sentinel above the configured file limit and refuses to commit partial results. OSV requests use a configurable bounded timeout. `test:rules` is the Python Semgrep regression test; `test:security-packs` validates the JavaScript/TypeScript, Java and Go rule packs, expected dataflow evidence and secure fixtures. Both require Semgrep.
 
 ## Limitations
 
@@ -119,6 +121,10 @@ Copilot Agent Mode scans the four shipped SAST languages with their matching loc
 
 CI validates all 40 shipped Semgrep rules and their severity, CWE, confidence, remediation and taint source/sink metadata. The VSIX release workflow runs compilation, lint, extension-host tests, the complete language regression suite, SARIF policy tests and release-readiness checks before packaging. See [V2 Acceptance](docs/V2_ACCEPTANCE.md) for the exact release boundary.
 
+
+## Phase 13 — Reliability, Coverage & Security Assurance
+
+Phase 13 hardens workspace coverage, scan completeness, pack freshness, AI fix validation, infrastructure rule accuracy, OSV request reliability and report version metadata. See [Phase 13 acceptance](docs/PHASE_13_ACCEPTANCE.md) and [Security Policy](SECURITY.md).
 
 ## BATATS V2.0.0 release
 

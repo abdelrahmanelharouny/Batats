@@ -42,7 +42,8 @@
     "onCommand:batats.saveHistoricalReport",
     "onCommand:batats.openReportHistory",
     "onCommand:batats.scanJava",
-    "onCommand:batats.scanGo"
+    "onCommand:batats.scanGo",
+    "onCommand:batats.checkSemgrepEnvironment"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -53,7 +54,7 @@
       },
       {
         "command": "batats.scanWorkspace",
-        "title": "BATATS: Scan Workspace"
+        "title": "BATATS: Scan Python Workspace"
       },
       {
         "command": "batats.refreshFindings",
@@ -133,7 +134,7 @@
       },
       {
         "command": "batats.scanFolder",
-        "title": "BATATS: Scan Folder"
+        "title": "BATATS: Scan Python Folder"
       },
       {
         "command": "batats.scanUsingProfile",
@@ -153,7 +154,7 @@
       },
       {
         "command": "batats.scanSecurityPacks",
-        "title": "BATATS: Scan Enabled Security Packs"
+        "title": "BATATS: Scan All Enabled Workspace Packs"
       },
       {
         "command": "batats.scanSecrets",
@@ -198,6 +199,10 @@
       {
         "command": "batats.scanGo",
         "title": "BATATS: Scan Go Security"
+      },
+      {
+        "command": "batats.checkSemgrepEnvironment",
+        "title": "BATATS: Check Semgrep Installation"
       }
     ],
     "configuration": {
@@ -363,6 +368,18 @@
           "minimum": 1000,
           "maximum": 30000,
           "description": "Maximum time in milliseconds allowed for language-specific AI fix syntax validation."
+        },
+        "batats.securityPacks.python.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the Python Semgrep security pack during individual and unified workspace scans."
+        },
+        "batats.securityPacks.sca.requestTimeoutMs": {
+          "type": "integer",
+          "default": 15000,
+          "minimum": 100,
+          "maximum": 60000,
+          "description": "Maximum time in milliseconds for each OSV API request, including response body processing."
         }
       }
     },

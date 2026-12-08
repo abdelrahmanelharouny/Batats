@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { AiService, redactSecrets } from './ai/aiService';
 import { runAiProviderWorkflowTest } from './ai/workflowTest';
 import { findingToDiagnostic } from './diagnostics';
-import { FindingsStore, StoredFinding } from './findings/findingsStore';
+import { FindingsStore, PackScanOutcome, StoredFinding } from './findings/findingsStore';
 import { FindingNode, FindingsTreeProvider } from './findings/findingsTree';
 import {
 	applyFixProposal,
@@ -21,7 +21,7 @@ import { resolveFixLanguage } from './fixes/languageAdapters';
 import { createReport, createHtmlReport, exportReport } from './reports/reportService';
 import { createSarifLog } from './reports/sarifService';
 import { SecurityBaselineStore } from './reports/baselineService';
-import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
+import { getSemgrepVersion, isSemgrepVersionAtLeast, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError, TESTED_SEMGREP_BASELINE } from './scanner/semgrepScanner';
 import { registerCopilotTools } from './copilot/copilotTools';
 import { DashboardViewProvider } from './ui/dashboard';
 import { BatatsCodeActionProvider, BatatsCodeLensProvider } from './ui/codeActions';
@@ -29,6 +29,7 @@ import { SECURITY_PACKS, isSecurityPackEnabled, SecurityPackId } from './securit
 import { scanSecrets } from './security/secretsScanner';
 import { isInfrastructureFile, scanInfrastructure } from './security/infrastructureScanner';
 import { DependencyRecord, parseDependencyManifest, queryOsv } from './security/scaScanner';
+import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -60,6 +61,44 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.languages.registerCodeLensProvider(['python', 'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'java', 'go'].map((language) => ({ language, scheme: 'file' })), codeLenses),
 	);
 
+	const securityRelevantExtensions = new Set([
+		'.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts',
+		'.java', '.go', '.json', '.yaml', '.yml', '.toml', '.ini', '.cfg',
+		'.conf', '.properties', '.tf', '.tfvars', '.sh', '.ps1', '.xml',
+		'.gradle', '.txt',
+	]);
+	const isSecurityRelevantFile = (uri: vscode.Uri): boolean => {
+		const fileName = path.basename(uri.fsPath).toLowerCase();
+		return securityRelevantExtensions.has(path.extname(uri.fsPath).toLowerCase())
+			|| fileName.startsWith('.env')
+			|| fileName.startsWith('dockerfile')
+			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json'].includes(fileName);
+	};
+
+	const ensureSavedSecurityDocuments = async (): Promise<boolean> => {
+		const dirtyDocuments = vscode.workspace.textDocuments.filter((document) =>
+			document.isDirty
+			&& document.uri.scheme === 'file'
+			&& Boolean(vscode.workspace.getWorkspaceFolder(document.uri))
+			&& isSecurityRelevantFile(document.uri),
+		);
+		if (dirtyDocuments.length === 0) { return true; }
+		const choice = await vscode.window.showWarningMessage(
+			'BATATS scans the saved workspace state. ' + dirtyDocuments.length
+			+ ' supported open file(s) have unsaved changes. Save them before scanning?',
+			{ modal: true },
+			'Save and Continue',
+		);
+		if (choice !== 'Save and Continue') { return false; }
+		for (const document of dirtyDocuments) {
+			if (!(await document.save())) {
+				void vscode.window.showErrorMessage('BATATS: A supported file could not be saved. The scan was cancelled to avoid stale results.');
+				return false;
+			}
+		}
+		return true;
+	};
+
 	const updateStatus = () => {
 		const counts = store.counts();
 		const total = counts.ERROR + counts.WARNING + counts.INFO;
@@ -78,6 +117,16 @@ export function activate(context: vscode.ExtensionContext): void {
 	);
 
 	context.subscriptions.push(
+		vscode.workspace.onDidCreateFiles((event) => {
+			event.files.filter(isSecurityRelevantFile).forEach((uri) => store.markChanged(uri));
+		}),
+		vscode.workspace.onDidRenameFiles((event) => {
+			event.files.forEach(({ oldUri, newUri }) => {
+				store.removeMissingFile(oldUri);
+				diagnostics.delete(oldUri);
+				if (isSecurityRelevantFile(newUri)) { store.markChanged(newUri); }
+			});
+		}),
 		vscode.workspace.onDidDeleteFiles((event) => {
 			event.files.forEach((uri) => {
 				store.removeMissingFile(uri);
@@ -110,17 +159,15 @@ export function activate(context: vscode.ExtensionContext): void {
 		const excludeGlob = excludes.length ? '{' + excludes.join(',') + '}' : undefined;
 		const configuredLimit = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFiles', 5000);
 		const maxFiles = Math.max(100, Math.min(20000, Number.isFinite(configuredLimit) ? Math.floor(configuredLimit) : 5000));
+		const searchLimit = searchLimitWithSentinel(maxFiles);
 		const found = await Promise.all(patterns.flatMap((pattern) =>
-			folders.map((folder) => vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob, maxFiles)),
+			folders.map((folder) => vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob, searchLimit)),
 		));
 		const unique = new Map<string, vscode.Uri>();
 		for (const group of found) {
 			for (const uri of group) { unique.set(uri.toString(), uri); }
 		}
-		if (unique.size > maxFiles) {
-			throw new Error('BATATS security scan found more than ' + maxFiles + ' files. Raise batats.securityPacks.maxFiles deliberately or narrow the workspace.');
-		}
-		return [...unique.values()];
+		return assertCompleteFileEnumeration([...unique.values()], maxFiles, 'workspace security-pack');
 	};
 
 	const refreshPackDiagnostics = async (uris: readonly vscode.Uri[]): Promise<void> => {
@@ -151,7 +198,17 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 		const folders = vscode.workspace.workspaceFolders ?? [];
 		if (folders.length === 0) { void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning security packs.'); return; }
-		const files = await findPackFiles(globs);
+		if (!(await ensureSavedSecurityDocuments())) { return; }
+		let files: vscode.Uri[];
+		try {
+			files = await findPackFiles(globs);
+		} catch (error) {
+			const detail = message(error);
+			const token = store.beginScan('workspace', 0, packId);
+			store.completeScan(token, { error: detail });
+			void vscode.window.showErrorMessage('BATATS: ' + detail);
+			return;
+		}
 		const previousUris = store.knownFileUris();
 		await vscode.window.withProgress(
 			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning ' + packId + ' pack…', cancellable: true },
@@ -216,16 +273,27 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 		const folders = vscode.workspace.workspaceFolders ?? [];
 		if (folders.length === 0) { void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning ' + label + '.'); return; }
+		if (!(await ensureSavedSecurityDocuments())) { return; }
 		const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
 		const excludeGlob = excludes.length ? '{' + excludes.join(',') + '}' : undefined;
 		const configuredMaxFiles = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFiles', 5000);
 		const maxFiles = Math.max(100, Math.min(20000, Number.isFinite(configuredMaxFiles) ? Math.floor(configuredMaxFiles) : 5000));
-		const filesByFolder = await Promise.all(folders.map(async (folder) => ({
-			folder,
-			files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob, maxFiles),
-		})));
-		const files = filesByFolder.flatMap((item) => item.files);
-		if (files.length > maxFiles) { void vscode.window.showErrorMessage('BATATS: ' + label + ' scan exceeds batats.securityPacks.maxFiles (' + maxFiles + '). Narrow the workspace or adjust the limit.'); return; }
+		let filesByFolder: Array<{ folder: { uri: vscode.Uri; name: string }; files: vscode.Uri[] }>;
+		let files: vscode.Uri[];
+		try {
+			const searchLimit = searchLimitWithSentinel(maxFiles);
+			filesByFolder = await Promise.all(folders.map(async (folder) => ({
+				folder,
+				files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), excludeGlob, searchLimit),
+			})));
+			files = assertCompleteFileEnumeration(filesByFolder.flatMap((item) => item.files), maxFiles, label + ' workspace');
+		} catch (error) {
+			const detail = message(error);
+			const token = store.beginScan('workspace', 0, packId);
+			store.completeScan(token, { error: detail });
+			void vscode.window.showErrorMessage('BATATS: ' + detail);
+			return;
+		}
 		const previousUris = store.knownFileUris();
 		await vscode.window.withProgress(
 			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Scanning ' + label + '…', cancellable: true },
@@ -295,6 +363,17 @@ export function activate(context: vscode.ExtensionContext): void {
 		'go', 'Go', '**/*.go', 'go-security.yml', ['.go'],
 	);
 
+	const isDependencyManifestFile = (uri: vscode.Uri): boolean => {
+		const fileName = path.basename(uri.fsPath).toLowerCase();
+		return fileName === 'requirements.txt'
+			|| fileName.endsWith('.requirements.txt')
+			|| fileName === 'package-lock.json'
+			|| fileName === 'npm-shrinkwrap.json'
+			|| fileName === 'pipfile.lock'
+			|| fileName === 'poetry.lock'
+			|| fileName === 'uv.lock';
+	};
+
 	const scanDependencyPack = async (): Promise<void> => {
 		try {
 		if (!packEnabled('sca')) {
@@ -305,9 +384,12 @@ export function activate(context: vscode.ExtensionContext): void {
 			void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning dependencies.');
 			return;
 		}
+		if (!(await ensureSavedSecurityDocuments())) { return; }
 		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock']);
+		const manifestRevisions = new Map<string, number | undefined>();
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
 		for (const uri of files) {
+			manifestRevisions.set(uri.toString(), store.changeRevision(uri));
 			const bytes = await vscode.workspace.fs.readFile(uri);
 			if (bytes.length > 2 * 1024 * 1024) { throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false)); }
 			const source = Buffer.from(bytes).toString('utf8');
@@ -324,6 +406,10 @@ export function activate(context: vscode.ExtensionContext): void {
 			for (const uri of files) { entries.set(uri.toString(), { uri, findings: [] }); }
 			store.replacePackResults('sca', entries, token);
 			store.completeScan(token);
+			for (const uri of files) {
+				const revision = manifestRevisions.get(uri.toString());
+				if (revision !== undefined) { store.clearChanged(uri, revision); }
+			}
 			void vscode.window.showInformationMessage('BATATS: No exact-pinned dependencies were found in supported manifests. Version ranges are not guessed.');
 			return;
 		}
@@ -343,7 +429,8 @@ export function activate(context: vscode.ExtensionContext): void {
 				const cancellation = progressToken.onCancellationRequested(() => controller.abort());
 				const token = store.beginScan('workspace', dependencies.length, 'sca');
 				try {
-					const findings = await queryOsv(dependencies, { signal: controller.signal });
+					const requestTimeoutMs = vscode.workspace.getConfiguration('batats.securityPacks.sca').get<number>('requestTimeoutMs', 15_000);
+					const findings = await queryOsv(dependencies, { signal: controller.signal, requestTimeoutMs });
 					const byManifest = new Map<string, SemgrepFinding[]>();
 					for (const finding of findings) {
 						const uri = vscode.Uri.file(finding.filePath ?? '');
@@ -358,6 +445,10 @@ export function activate(context: vscode.ExtensionContext): void {
 					}
 					if (!store.replacePackResults('sca', entries, token)) { return; }
 					await refreshPackDiagnostics([...previousUris, ...files]);
+					for (const uri of files) {
+						const revision = manifestRevisions.get(uri.toString());
+						if (revision !== undefined) { store.clearChanged(uri, revision); }
+					}
 					store.updateScanProgress(token, dependencies.length, 'OSV vulnerability query');
 					store.completeScan(token);
 					void vscode.window.showInformationMessage('BATATS: OSV checked ' + dependencies.length + ' exact dependency version(s) and reported ' + findings.length + ' known vulnerability finding(s).');
@@ -388,20 +479,15 @@ export function activate(context: vscode.ExtensionContext): void {
 		const isJavaScript = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'].includes(extension);
 		const isJava = extension === '.java';
 		const isGo = extension === '.go';
-		const isDependencyManifest = fileName === 'requirements.txt'
-			|| fileName.endsWith('.requirements.txt')
-			|| fileName === 'package-lock.json'
-			|| fileName === 'npm-shrinkwrap.json'
-			|| fileName === 'pipfile.lock'
-			|| fileName === 'poetry.lock'
-			|| fileName === 'uv.lock';
+		const isDependencyManifest = isDependencyManifestFile(uri);
+		const changeRevisionAtStart = store.changeRevision(uri);
 		let added = 0;
 		let resolved = 0;
 		let scannedAny = false;
 
 		if (signal.aborted) { return { cancelled: true, added, resolved }; }
 
-		if (isPython) {
+		if (isPython && vscode.workspace.getConfiguration('batats.securityPacks').get<boolean>('python.enabled', true)) {
 			const document = await vscode.workspace.openTextDocument(uri);
 			const result = await scanFileWithStatus(document, signal);
 			if (result.cancelled) { return { cancelled: true, added, resolved }; }
@@ -478,7 +564,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			store.markChanged(uri);
 			return { needsSca: true, added, resolved };
 		}
-		if (scannedAny) { store.clearChanged(uri); }
+		if (scannedAny && changeRevisionAtStart !== undefined) {
+			store.clearChanged(uri, changeRevisionAtStart);
+		}
 		return { added, resolved, ...(scannedAny ? {} : { error: 'No enabled security pack supports this changed file type.' }) };
 	};
 
@@ -560,24 +648,77 @@ export function activate(context: vscode.ExtensionContext): void {
 	};
 
 const scanEnabledSecurityPacks = async (): Promise<void> => {
+		const startedAt = new Date().toISOString();
+		const changedAtStart = store.changedSnapshot();
+		const pythonEnabled = vscode.workspace.getConfiguration('batats.securityPacks').get<boolean>('python.enabled', true);
 		const active = SECURITY_PACKS.filter((pack) => pack.id !== 'sca'
 			&& isSecurityPackEnabled(pack, (key, fallback) => vscode.workspace.getConfiguration().get<boolean>(key, fallback)));
-		if (active.length === 0) {
-			void vscode.window.showInformationMessage('BATATS: All local security packs are disabled. SCA requires its separate OSV consent step.');
-			return;
+		const outcomes: PackScanOutcome[] = [];
+
+		const runAndCapture = async (packId: string, action: () => PromiseLike<unknown>): Promise<void> => {
+			const previousScan = store.lastScan;
+			try {
+				await action();
+			} catch (error) {
+				outcomes.push({ packId, status: 'failed', filesScanned: 0, error: message(error) });
+				return;
+			}
+			const result = store.lastScan;
+			if (!result || result === previousScan) {
+				outcomes.push({ packId, status: 'failed', filesScanned: 0, error: 'Scanner did not produce a fresh scan result.' });
+				return;
+			}
+			outcomes.push({
+				packId,
+				status: result.status === 'complete' ? 'complete' : 'failed',
+				filesScanned: result.filesScanned,
+				...(result.error ? { error: result.error } : {}),
+			});
+		};
+
+		if (pythonEnabled) {
+			await runAndCapture('python-sast', () => vscode.commands.executeCommand('batats.scanWorkspace'));
+		} else {
+			outcomes.push({ packId: 'python-sast', status: 'skipped', filesScanned: 0, reason: 'Disabled in settings.' });
 		}
+
 		for (const pack of active) {
 			if (pack.id === 'secrets') {
-				await scanLocalTextPack('secrets', ['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,java,go,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'], scanSecrets);
+				await runAndCapture(pack.id, () => scanLocalTextPack('secrets', ['**/*.{py,js,jsx,mjs,cjs,ts,tsx,mts,cts,java,go,json,yaml,yml,toml,ini,cfg,conf,properties,tf,tfvars,sh,ps1,xml,gradle,txt}', '**/.env*', '**/Dockerfile*'], scanSecrets));
 			} else if (pack.id === 'infrastructure') {
-				await scanLocalTextPack('infrastructure', ['**/Dockerfile*', '**/*.tf', '**/*.tfvars', '**/*.yaml', '**/*.yml'], scanInfrastructure);
+				await runAndCapture(pack.id, () => scanLocalTextPack('infrastructure', ['**/Dockerfile*', '**/*.tf', '**/*.tfvars', '**/*.yaml', '**/*.yml'], scanInfrastructure));
 			} else if (pack.id === 'javascript') {
-				await scanJavaScriptPack();
+				await runAndCapture(pack.id, () => scanJavaScriptPack());
 			} else if (pack.id === 'java') {
-				await scanJavaPack();
+				await runAndCapture(pack.id, () => scanJavaPack());
 			} else if (pack.id === 'go') {
-				await scanGoPack();
+				await runAndCapture(pack.id, () => scanGoPack());
 			}
+		}
+
+		for (const packId of ['secrets', 'infrastructure', 'javascript', 'java', 'go']) {
+			if (!active.some((pack) => pack.id === packId)) {
+				outcomes.push({ packId, status: 'skipped', filesScanned: 0, reason: 'Disabled in settings.' });
+			}
+		}
+		outcomes.push({ packId: 'sca', status: 'skipped', filesScanned: 0, reason: 'Requires a separate explicit OSV network-consent action.' });
+
+		store.recordUnifiedScan(startedAt, outcomes);
+		const failed = outcomes.filter((result) => result.status === 'failed');
+		const hasCompletedLocalPack = outcomes.some((result) => result.status === 'complete');
+		if (failed.length === 0 && hasCompletedLocalPack) {
+			for (const { uri, revision } of changedAtStart) {
+				if (packEnabled('sca') && isDependencyManifestFile(uri)) { continue; }
+				store.clearChanged(uri, revision);
+			}
+		}
+		if (failed.length || outcomes.every((result) => result.status !== 'complete')) {
+			const detail = failed.length
+				? 'Incomplete packs: ' + failed.map((item) => item.packId).join(', ') + '. Previous successful results were preserved.'
+				: 'No enabled local security pack completed.';
+			void vscode.window.showWarningMessage('BATATS: Unified workspace scan is incomplete. ' + detail + ' The dashboard signal is unavailable.');
+		} else {
+			void vscode.window.showInformationMessage('BATATS: Unified workspace scan completed. Enabled local packs were checked; SCA remains a separate consent-gated scan.');
 		}
 	};
 
@@ -589,8 +730,11 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		if (!vscode.workspace.getWorkspaceFolder(document.uri) || document.isUntitled) {
 			return { error: 'Save a supported source file in an open workspace before scanning.' };
 		}
-		if (profile.packId !== 'python-sast' && !packEnabled(profile.packId as SecurityPackId)) {
-			return { error: 'The ' + profile.label + ' SAST pack is disabled. Enable it before applying or verifying an AI fix.' };
+		const profileEnabled = profile.packId === 'python-sast'
+			? vscode.workspace.getConfiguration('batats.securityPacks').get<boolean>('python.enabled', true)
+			: packEnabled(profile.packId as SecurityPackId);
+		if (!profileEnabled) {
+			return { error: 'The ' + profile.label + ' SAST pack is disabled. Enable it before scanning or applying an AI fix.' };
 		}
 		if (document.isDirty && !(await document.save())) {
 			return { error: 'Scan cancelled because the file could not be saved.' };
@@ -677,7 +821,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		vscode.commands.registerCommand('batats.scanCurrentFile', async () => {
 			const document = activeDocument();
 			if (!document) {
-				void vscode.window.showErrorMessage('BATATS: Open a Python file before starting a scan.');
+				void vscode.window.showErrorMessage('BATATS: Open a supported Python, JavaScript/TypeScript, Java or Go file before starting a scan.');
 				return;
 			}
 			await vscode.window.withProgress(
@@ -699,7 +843,12 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			);
 		}),
 		vscode.commands.registerCommand('batats.scanWorkspace', async (selectedFolderUri?: vscode.Uri) => {
+			if (!vscode.workspace.getConfiguration('batats.securityPacks').get<boolean>('python.enabled', true)) {
+				void vscode.window.showInformationMessage('BATATS: Python SAST is disabled in Security Packs settings.');
+				return;
+			}
 			const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
+			if (!(await ensureSavedSecurityDocuments())) { return; }
 			if (selectedFolderUri && !workspaceFolders.some((folder) => isPathInsideWorkspace(selectedFolderUri.fsPath, [folder.uri.fsPath]))) {
 				void vscode.window.showErrorMessage('BATATS: The selected folder must be inside an open workspace folder.');
 				return;
@@ -713,13 +862,22 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			}
 			const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
 			const excludeGlob = excludes.length ? `{${excludes.join(',')}}` : undefined;
-			const filesByFolder = await Promise.all(folders.map(async (folder) => ({
-				folder,
-				files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.py'), excludeGlob),
-			})));
-			const files = filesByFolder.flatMap((entry) => entry.files);
-			if (!files.length && !selectedFolderUri) {
-				void vscode.window.showWarningMessage('BATATS: No supported Python files were found in this workspace.');
+			const configuredLimit = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFiles', 5000);
+			const maxFiles = Math.max(100, Math.min(20000, Number.isFinite(configuredLimit) ? Math.floor(configuredLimit) : 5000));
+			let filesByFolder: Array<{ folder: { uri: vscode.Uri; name: string }; files: vscode.Uri[] }>;
+			let files: vscode.Uri[];
+			try {
+				const searchLimit = searchLimitWithSentinel(maxFiles);
+				filesByFolder = await Promise.all(folders.map(async (folder) => ({
+					folder,
+					files: await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.py'), excludeGlob, searchLimit),
+				})));
+				files = assertCompleteFileEnumeration(filesByFolder.flatMap((entry) => entry.files), maxFiles, 'Python SAST workspace');
+			} catch (error) {
+				const detail = message(error);
+				const token = store.beginScan(selectedFolderUri ? 'folder' : 'workspace', 0);
+				store.completeScan(token, { error: detail });
+				void vscode.window.showErrorMessage('BATATS: ' + detail);
 				return;
 			}
 			await vscode.window.withProgress(
@@ -819,8 +977,8 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		}),
 		vscode.commands.registerCommand('batats.selectScanProfile', async () => {
 			const selected = await vscode.window.showQuickPick([
-				{ label: 'Quick — active Python file', value: 'quick' },
-				{ label: 'Workspace — all open workspace folders', value: 'workspace' },
+				{ label: 'Quick — active supported source file', value: 'quick' },
+				{ label: 'Workspace — all enabled security packs', value: 'workspace' },
 			], { placeHolder: 'Choose the default BATATS scan profile' });
 			if (selected) {
 				await vscode.workspace.getConfiguration('batats').update('scanProfile', selected.value, vscode.ConfigurationTarget.Global);
@@ -828,6 +986,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			}
 		}),
 		vscode.commands.registerCommand('batats.rescanChangedFiles', async () => {
+			if (!(await ensureSavedSecurityDocuments())) { return; }
 			const changed = store.changedFiles();
 			if (!changed.length) {
 				void vscode.window.showInformationMessage('BATATS: No previously scanned files have changed.');
@@ -879,7 +1038,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		}),
 		vscode.commands.registerCommand('batats.scanUsingProfile', () => {
 			const profile = vscode.workspace.getConfiguration('batats').get<string>('scanProfile', 'workspace');
-			return vscode.commands.executeCommand(profile === 'quick' ? 'batats.scanCurrentFile' : 'batats.scanWorkspace');
+			return vscode.commands.executeCommand(profile === 'quick' ? 'batats.scanCurrentFile' : 'batats.scanSecurityPacks');
 		}),
 		vscode.commands.registerCommand('batats.showAiUsage', () => {
 			const usage = ai.usageSummary;
@@ -891,6 +1050,18 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				+ ', average latency: ' + usage.averageLatencyMs + ' ms'
 				+ (last?.totalTokens === undefined ? '' : ', last request tokens: ' + last.totalTokens),
 			);
+		}),
+		vscode.commands.registerCommand('batats.checkSemgrepEnvironment', async () => {
+			try {
+				const version = await getSemgrepVersion(semgrepExecutable());
+				if (isSemgrepVersionAtLeast(version)) {
+					void vscode.window.showInformationMessage('BATATS: Semgrep ' + version + ' is available and meets the tested baseline ' + TESTED_SEMGREP_BASELINE + '.');
+				} else {
+					void vscode.window.showWarningMessage('BATATS: Semgrep ' + version + ' is older than the tested baseline ' + TESTED_SEMGREP_BASELINE + '. Upgrade Semgrep before relying on the latest BATATS rules.');
+				}
+			} catch (error) {
+				void vscode.window.showErrorMessage('BATATS: ' + message(error));
+			}
 		}),
 		vscode.commands.registerCommand('batats.refreshFindings', () => tree.refresh()),
 		vscode.commands.registerCommand('batats.clearCurrentFileFindings', () => {
@@ -1019,19 +1190,38 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				void vscode.window.showErrorMessage('BATATS: The selected finding does not match this file language security pack.');
 				return;
 			}
+			if (document.isDirty) {
+				void vscode.window.showWarningMessage('BATATS: Save the file before generating a fix. The selected finding must match the saved source.');
+				return;
+			}
+			const refreshed = await scanFileWithStatus(document);
+			if (refreshed.error || refreshed.cancelled || !refreshed.findings) {
+				void vscode.window.showErrorMessage('BATATS: Could not revalidate the selected finding before preparing an AI fix. ' + (refreshed.error ?? 'Scan cancelled.'));
+				return;
+			}
+			const currentFinding = store.forFile(finding.uri).find((item) =>
+				item.ruleId === finding.ruleId
+				&& item.cwe === finding.cwe
+				&& item.start.line === finding.start.line
+				&& item.start.column === finding.start.column,
+			);
+			if (!currentFinding) {
+				void vscode.window.showWarningMessage('BATATS: This finding is stale or no longer detected at its original location. Select the refreshed finding and retry.');
+				return;
+			}
 			if (!(await consent('Generate Secure Fix'))) { return; }
 			const version = document.version;
-			const beforeFindings = store.forFile(finding.uri);
+			const beforeFindings = store.forFile(currentFinding.uri);
 			const baseline = beforeFindings.filter((item) => item.packId === language.packId);
-			const originalBaseline = baseline.length > 0 ? baseline : [finding];
+			const originalBaseline = baseline.length > 0 ? baseline : [currentFinding];
 
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Generating secure fix…', cancellable: true },
 				async (_, token) => {
 					const previewUri = previewProvider.createPreviewUri(finding.uri);
 					try {
-						const proposal = await ai.proposeFix(finding, document, token);
-						const range = rangeForFinding(document, finding);
+						const proposal = await ai.proposeFix(currentFinding, document, token);
+						const range = rangeForFinding(document, currentFinding);
 						const proposedContent = buildProposedDocumentText(document, range, proposal.replacement);
 						const preflight = await validateProposedDocument(document, proposedContent);
 						if (!preflight.valid) {
@@ -1055,9 +1245,9 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 						if (choice !== 'Apply Fix') { return; }
 
 						const current = await vscode.workspace.openTextDocument(finding.uri);
-						const receipt = await applyFixProposal(current, finding, proposal, version);
+						const receipt = await applyFixProposal(current, currentFinding, proposal, version);
 						const afterResult = await scanFileWithStatus(await vscode.workspace.openTextDocument(finding.uri));
-						const verification = verifyPostFixFindings(finding, originalBaseline, afterResult.findings, afterResult.error);
+						const verification = verifyPostFixFindings(currentFinding, originalBaseline, afterResult.findings, afterResult.error);
 						if (verification.status === 'resolved') {
 							void vscode.window.showInformationMessage(`BATATS: Verification: ${verification.message}`);
 							return;

@@ -70,6 +70,52 @@ export class SemgrepScannerError extends Error {
 	}
 }
 
+export const TESTED_SEMGREP_BASELINE = '1.187.0';
+
+export function parseSemgrepVersion(output: string): string | undefined {
+	const match = /\b(\d+\.\d+\.\d+)(?:[-+][0-9A-Za-z.-]+)?\b/.exec(output);
+	return match?.[1];
+}
+
+export function isSemgrepVersionAtLeast(version: string, minimum = TESTED_SEMGREP_BASELINE): boolean {
+	const installed = parseSemgrepVersion(version)?.split('.').map(Number);
+	const required = parseSemgrepVersion(minimum)?.split('.').map(Number);
+	if (!installed || !required) { return false; }
+	for (let index = 0; index < 3; index++) {
+		if (installed[index] > required[index]) { return true; }
+		if (installed[index] < required[index]) { return false; }
+	}
+	return true;
+}
+
+export async function getSemgrepVersion(
+	executable: string,
+	execute: SemgrepExecFile = execFile,
+): Promise<string> {
+	try {
+		const { stdout, stderr } = await execute(executable, ['--version'], {
+			timeout: 5_000,
+			maxBuffer: 1024 * 1024,
+			windowsHide: true,
+		});
+		const version = parseSemgrepVersion([stdout, stderr].filter(Boolean).join('\n'));
+		if (!version) {
+			throw new SemgrepScannerError('Semgrep did not return a recognizable semantic version.', 'invalidJson');
+		}
+		return version;
+	} catch (error) {
+		if (error instanceof SemgrepScannerError) { throw error; }
+		const processError = error as NodeJS.ErrnoException & { killed?: boolean; signal?: string };
+		if (processError.code === 'ENOENT') {
+			throw new SemgrepScannerError('Could not find Semgrep executable "' + executable + '". Install Semgrep or set batats.semgrepPath to its executable path.', 'notFound');
+		}
+		if (processError.killed || processError.signal === 'SIGTERM') {
+			throw new SemgrepScannerError('Semgrep version check timed out after 5 seconds.', 'timeout');
+		}
+		throw new SemgrepScannerError('Semgrep version check failed' + (processError.message ? ': ' + processError.message : '.'), 'execution');
+	}
+}
+
 function asPositiveInteger(value: unknown, fallback: number): number {
 	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }

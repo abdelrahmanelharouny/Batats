@@ -14,7 +14,6 @@ interface InfrastructureRule {
 }
 
 const RULES: readonly InfrastructureRule[] = [
-	{ id: 'docker-root-user', title: 'Docker image runs as root', technology: 'Docker', cwe: 'CWE-250', severity: 'WARNING', confidence: 'HIGH', file: /(?:^|\/)Dockerfile(?:\.[^/]*)?$/i, line: /^\s*USER\s+root(?:\s|$)/i, remediation: 'Create and select a non-root user for the application process.' },
 	{ id: 'docker-latest-tag', title: 'Docker image uses a mutable latest tag', technology: 'Docker', cwe: 'CWE-829', severity: 'WARNING', confidence: 'MEDIUM', file: /(?:^|\/)Dockerfile(?:\.[^/]*)?$/i, line: /^\s*FROM\s+\S+:latest(?:\s|$)/i, remediation: 'Pin base images to an explicit version or digest and update them through review.' },
 	{ id: 'docker-pipe-shell', title: 'Docker build pipes a download into a shell', technology: 'Docker', cwe: 'CWE-494', severity: 'ERROR', confidence: 'HIGH', file: /(?:^|\/)Dockerfile(?:\.[^/]*)?$/i, line: /^\s*RUN\b.*(?:curl|wget)\b.*\|\s*(?:sh|bash)\b/i, remediation: 'Verify downloaded artifacts and checksums before executing them.' },
 	{ id: 'terraform-open-ingress', title: 'Terraform exposes ingress to the entire IPv4 internet', technology: 'Terraform', cwe: 'CWE-668', severity: 'ERROR', confidence: 'HIGH', file: /\.(?:tf|tfvars)$/i, line: /^\s*cidr_blocks\s*=\s*\[[^\]]*["']0\.0\.0\.0\/0["']/i, remediation: 'Restrict ingress CIDRs to trusted networks and required ports.' },
@@ -84,16 +83,29 @@ export function scanInfrastructure(source: string, filePath: string): SemgrepFin
 		});
 	};
 
-	// Dockerfile checks evaluate the final build stage rather than isolated lines only.
+	// Resolve the effective USER directive in the final Docker build stage.
 	if (/(?:^|\/)Dockerfile(?:\.[^/]*)?$/i.test(normalizedPath)) {
 		const lines = source.split(/\r?\n/);
-		let finalStageStart = 0;
-		for (let index = 0; index < lines.length; index++) {
-			if (/^\s*FROM\s+/i.test(lines[index])) { finalStageStart = index; }
-		}
-		const hasNonRootUser = lines.slice(finalStageStart).some((line) => /^\s*USER\s+(?!root(?:\s|$))[^\s]+/i.test(line));
-		if (!hasNonRootUser && lines.some((line) => /^\s*FROM\s+/i.test(line))) {
-			addStructuralFinding('docker-final-stage-no-nonroot-user', 'Final Docker build stage does not select a non-root user', 'Docker', 'CWE-250', 'WARNING', finalStageStart, 'Set a dedicated non-root USER in the final stage after creating the application user.');
+		const stageStarts = lines.flatMap((line, index) => /^\s*FROM\s+/i.test(line) ? [index] : []);
+		if (stageStarts.length > 0) {
+			const finalStageStart = stageStarts[stageStarts.length - 1];
+			const finalStageUserLines = lines.flatMap((line, index) =>
+				index >= finalStageStart && /^\s*USER\s+\S+/i.test(line) ? [index] : [],
+			);
+			const effectiveUserLine = finalStageUserLines.length
+				? finalStageUserLines[finalStageUserLines.length - 1]
+				: undefined;
+			const effectiveUser = effectiveUserLine === undefined
+				? undefined
+				: /^\s*USER\s+(\S+)/i.exec(lines[effectiveUserLine])?.[1];
+			const userName = effectiveUser?.split(':', 1)[0]?.toLowerCase();
+			const runsAsRoot = userName === 'root' || userName === '0';
+			if (runsAsRoot && effectiveUserLine !== undefined) {
+				addStructuralFinding('docker-root-user', 'Final Docker build stage explicitly runs as root', 'Docker', 'CWE-250', 'WARNING', effectiveUserLine, 'Select a dedicated non-root USER in the final stage. UID 0 and root remain privileged regardless of the group ID.');
+			}
+			if (!effectiveUser) {
+				addStructuralFinding('docker-final-stage-no-nonroot-user', 'Final Docker build stage does not select a non-root user', 'Docker', 'CWE-250', 'WARNING', finalStageStart, 'Set a dedicated non-root USER in the final stage after creating the application user.');
+			}
 		}
 	}
 
@@ -121,22 +133,25 @@ export function scanInfrastructure(source: string, filePath: string): SemgrepFin
 		}
 	}
 
-	// YAML checks are document-aware and flag missing pod/container hardening defaults.
+	// Preserve original line offsets across Kubernetes YAML multi-document streams.
 	if (/\.(?:ya?ml)$/i.test(normalizedPath) && !/(?:^|\/)\.github\/workflows\//i.test(normalizedPath)) {
-		const documents = source.split(/^---\s*$/m);
-		let documentOffset = 0;
-		for (const document of documents) {
-			const lines = document.split(/\r?\n/);
+		const allLines = source.split(/\r?\n/);
+		let documentStart = 0;
+		for (let index = 0; index <= allLines.length; index++) {
+			const isBoundary = index === allLines.length || /^---\s*$/.test(allLines[index] ?? '');
+			if (!isBoundary) { continue; }
+			const lines = allLines.slice(documentStart, index);
+			const document = lines.join('\n');
 			const isWorkload = /^\s*kind:\s*(?:Pod|Deployment|StatefulSet|DaemonSet|Job|CronJob)\s*$/m.test(document);
 			if (isWorkload && /^\s*containers:\s*$/m.test(document) && !/^\s*runAsNonRoot:\s*true\s*$/m.test(document)) {
 				const localLine = lines.findIndex((line) => /^\s*containers:\s*$/.test(line));
-				addStructuralFinding('kubernetes-missing-run-as-non-root', 'Kubernetes workload does not declare runAsNonRoot: true', 'Kubernetes', 'CWE-250', 'WARNING', documentOffset + Math.max(0, localLine), 'Set runAsNonRoot: true in pod or container securityContext and verify the image supports a non-root UID.');
+				addStructuralFinding('kubernetes-missing-run-as-non-root', 'Kubernetes workload does not declare runAsNonRoot: true', 'Kubernetes', 'CWE-250', 'WARNING', documentStart + Math.max(0, localLine), 'Set runAsNonRoot: true in pod or container securityContext and verify the image supports a non-root UID.');
 			}
 			if (isWorkload && /^\s*containers:\s*$/m.test(document) && !/^\s*readOnlyRootFilesystem:\s*true\s*$/m.test(document)) {
 				const localLine = lines.findIndex((line) => /^\s*containers:\s*$/.test(line));
-				addStructuralFinding('kubernetes-missing-readonly-rootfs', 'Kubernetes workload does not enable a read-only root filesystem', 'Kubernetes', 'CWE-732', 'INFO', documentOffset + Math.max(0, localLine), 'Enable readOnlyRootFilesystem where the workload can operate with writable data mounted explicitly.');
+				addStructuralFinding('kubernetes-missing-readonly-rootfs', 'Kubernetes workload does not enable a read-only root filesystem', 'Kubernetes', 'CWE-732', 'INFO', documentStart + Math.max(0, localLine), 'Enable readOnlyRootFilesystem where the workload can operate with writable data mounted explicitly.');
 			}
-			documentOffset += lines.length;
+			documentStart = index + 1;
 		}
 	}
 

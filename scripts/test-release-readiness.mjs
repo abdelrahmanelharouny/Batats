@@ -14,6 +14,9 @@ assert.ok(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manife
 assert.ok(manifest.publisher, 'VS Code publisher is required.');
 assert.ok(manifest.engines?.vscode, 'Minimum supported VS Code engine is required.');
 assert.equal(manifest.main, './out/extension.js', 'VSIX entrypoint must point to compiled output.');
+const versionSource = await read('src/version.ts');
+const sourceVersion = /BATATS_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(versionSource)?.[1];
+assert.equal(sourceVersion, manifest.version, 'JSON/SARIF report version must match package.json.');
 assert.ok(manifest.icon && await read(manifest.icon), 'Marketplace icon must exist.');
 assert.equal(manifest.scripts?.['vscode:prepublish'], 'npm run compile');
 const releaseRef = process.env.GITHUB_REF_NAME ?? process.env.GITHUB_REF?.split('/').pop();
@@ -25,7 +28,10 @@ const commands = manifest.contributes?.commands ?? [];
 const commandIds = commands.map((command) => command.command);
 assert.equal(new Set(commandIds).size, commandIds.length, 'VS Code command IDs must be unique.');
 assert.ok(!commandIds.includes('batats.helloWorld'), 'Default scaffold command must not ship.');
+assert.ok(commandIds.includes('batats.checkSemgrepEnvironment'), 'Semgrep installation/version preflight command must ship.');
 assert.ok((manifest.contributes?.languageModelTools ?? []).length >= 5, 'Native Copilot Agent tools are expected.');
+assert.equal(manifest.contributes.configuration.properties['batats.securityPacks.python.enabled']?.default, true, 'Python SAST must have an explicit enable setting.');
+assert.equal(manifest.contributes.configuration.properties['batats.securityPacks.sca.requestTimeoutMs']?.default, 15000, 'OSV must have a bounded request timeout setting.');
 const modelTools = manifest.contributes?.languageModelTools ?? [];
 const supportedLanguages = /Python.*JavaScript\/TypeScript.*Java.*Go/;
 assert.match(modelTools.find((tool) => tool.name === 'batats_scan_current_file')?.modelDescription ?? '', supportedLanguages, 'Copilot active-file tool must describe every shipped SAST language.');
@@ -74,6 +80,7 @@ for (const required of [
   '.github/workflows/ci.yml','.github/workflows/batats-security.yml','.github/workflows/publish-version.yml',
   '.github/workflows/release.yml','scripts/test-rules.mjs','scripts/test-javascript-rules.mjs',
   'scripts/test-java-go-rules.mjs','scripts/test-sarif-policy.mjs',
+  'src/scanner/fileEnumeration.ts','src/version.ts','docs/PHASE_13_ACCEPTANCE.md','SECURITY.md','.github/dependabot.yml',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
 const ciWorkflow = await read('.github/workflows/ci.yml');

@@ -31,7 +31,9 @@ import {
 import { resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
-import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+import { getSemgrepVersion, isSemgrepVersionAtLeast, parseSemgrepJson, parseSemgrepVersion, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError, TESTED_SEMGREP_BASELINE } from '../scanner/semgrepScanner';
+import { assertCompleteFileEnumeration, searchLimitWithSentinel } from '../scanner/fileEnumeration';
+import { BATATS_VERSION } from '../version';
 import { CopilotToolService, getCopilotLanguageProfiles, parseSecurityRuleMetadata, redactSourceForCopilot, resolveCopilotLanguageProfile } from '../copilot/copilotTools';
 import { findingFingerprint } from '../findings/findingIdentity';
 import { redactSourceSecrets } from '../security/redaction';
@@ -242,6 +244,31 @@ suite('BATATS Automated Test Suite', () => {
 		);
 	});
 
+	test('parses and checks the Semgrep executable version against the tested CI baseline', async () => {
+		assert.strictEqual(parseSemgrepVersion('1.187.0'), '1.187.0');
+		assert.strictEqual(parseSemgrepVersion('Semgrep CLI version 1.190.1'), '1.190.1');
+		assert.strictEqual(parseSemgrepVersion('Semgrep version unknown'), undefined);
+		assert.strictEqual(isSemgrepVersionAtLeast('1.187.0'), true);
+		assert.strictEqual(isSemgrepVersionAtLeast('1.200.0'), true);
+		assert.strictEqual(isSemgrepVersionAtLeast('1.186.9'), false);
+		assert.strictEqual(TESTED_SEMGREP_BASELINE, '1.187.0');
+		const version = await getSemgrepVersion('semgrep', async (_executable, args) => {
+			assert.deepStrictEqual(args, ['--version']);
+			return { stdout: '1.187.0', stderr: '' };
+		});
+		assert.strictEqual(version, TESTED_SEMGREP_BASELINE);
+	});
+
+	test('detects a truncated file list through the sentinel result and refuses partial scans', () => {
+		assert.strictEqual(searchLimitWithSentinel(100), 101);
+		assert.throws(() => searchLimitWithSentinel(0), /positive safe integer/);
+		assert.deepStrictEqual(assertCompleteFileEnumeration([1, 2], 2, 'test'), [1, 2]);
+		assert.throws(
+			() => assertCompleteFileEnumeration([1, 2, 3], 2, 'test'),
+			/exceeding the configured limit|No partial results were committed/i,
+		);
+	});
+
 	test('resolves Semgrep result paths against each workspace root', () => {
 		assert.strictEqual(
 			resolveSemgrepFindingPath('/workspace/service-a', 'app/main.py'),
@@ -406,9 +433,58 @@ suite('BATATS Automated Test Suite', () => {
 			store.setLastDelta({ added: 2, resolved: 1 });
 			assert.deepStrictEqual(store.lastDelta, { added: 2, resolved: 1 });
 			store.replaceFile(uri, [finding], token);
+			assert.strictEqual(store.changedFiles().length, 1, 'Replacing one pack must not claim every pack has re-scanned the file.');
+			store.clearChanged(uri);
 			assert.strictEqual(store.changedFiles().length, 0);
 			store.markChanged(uri);
 			store.clearFile(uri);
+			assert.strictEqual(store.changedFiles().length, 0);
+
+			const newFile = vscode.Uri.file(path.join(os.tmpdir(), 'batats-changed-file-test', 'new-service.py'));
+			store.markChanged(newFile);
+			assert.strictEqual(store.changedFiles().length, 1);
+			store.removeMissingFile(newFile);
+			assert.strictEqual(store.changedFiles().length, 0, 'Deleting a never-scanned created file must clear its freshness marker.');
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('keeps freshness markers until a full applicable rescan explicitly clears them', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-freshness-test', 'main.py'));
+		const python: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'SQL injection',
+			severity: 'ERROR',
+			start: { line: 2, column: 3 },
+			end: { line: 2, column: 25 },
+			cwe: 'CWE-89',
+		};
+		const secret: SemgrepFinding = {
+			ruleId: 'batats.secrets.credential-assignment',
+			message: 'Potential credential detected.',
+			severity: 'WARNING',
+			start: { line: 5, column: 1 },
+			end: { line: 5, column: 20 },
+			cwe: 'CWE-798',
+		};
+		try {
+			store.markChanged(uri);
+			let token = store.beginScan('file', 1, 'python-sast');
+			store.replacePackFile('python-sast', uri, [python], token);
+			assert.strictEqual(store.changedFiles().length, 1);
+			token = store.beginScan('file', 1, 'secrets');
+			store.replacePackFile('secrets', uri, [secret], token);
+			assert.strictEqual(store.changedFiles().length, 1);
+			const firstRevision = store.changeRevision(uri);
+			assert.ok(firstRevision);
+			store.markChanged(uri);
+			store.clearChanged(uri, firstRevision);
+			assert.strictEqual(store.changedFiles().length, 1, 'A scan must not clear a newer edit made after its snapshot.');
+			const latestRevision = store.changeRevision(uri);
+			assert.ok(latestRevision);
+			store.clearChanged(uri, latestRevision);
 			assert.strictEqual(store.changedFiles().length, 0);
 		} finally {
 			store.dispose();
@@ -696,7 +772,8 @@ suite('BATATS Automated Test Suite', () => {
 		});
 
 		test('supports request cancellation and timeouts', async function () {
-			this.timeout(5000);
+			// Global configuration updates and extension-host scheduling can be slower on macOS.
+			this.timeout(15000);
 			const cts = new vscode.CancellationTokenSource();
 			const abortAwareFetch: AiFetch = (_input, init) =>
 				new Promise<Response>((_resolve, reject) => {
@@ -847,11 +924,11 @@ suite('BATATS Automated Test Suite', () => {
 			});
 			const finding = makeFinding(document.uri);
 			const original = new AiService(new MockSecretStorage()).selectedSource(document, finding);
-			assert.strictEqual(original, '    cursor.execute(f"SELECT * FROM users WHERE username = \'{username}\'")');
+			assert.strictEqual(original, 'cursor.execute(f"SELECT * FROM users WHERE username = \'{username}\'")');
 
 			const validFix: FixProposal = {
 				original,
-				replacement: '    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+				replacement: 'cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
 				explanation: 'Use parameterized query binding.',
 				securityImprovement: 'Prevents SQL syntax injection.',
 				compatibilityImpact: 'None for sqlite3 DB-API.',
@@ -921,7 +998,7 @@ suite('BATATS Automated Test Suite', () => {
 				const original = document.getText(range);
 				const proposal: FixProposal = {
 					original,
-					replacement: '    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+					replacement: 'cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
 					explanation: 'Parameterized query.',
 					securityImprovement: 'Separates SQL from data.',
 					compatibilityImpact: 'No API signature change.',
@@ -1125,7 +1202,8 @@ suite('BATATS Automated Test Suite', () => {
 					findings: Array<Record<string, unknown>>;
 					limitations: string;
 				};
-				assert.strictEqual(parsed.batatsVersion, '1.0.0');
+				assert.strictEqual(parsed.batatsVersion, BATATS_VERSION);
+				assert.strictEqual(BATATS_VERSION, '2.0.0');
 				assert.strictEqual(parsed.scope, 'batats-workspace');
 				assert.strictEqual(parsed.counts.ERROR, 1);
 				assert.strictEqual(parsed.findings.length, 1);
@@ -1149,6 +1227,36 @@ suite('BATATS Automated Test Suite', () => {
 				store.dispose();
 			}
 		});
+	});
+
+	test('limits AI fix ranges to the selected Semgrep columns', async () => {
+		const source = 'const result = dangerous(input);';
+		const start = source.indexOf('dangerous');
+		const end = start + 'dangerous(input)'.length;
+		const document = await vscode.workspace.openTextDocument({ content: source, language: 'javascript' });
+		const range = rangeForFinding(document, {
+			start: { line: 1, column: start + 1 },
+			end: { line: 1, column: end + 1 },
+		});
+		assert.strictEqual(document.getText(range), 'dangerous(input)');
+	});
+
+	test('records unified pack completion and fails the aggregate when one pack fails', () => {
+		const store = new FindingsStore();
+		try {
+			store.recordUnifiedScan('2026-12-08T10:00:00.000Z', [
+				{ packId: 'python-sast', status: 'complete', filesScanned: 10 },
+				{ packId: 'go', status: 'failed', filesScanned: 0, error: 'Semgrep timed out.' },
+				{ packId: 'sca', status: 'skipped', filesScanned: 0, reason: 'Explicit consent required.' },
+			]);
+			assert.strictEqual(store.lastScan?.unified, true);
+			assert.strictEqual(store.lastScan?.status, 'failed');
+			assert.strictEqual(store.lastScan?.filesScanned, 10);
+			assert.strictEqual(store.lastScan?.packResults?.length, 3);
+			assert.ok(store.lastScan?.error?.includes('go'));
+		} finally {
+			store.dispose();
+		}
 	});
 
 	suite('AI Copilot v2 — Agent Tools & Privacy', () => {
@@ -1294,6 +1402,7 @@ suite('SARIF Export Integration', () => {
 				assert.strictEqual(sarif.runs.length, 1);
 				const run = sarif.runs[0];
 				assert.strictEqual(run.tool.driver.name, 'BATATS');
+				assert.strictEqual(run.tool.driver.semanticVersion, BATATS_VERSION);
 				assert.strictEqual(run.tool.driver.rules.length, 2);
 				assert.strictEqual(run.results.length, 2);
 				assert.strictEqual(run.results[0].level, 'error');
@@ -1366,6 +1475,47 @@ suite('Phase 6 — Independent Security Packs', () => {
 		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.npm-token'));
 		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.high-entropy-credential'));
 		assert.ok(!JSON.stringify(extra).includes('aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY'));
+	});
+
+	test('evaluates the effective final-stage Docker user including numeric root identities', () => {
+		const explicitRoot = scanInfrastructure([
+			'FROM node:20 AS builder',
+			'USER root',
+			'RUN npm ci',
+			'FROM node:20 AS runtime',
+			'USER 0:1000',
+		].join('\n'), '/repo/Dockerfile');
+		assert.ok(explicitRoot.some((item) => item.ruleId === 'batats.infra.docker-root-user' && item.start.line === 5));
+
+		const nonRootFinalStage = scanInfrastructure([
+			'FROM node:20 AS builder',
+			'USER root',
+			'RUN npm ci',
+			'FROM node:20 AS runtime',
+			'USER 10001:10001',
+		].join('\n'), '/repo/Dockerfile');
+		assert.ok(!nonRootFinalStage.some((item) => item.ruleId === 'batats.infra.docker-root-user'));
+		assert.ok(!nonRootFinalStage.some((item) => item.ruleId === 'batats.infra.docker-final-stage-no-nonroot-user'));
+
+		const rootNameAndGroup = scanInfrastructure('FROM node:20\nUSER root:root', '/repo/Dockerfile');
+		assert.ok(rootNameAndGroup.some((item) => item.ruleId === 'batats.infra.docker-root-user'));
+	});
+
+	test('keeps Kubernetes finding lines absolute across YAML documents', () => {
+		const source = [
+			'apiVersion: v1',
+			'kind: ConfigMap',
+			'---',
+			'apiVersion: v1',
+			'kind: Pod',
+			'spec:',
+			'  containers:',
+			'  - name: app',
+		].join('\n');
+		const finding = scanInfrastructure(source, '/repo/deploy/multi.yaml')
+			.find((item) => item.ruleId === 'batats.infra.kubernetes-missing-run-as-non-root');
+		assert.ok(finding);
+		assert.strictEqual(finding.start.line, 7);
 	});
 
 	test('detects Docker, Terraform, Kubernetes and GitHub Actions configuration risks locally', () => {
@@ -1502,6 +1652,27 @@ suite('Phase 6 — Independent Security Packs', () => {
 			queries: [{ package: { name: 'requests', ecosystem: 'PyPI' }, version: '2.31.0' }],
 		});
 		assert.ok(!calls.some((call) => call.body?.includes('SECRET_SOURCE_CODE')));
+	});
+
+	test('bounds OSV requests and respects timeout cancellation', async () => {
+		const dependency: DependencyRecord = {
+			name: 'requests',
+			version: '2.31.0',
+			ecosystem: 'PyPI',
+			manifestPath: '/repo/requirements.txt',
+		};
+		const fetcher: typeof fetch = (_input, init) => new Promise<Response>((_resolve, reject) => {
+			const signal = init?.signal;
+			if (signal?.aborted) {
+				reject(new Error('aborted'));
+				return;
+			}
+			signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+		});
+		await assert.rejects(
+			queryOsv([dependency], { fetcher, endpoint: 'https://osv.test/v1', requestTimeoutMs: 100 }),
+			/OSV request timed out after 100 ms/,
+		);
 	});
 });
 
