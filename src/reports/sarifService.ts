@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { BATATS_VERSION } from '../version';
 import { ScanSummary, StoredFinding } from '../findings/findingsStore';
 
 const SARIF_SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
@@ -172,7 +173,7 @@ export function createSarifLog(
 				driver: {
 					name: 'BATATS',
 					informationUri: TOOL_URI,
-					semanticVersion: '1.0.0',
+					semanticVersion: BATATS_VERSION,
 					rules,
 				},
 			},

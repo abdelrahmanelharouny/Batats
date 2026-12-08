@@ -425,7 +425,12 @@ export class AiService {
 		const lastLine = Math.max(0, document.lineCount - 1);
 		const startLine = Math.min(Math.max(0, finding.start.line - 1), lastLine);
 		const endLine = Math.min(Math.max(startLine, finding.end.line - 1), lastLine);
-		return document.getText(new vscode.Range(startLine, 0, endLine, document.lineAt(endLine).text.length));
+		const startColumn = Math.min(Math.max(0, finding.start.column - 1), document.lineAt(startLine).text.length);
+		const endColumn = Math.min(Math.max(0, finding.end.column - 1), document.lineAt(endLine).text.length);
+		return document.getText(new vscode.Range(
+			new vscode.Position(startLine, startColumn),
+			new vscode.Position(endLine, Math.max(startColumn, endColumn)),
+		));
 	}
 
 	findingContext(finding: StoredFinding): object {

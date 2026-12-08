@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { FindingsStore, StoredFinding } from '../findings/findingsStore';
 import { BaselineComparison } from './baselineService';
 import { createSarifLog } from './sarifService';
+import { BATATS_VERSION } from '../version';
 
 interface ReportFinding {
 	ruleId: string;
@@ -73,7 +74,7 @@ export function createReport(
 	const findings = reportFindings(store);
 	const counts = severityCounts(findings);
 	const report = {
-		batatsVersion: '1.0.0',
+		batatsVersion: BATATS_VERSION,
 		generatedAt: new Date().toISOString(),
 		scope,
 		lastScan: store.lastScan,

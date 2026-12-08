@@ -13,6 +13,14 @@ export interface FindingDelta {
 	resolved: number;
 }
 
+export interface PackScanOutcome {
+	packId: string;
+	status: 'complete' | 'failed' | 'skipped';
+	filesScanned: number;
+	reason?: string;
+	error?: string;
+}
+
 export interface ScanSummary {
 	scope: 'file' | 'folder' | 'workspace';
 	packId?: string;
@@ -23,6 +31,8 @@ export interface ScanSummary {
 	status: 'running' | 'complete' | 'failed' | 'cancelled';
 	completedFiles?: number;
 	currentTarget?: string;
+	unified?: boolean;
+	packResults?: PackScanOutcome[];
 }
 
 export class FindingsStore implements vscode.Disposable {
@@ -38,6 +48,25 @@ export class FindingsStore implements vscode.Disposable {
 
 	get lastScan(): ScanSummary | undefined { return this._lastScan; }
 	get recentScans(): readonly ScanSummary[] { return this._recentScans; }
+
+	recordUnifiedScan(startedAt: string, packResults: readonly PackScanOutcome[]): void {
+		const results = packResults.map((result) => ({ ...result }));
+		const failed = results.filter((result) => result.status === 'failed');
+		const completed = results.filter((result) => result.status === 'complete');
+		const status: ScanSummary['status'] = failed.length > 0 || completed.length === 0 ? 'failed' : 'complete';
+		this._lastScan = {
+			scope: 'workspace',
+			startedAt,
+			completedAt: new Date().toISOString(),
+			filesScanned: results.reduce((total, result) => total + Math.max(0, result.filesScanned), 0),
+			status,
+			unified: true,
+			packResults: results,
+			...(failed.length ? { error: failed.map((item) => item.packId + ': ' + (item.error ?? 'scan failed')).join('; ') } : {}),
+		};
+		this._recentScans = [this._lastScan, ...this._recentScans].slice(0, 5);
+		this.emitter.fire();
+	}
 	get lastDelta(): Readonly<FindingDelta> { return this._lastDelta; }
 	setLastDelta(delta: FindingDelta): void { this._lastDelta = { ...delta }; this.emitter.fire(); }
 	changedFiles(): vscode.Uri[] { return [...this.changed.values()]; }

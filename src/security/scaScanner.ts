@@ -229,11 +229,38 @@ export interface OsvQueryOptions {
 	signal?: AbortSignal;
 	endpoint?: string;
 	chunkSize?: number;
+	requestTimeoutMs?: number;
 }
 
-async function readJson(response: Response): Promise<Record<string, unknown>> {
-	if (!response.ok) { throw new Error('OSV request failed with HTTP ' + response.status + '.'); }
-	return await response.json() as Record<string, unknown>;
+async function requestOsvJson(
+	fetcher: typeof fetch,
+	url: string,
+	init: RequestInit,
+	parentSignal: AbortSignal | undefined,
+	timeoutMs: number,
+): Promise<Record<string, unknown>> {
+	const controller = new AbortController();
+	let timedOut = false;
+	const abortFromParent = () => controller.abort();
+	if (parentSignal?.aborted) { controller.abort(); }
+	else { parentSignal?.addEventListener('abort', abortFromParent, { once: true }); }
+	const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+	try {
+		const response = await fetcher(url, { ...init, signal: controller.signal });
+		if (!response.ok) { throw new Error('OSV request failed with HTTP ' + response.status + '.'); }
+		const payload = await response.json();
+		if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+			throw new Error('OSV returned an invalid JSON response.');
+		}
+		return payload as Record<string, unknown>;
+	} catch (error) {
+		if (timedOut) { throw new Error('OSV request timed out after ' + timeoutMs + ' ms.'); }
+		if (parentSignal?.aborted) { throw new Error('OSV query was cancelled.'); }
+		throw error;
+	} finally {
+		clearTimeout(timer);
+		parentSignal?.removeEventListener('abort', abortFromParent);
+	}
 }
 
 /**
@@ -247,6 +274,8 @@ export async function queryOsv(dependencies: readonly DependencyRecord[], option
 	}
 	const fetcher = options.fetcher ?? fetch;
 	const endpoint = (options.endpoint ?? 'https://api.osv.dev/v1').replace(/\/+$/, '');
+	const configuredTimeout = options.requestTimeoutMs ?? 15_000;
+	const timeoutMs = Math.max(100, Math.min(60_000, Number.isFinite(configuredTimeout) ? Math.floor(configuredTimeout) : 15_000));
 	const chunkSize = Math.max(1, Math.min(MAX_BATCH, Math.floor(options.chunkSize ?? MAX_BATCH)));
 	const dependencyVulns = new Map<number, Set<string>>();
 	const vulnDetails = new Map<string, OsvVulnerability>();
@@ -262,13 +291,11 @@ export async function queryOsv(dependencies: readonly DependencyRecord[], option
 		}));
 
 		for (let page = 0; pending.length > 0 && page < 10; page++) {
-			const response = await fetcher(endpoint + '/querybatch', {
+			const raw = await requestOsvJson(fetcher, endpoint + '/querybatch', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
 				body: JSON.stringify({ queries: pending.map((item) => item.query) }),
-				signal: options.signal,
-			});
-			const raw = await readJson(response);
+			}, options.signal, timeoutMs);
 			const results = raw.results;
 			if (!Array.isArray(results) || results.length !== pending.length) {
 				throw new Error('OSV returned an unexpected querybatch response. No dependency findings were replaced.');
@@ -300,11 +327,9 @@ export async function queryOsv(dependencies: readonly DependencyRecord[], option
 	for (let offset = 0; offset < vulnIds.length; offset += 10) {
 		const chunk = vulnIds.slice(offset, offset + 10);
 		await Promise.all(chunk.map(async (id) => {
-			const response = await fetcher(endpoint + '/vulns/' + encodeURIComponent(id), {
+			const vulnerability = await requestOsvJson(fetcher, endpoint + '/vulns/' + encodeURIComponent(id), {
 				headers: { Accept: 'application/json' },
-				signal: options.signal,
-			});
-			const vulnerability = await readJson(response) as unknown as OsvVulnerability;
+			}, options.signal, timeoutMs) as unknown as OsvVulnerability;
 			if (typeof vulnerability.id === 'string') { vulnDetails.set(vulnerability.id, vulnerability); }
 		}));
 	}

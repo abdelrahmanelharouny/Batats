@@ -51,9 +51,11 @@ export function rangeForFinding(document: vscode.TextDocument, finding: Pick<Sem
 	const lastLine = Math.max(0, document.lineCount - 1);
 	const startLine = Math.min(Math.max(0, finding.start.line - 1), lastLine);
 	const endLine = Math.min(Math.max(startLine, finding.end.line - 1), lastLine);
+	const startColumn = Math.min(Math.max(0, finding.start.column - 1), document.lineAt(startLine).text.length);
+	const endColumn = Math.min(Math.max(0, finding.end.column - 1), document.lineAt(endLine).text.length);
 	return new vscode.Range(
-		new vscode.Position(startLine, 0),
-		new vscode.Position(endLine, document.lineAt(endLine).text.length),
+		new vscode.Position(startLine, startColumn),
+		new vscode.Position(endLine, Math.max(startColumn, endColumn)),
 	);
 }
 
