@@ -55,7 +55,7 @@ export function rangeForFinding(document: vscode.TextDocument, finding: Pick<Sem
 	const endColumn = Math.min(Math.max(0, finding.end.column - 1), document.lineAt(endLine).text.length);
 	return new vscode.Range(
 		new vscode.Position(startLine, startColumn),
-		new vscode.Position(endLine, Math.max(startColumn, endColumn)),
+		new vscode.Position(endLine, endLine === startLine ? Math.max(startColumn, endColumn) : endColumn),
 	);
 }
 
