@@ -1108,7 +1108,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				void vscode.window.showErrorMessage('BATATS: Could not revalidate the selected finding before preparing an AI fix. ' + (refreshed.error ?? 'Scan cancelled.'));
 				return;
 			}
-			const currentFinding = refreshed.findings.find((item) =>
+			const currentFinding = store.forFile(finding.uri).find((item) =>
 				item.ruleId === finding.ruleId
 				&& item.cwe === finding.cwe
 				&& item.start.line === finding.start.line
