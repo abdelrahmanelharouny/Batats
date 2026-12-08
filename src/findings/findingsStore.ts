@@ -106,7 +106,7 @@ export class FindingsStore implements vscode.Disposable {
 		const next = findings.map((finding) => ({ ...finding, uri, packId, id: this.idFor(uri, finding) }));
 		this.byFile.set(key, [...preserved, ...next]);
 		this._lastDelta = this.compare(previous, this.rawAll());
-		this.changed.delete(key);
+		// Updating one scanner pack does not mean every enabled pack re-scanned this file.
 		this.emitter.fire();
 		return true;
 	}
@@ -172,7 +172,6 @@ export class FindingsStore implements vscode.Disposable {
 				const preservePack = replacement.scopeRoot ? !withinScope : !replaceAll;
 				const preserved = existing.filter((finding) => finding.packId !== packId || preservePack);
 				if (preserved.length > 0) { next.set(key, preserved); }
-				if (withinScope && (replaceAll || !replacement.scopeRoot)) { this.changed.delete(key); }
 			}
 
 			for (const [key, entry] of entries) {
@@ -185,7 +184,6 @@ export class FindingsStore implements vscode.Disposable {
 				}));
 				const combined = [...preserved, ...nextPackFindings];
 				if (combined.length > 0 || entry.findings.length === 0) { next.set(key, combined); }
-				this.changed.delete(key);
 			}
 			nextByFile = next;
 		}

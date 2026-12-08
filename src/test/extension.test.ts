@@ -433,9 +433,45 @@ suite('BATATS Automated Test Suite', () => {
 			store.setLastDelta({ added: 2, resolved: 1 });
 			assert.deepStrictEqual(store.lastDelta, { added: 2, resolved: 1 });
 			store.replaceFile(uri, [finding], token);
+			assert.strictEqual(store.changedFiles().length, 1, 'Replacing one pack must not claim every pack has re-scanned the file.');
+			store.clearChanged(uri);
 			assert.strictEqual(store.changedFiles().length, 0);
 			store.markChanged(uri);
 			store.clearFile(uri);
+			assert.strictEqual(store.changedFiles().length, 0);
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('keeps freshness markers until a full applicable rescan explicitly clears them', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-freshness-test', 'main.py'));
+		const python: SemgrepFinding = {
+			ruleId: 'batats.python.sql-injection',
+			message: 'SQL injection',
+			severity: 'ERROR',
+			start: { line: 2, column: 3 },
+			end: { line: 2, column: 25 },
+			cwe: 'CWE-89',
+		};
+		const secret: SemgrepFinding = {
+			ruleId: 'batats.secrets.credential-assignment',
+			message: 'Potential credential detected.',
+			severity: 'WARNING',
+			start: { line: 5, column: 1 },
+			end: { line: 5, column: 20 },
+			cwe: 'CWE-798',
+		};
+		try {
+			store.markChanged(uri);
+			let token = store.beginScan('file', 1, 'python-sast');
+			store.replacePackFile('python-sast', uri, [python], token);
+			assert.strictEqual(store.changedFiles().length, 1);
+			token = store.beginScan('file', 1, 'secrets');
+			store.replacePackFile('secrets', uri, [secret], token);
+			assert.strictEqual(store.changedFiles().length, 1);
+			store.clearChanged(uri);
 			assert.strictEqual(store.changedFiles().length, 0);
 		} finally {
 			store.dispose();

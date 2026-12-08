@@ -337,6 +337,17 @@ export function activate(context: vscode.ExtensionContext): void {
 		'go', 'Go', '**/*.go', 'go-security.yml', ['.go'],
 	);
 
+	const isDependencyManifestFile = (uri: vscode.Uri): boolean => {
+		const fileName = path.basename(uri.fsPath).toLowerCase();
+		return fileName === 'requirements.txt'
+			|| fileName.endsWith('.requirements.txt')
+			|| fileName === 'package-lock.json'
+			|| fileName === 'npm-shrinkwrap.json'
+			|| fileName === 'pipfile.lock'
+			|| fileName === 'poetry.lock'
+			|| fileName === 'uv.lock';
+	};
+
 	const scanDependencyPack = async (): Promise<void> => {
 		try {
 		if (!packEnabled('sca')) {
@@ -366,6 +377,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			for (const uri of files) { entries.set(uri.toString(), { uri, findings: [] }); }
 			store.replacePackResults('sca', entries, token);
 			store.completeScan(token);
+			for (const uri of files) { store.clearChanged(uri); }
 			void vscode.window.showInformationMessage('BATATS: No exact-pinned dependencies were found in supported manifests. Version ranges are not guessed.');
 			return;
 		}
@@ -401,6 +413,7 @@ export function activate(context: vscode.ExtensionContext): void {
 					}
 					if (!store.replacePackResults('sca', entries, token)) { return; }
 					await refreshPackDiagnostics([...previousUris, ...files]);
+					for (const uri of files) { store.clearChanged(uri); }
 					store.updateScanProgress(token, dependencies.length, 'OSV vulnerability query');
 					store.completeScan(token);
 					void vscode.window.showInformationMessage('BATATS: OSV checked ' + dependencies.length + ' exact dependency version(s) and reported ' + findings.length + ' known vulnerability finding(s).');
@@ -431,13 +444,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		const isJavaScript = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'].includes(extension);
 		const isJava = extension === '.java';
 		const isGo = extension === '.go';
-		const isDependencyManifest = fileName === 'requirements.txt'
-			|| fileName.endsWith('.requirements.txt')
-			|| fileName === 'package-lock.json'
-			|| fileName === 'npm-shrinkwrap.json'
-			|| fileName === 'pipfile.lock'
-			|| fileName === 'poetry.lock'
-			|| fileName === 'uv.lock';
+		const isDependencyManifest = isDependencyManifestFile(uri);
 		let added = 0;
 		let resolved = 0;
 		let scannedAny = false;
@@ -659,6 +666,13 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 
 		store.recordUnifiedScan(startedAt, outcomes);
 		const failed = outcomes.filter((result) => result.status === 'failed');
+		const hasCompletedLocalPack = outcomes.some((result) => result.status === 'complete');
+		if (failed.length === 0 && hasCompletedLocalPack) {
+			for (const uri of store.changedFiles()) {
+				if (packEnabled('sca') && isDependencyManifestFile(uri)) { continue; }
+				store.clearChanged(uri);
+			}
+		}
 		if (failed.length || outcomes.every((result) => result.status !== 'complete')) {
 			const detail = failed.length
 				? 'Incomplete packs: ' + failed.map((item) => item.packId).join(', ') + '. Previous successful results were preserved.'
