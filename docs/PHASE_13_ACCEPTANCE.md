@@ -17,6 +17,7 @@ Harden V2's existing capabilities so a scan is only reported as complete when it
 - Docker analysis evaluates the effective USER in the final build stage and recognizes root and UID 0, including UID/GID forms.
 - Kubernetes findings in YAML multi-document files keep absolute source line numbers.
 - OSV requests have a configurable timeout that covers response-body parsing and respects cancellation.
+- The Semgrep preflight command checks the configured executable, parses its semantic version and warns when it is below the tested CI baseline.
 - JSON and SARIF report versions use a common version constant. Release readiness verifies that it matches package.json.
 - SECURITY.md and Dependabot configuration document responsible disclosure and automate npm/GitHub Actions dependency update proposals.
 

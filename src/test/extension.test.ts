@@ -31,7 +31,7 @@ import {
 import { resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
-import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+import { getSemgrepVersion, isSemgrepVersionAtLeast, parseSemgrepJson, parseSemgrepVersion, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError, TESTED_SEMGREP_BASELINE } from '../scanner/semgrepScanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from '../scanner/fileEnumeration';
 import { BATATS_VERSION } from '../version';
 import { CopilotToolService, getCopilotLanguageProfiles, parseSecurityRuleMetadata, redactSourceForCopilot, resolveCopilotLanguageProfile } from '../copilot/copilotTools';
@@ -242,6 +242,21 @@ suite('BATATS Automated Test Suite', () => {
 			),
 			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'notFound',
 		);
+	});
+
+	test('parses and checks the Semgrep executable version against the tested CI baseline', async () => {
+		assert.strictEqual(parseSemgrepVersion('1.187.0'), '1.187.0');
+		assert.strictEqual(parseSemgrepVersion('Semgrep CLI version 1.190.1'), '1.190.1');
+		assert.strictEqual(parseSemgrepVersion('Semgrep version unknown'), undefined);
+		assert.strictEqual(isSemgrepVersionAtLeast('1.187.0'), true);
+		assert.strictEqual(isSemgrepVersionAtLeast('1.200.0'), true);
+		assert.strictEqual(isSemgrepVersionAtLeast('1.186.9'), false);
+		assert.strictEqual(TESTED_SEMGREP_BASELINE, '1.187.0');
+		const version = await getSemgrepVersion('semgrep', async (_executable, args) => {
+			assert.deepStrictEqual(args, ['--version']);
+			return { stdout: '1.187.0', stderr: '' };
+		});
+		assert.strictEqual(version, TESTED_SEMGREP_BASELINE);
 	});
 
 	test('detects a truncated file list through the sentinel result and refuses partial scans', () => {

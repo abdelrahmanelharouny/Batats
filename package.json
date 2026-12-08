@@ -42,7 +42,8 @@
     "onCommand:batats.saveHistoricalReport",
     "onCommand:batats.openReportHistory",
     "onCommand:batats.scanJava",
-    "onCommand:batats.scanGo"
+    "onCommand:batats.scanGo",
+    "onCommand:batats.checkSemgrepEnvironment"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -198,6 +199,10 @@
       {
         "command": "batats.scanGo",
         "title": "BATATS: Scan Go Security"
+      },
+      {
+        "command": "batats.checkSemgrepEnvironment",
+        "title": "BATATS: Check Semgrep Installation"
       }
     ],
     "configuration": {

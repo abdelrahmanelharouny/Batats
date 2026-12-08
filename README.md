@@ -14,7 +14,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 - Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
 - Inspect exact-pinned PyPI and npm dependencies in requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json against OSV after explicit consent.
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
-- Enable or disable Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
+- Enable or disable Python, Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
 - Search, filter by analysis mode and confidence, group by severity/category/file/CWE, inspect source-to-sink evidence, and manage workspace-persistent suppression notes.
 - Use Code Actions and CodeLens across Python, JavaScript/TypeScript, Java and Go to explain findings, open details, or propose language-specific secure fixes.
@@ -34,11 +34,11 @@ BATATS separates local Semgrep detection from advisory AI analysis. The model ex
 
 The fix workflow is **Detect → Understand → Propose → Validate → Preview & Approve → Verify → Report** across Python, JavaScript, TypeScript, Java and Go. BATATS validates the complete proposed document with a language-specific syntax adapter (isolated Python AST, the bundled TypeScript parser, the JDK compiler front end in parse-only mode, or gofmt), rechecks the document version, shows a diff, and applies only after explicit developer approval. It then reruns the matching local Semgrep pack and compares finding fingerprints; unresolved or regressed fixes trigger guarded rollback that never overwrites newer developer edits. These validators check syntax only, not types, project semantics, runtime behavior or security. BATATS never runs AI-generated code or shell commands and never applies a patch automatically.
 
-The dashboard's security score is a rule-weighted heuristic (100 − 15 × ERROR − 6 × WARNING − 2 × INFO), shown only after a full workspace scan. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md), [Multi-Language Fix Engine](docs/MULTI_LANGUAGE_FIX_ENGINE.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
+The dashboard's rule-weighted signal (100 − 15 × ERROR − 6 × WARNING − 2 × INFO) is shown only after a complete unified scan with no pending file changes. It is not a probability or security certification. See [AI Security Copilot v2](docs/AI_SECURITY_COPILOT_V2.md), [Multi-Language Fix Engine](docs/MULTI_LANGUAGE_FIX_ENGINE.md) and [VS Code Experience](docs/VS_CODE_EXPERIENCE.md) for boundaries and details.
 
 ## Setup
 
-Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Open a workspace, then run **BATATS: Scan Current File**, **BATATS: Scan Workspace**, or **BATATS: Scan Enabled Security Packs**. SCA is a separate opt-in network query because it sends package coordinates to OSV after a confirmation dialog.
+Install [Semgrep](https://semgrep.dev/docs/getting-started/) and ensure `semgrep` is on `PATH`, or configure **BATATS › Semgrep Path** with an absolute executable path. Run **BATATS: Check Semgrep Installation** to verify the executable and compare its version with the tested CI baseline. Open a workspace, then run **BATATS: Scan Current File**, **BATATS: Scan Python Workspace**, or **BATATS: Scan All Enabled Workspace Packs**. SCA is a separate opt-in network query because it sends package coordinates to OSV after a confirmation dialog.
 
 Workspace scans exclude `.git`, dependency folders, virtual environments, caches, and common build outputs by default. Adjust **BATATS › Exclude** for project-specific generated folders.
 

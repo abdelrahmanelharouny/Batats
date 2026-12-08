@@ -28,6 +28,7 @@ const commands = manifest.contributes?.commands ?? [];
 const commandIds = commands.map((command) => command.command);
 assert.equal(new Set(commandIds).size, commandIds.length, 'VS Code command IDs must be unique.');
 assert.ok(!commandIds.includes('batats.helloWorld'), 'Default scaffold command must not ship.');
+assert.ok(commandIds.includes('batats.checkSemgrepEnvironment'), 'Semgrep installation/version preflight command must ship.');
 assert.ok((manifest.contributes?.languageModelTools ?? []).length >= 5, 'Native Copilot Agent tools are expected.');
 assert.equal(manifest.contributes.configuration.properties['batats.securityPacks.python.enabled']?.default, true, 'Python SAST must have an explicit enable setting.');
 assert.equal(manifest.contributes.configuration.properties['batats.securityPacks.sca.requestTimeoutMs']?.default, 15000, 'OSV must have a bounded request timeout setting.');

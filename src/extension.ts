@@ -21,7 +21,7 @@ import { resolveFixLanguage } from './fixes/languageAdapters';
 import { createReport, createHtmlReport, exportReport } from './reports/reportService';
 import { createSarifLog } from './reports/sarifService';
 import { SecurityBaselineStore } from './reports/baselineService';
-import { resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from './scanner/semgrepScanner';
+import { getSemgrepVersion, isSemgrepVersionAtLeast, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError, TESTED_SEMGREP_BASELINE } from './scanner/semgrepScanner';
 import { registerCopilotTools } from './copilot/copilotTools';
 import { DashboardViewProvider } from './ui/dashboard';
 import { BatatsCodeActionProvider, BatatsCodeLensProvider } from './ui/codeActions';
@@ -981,6 +981,18 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				+ ', average latency: ' + usage.averageLatencyMs + ' ms'
 				+ (last?.totalTokens === undefined ? '' : ', last request tokens: ' + last.totalTokens),
 			);
+		}),
+		vscode.commands.registerCommand('batats.checkSemgrepEnvironment', async () => {
+			try {
+				const version = await getSemgrepVersion(semgrepExecutable());
+				if (isSemgrepVersionAtLeast(version)) {
+					void vscode.window.showInformationMessage('BATATS: Semgrep ' + version + ' is available and meets the tested baseline ' + TESTED_SEMGREP_BASELINE + '.');
+				} else {
+					void vscode.window.showWarningMessage('BATATS: Semgrep ' + version + ' is older than the tested baseline ' + TESTED_SEMGREP_BASELINE + '. Upgrade Semgrep before relying on the latest BATATS rules.');
+				}
+			} catch (error) {
+				void vscode.window.showErrorMessage('BATATS: ' + message(error));
+			}
 		}),
 		vscode.commands.registerCommand('batats.refreshFindings', () => tree.refresh()),
 		vscode.commands.registerCommand('batats.clearCurrentFileFindings', () => {
