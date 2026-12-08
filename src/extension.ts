@@ -61,6 +61,20 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.languages.registerCodeLensProvider(['python', 'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'java', 'go'].map((language) => ({ language, scheme: 'file' })), codeLenses),
 	);
 
+	const securityRelevantExtensions = new Set([
+		'.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts',
+		'.java', '.go', '.json', '.yaml', '.yml', '.toml', '.ini', '.cfg',
+		'.conf', '.properties', '.tf', '.tfvars', '.sh', '.ps1', '.xml',
+		'.gradle', '.txt',
+	]);
+	const isSecurityRelevantFile = (uri: vscode.Uri): boolean => {
+		const fileName = path.basename(uri.fsPath).toLowerCase();
+		return securityRelevantExtensions.has(path.extname(uri.fsPath).toLowerCase())
+			|| fileName.startsWith('.env')
+			|| fileName.startsWith('dockerfile')
+			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json'].includes(fileName);
+	};
+
 	const updateStatus = () => {
 		const counts = store.counts();
 		const total = counts.ERROR + counts.WARNING + counts.INFO;
@@ -80,13 +94,13 @@ export function activate(context: vscode.ExtensionContext): void {
 
 	context.subscriptions.push(
 		vscode.workspace.onDidCreateFiles((event) => {
-			event.files.forEach((uri) => store.markChanged(uri));
+			event.files.filter(isSecurityRelevantFile).forEach((uri) => store.markChanged(uri));
 		}),
 		vscode.workspace.onDidRenameFiles((event) => {
 			event.files.forEach(({ oldUri, newUri }) => {
 				store.removeMissingFile(oldUri);
 				diagnostics.delete(oldUri);
-				store.markChanged(newUri);
+				if (isSecurityRelevantFile(newUri)) { store.markChanged(newUri); }
 			});
 		}),
 		vscode.workspace.onDidDeleteFiles((event) => {
