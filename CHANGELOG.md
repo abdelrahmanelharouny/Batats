@@ -6,6 +6,16 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Reliability, Coverage & Security Assurance
+- Detect incomplete file enumeration with a sentinel result and fail closed without committing partial security-pack results.
+- Make the primary workspace scan aggregate every enabled local SAST and configuration pack, with per-pack completion reporting; keep OSV separate behind explicit consent.
+- Gate the Dashboard's rule-weighted signal on a successful unified scan and count only findings from packs completed in that run.
+- Revalidate findings against the saved source before AI fix generation and use exact Semgrep source ranges for patch previews and edits.
+- Improve final-stage Docker root identity analysis and Kubernetes multi-document YAML line coordinates.
+- Bound OSV requests with configurable timeouts and synchronize JSON/SARIF report versions with package metadata.
+- Add Phase 13 acceptance checks, responsible disclosure guidance and Dependabot updates.
+
+
 ## [2.0.0] - 2026-12-04
 
 ### Added

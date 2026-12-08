@@ -32,6 +32,8 @@ import { resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
 import { parseSemgrepJson, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError } from '../scanner/semgrepScanner';
+import { assertCompleteFileEnumeration, searchLimitWithSentinel } from '../scanner/fileEnumeration';
+import { BATATS_VERSION } from '../version';
 import { CopilotToolService, getCopilotLanguageProfiles, parseSecurityRuleMetadata, redactSourceForCopilot, resolveCopilotLanguageProfile } from '../copilot/copilotTools';
 import { findingFingerprint } from '../findings/findingIdentity';
 import { redactSourceSecrets } from '../security/redaction';
@@ -239,6 +241,16 @@ suite('BATATS Automated Test Suite', () => {
 				},
 			),
 			(error: unknown) => error instanceof SemgrepScannerError && error.kind === 'notFound',
+		);
+	});
+
+	test('detects a truncated file list through the sentinel result and refuses partial scans', () => {
+		assert.strictEqual(searchLimitWithSentinel(100), 101);
+		assert.throws(() => searchLimitWithSentinel(0), /positive safe integer/);
+		assert.deepStrictEqual(assertCompleteFileEnumeration([1, 2], 2, 'test'), [1, 2]);
+		assert.throws(
+			() => assertCompleteFileEnumeration([1, 2, 3], 2, 'test'),
+			/exceeding the configured limit|No partial results were committed/i,
 		);
 	});
 
@@ -1125,7 +1137,8 @@ suite('BATATS Automated Test Suite', () => {
 					findings: Array<Record<string, unknown>>;
 					limitations: string;
 				};
-				assert.strictEqual(parsed.batatsVersion, '1.0.0');
+				assert.strictEqual(parsed.batatsVersion, BATATS_VERSION);
+				assert.strictEqual(BATATS_VERSION, '2.0.0');
 				assert.strictEqual(parsed.scope, 'batats-workspace');
 				assert.strictEqual(parsed.counts.ERROR, 1);
 				assert.strictEqual(parsed.findings.length, 1);
@@ -1149,6 +1162,36 @@ suite('BATATS Automated Test Suite', () => {
 				store.dispose();
 			}
 		});
+	});
+
+	test('limits AI fix ranges to the selected Semgrep columns', async () => {
+		const source = 'const result = dangerous(input);';
+		const start = source.indexOf('dangerous');
+		const end = start + 'dangerous(input)'.length;
+		const document = await vscode.workspace.openTextDocument({ content: source, language: 'javascript' });
+		const range = rangeForFinding(document, {
+			start: { line: 1, column: start + 1 },
+			end: { line: 1, column: end + 1 },
+		});
+		assert.strictEqual(document.getText(range), 'dangerous(input)');
+	});
+
+	test('records unified pack completion and fails the aggregate when one pack fails', () => {
+		const store = new FindingsStore();
+		try {
+			store.recordUnifiedScan('2026-12-08T10:00:00.000Z', [
+				{ packId: 'python-sast', status: 'complete', filesScanned: 10 },
+				{ packId: 'go', status: 'failed', filesScanned: 0, error: 'Semgrep timed out.' },
+				{ packId: 'sca', status: 'skipped', filesScanned: 0, reason: 'Explicit consent required.' },
+			]);
+			assert.strictEqual(store.lastScan?.unified, true);
+			assert.strictEqual(store.lastScan?.status, 'failed');
+			assert.strictEqual(store.lastScan?.filesScanned, 10);
+			assert.strictEqual(store.lastScan?.packResults?.length, 3);
+			assert.ok(store.lastScan?.error?.includes('go'));
+		} finally {
+			store.dispose();
+		}
 	});
 
 	suite('AI Copilot v2 — Agent Tools & Privacy', () => {
@@ -1294,6 +1337,7 @@ suite('SARIF Export Integration', () => {
 				assert.strictEqual(sarif.runs.length, 1);
 				const run = sarif.runs[0];
 				assert.strictEqual(run.tool.driver.name, 'BATATS');
+				assert.strictEqual(run.tool.driver.semanticVersion, BATATS_VERSION);
 				assert.strictEqual(run.tool.driver.rules.length, 2);
 				assert.strictEqual(run.results.length, 2);
 				assert.strictEqual(run.results[0].level, 'error');
@@ -1366,6 +1410,47 @@ suite('Phase 6 — Independent Security Packs', () => {
 		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.npm-token'));
 		assert.ok(extra.some((finding) => finding.ruleId === 'batats.secrets.high-entropy-credential'));
 		assert.ok(!JSON.stringify(extra).includes('aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY'));
+	});
+
+	test('evaluates the effective final-stage Docker user including numeric root identities', () => {
+		const explicitRoot = scanInfrastructure([
+			'FROM node:20 AS builder',
+			'USER root',
+			'RUN npm ci',
+			'FROM node:20 AS runtime',
+			'USER 0:1000',
+		].join('\n'), '/repo/Dockerfile');
+		assert.ok(explicitRoot.some((item) => item.ruleId === 'batats.infra.docker-root-user' && item.start.line === 5));
+
+		const nonRootFinalStage = scanInfrastructure([
+			'FROM node:20 AS builder',
+			'USER root',
+			'RUN npm ci',
+			'FROM node:20 AS runtime',
+			'USER 10001:10001',
+		].join('\n'), '/repo/Dockerfile');
+		assert.ok(!nonRootFinalStage.some((item) => item.ruleId === 'batats.infra.docker-root-user'));
+		assert.ok(!nonRootFinalStage.some((item) => item.ruleId === 'batats.infra.docker-final-stage-no-nonroot-user'));
+
+		const rootNameAndGroup = scanInfrastructure('FROM node:20\nUSER root:root', '/repo/Dockerfile');
+		assert.ok(rootNameAndGroup.some((item) => item.ruleId === 'batats.infra.docker-root-user'));
+	});
+
+	test('keeps Kubernetes finding lines absolute across YAML documents', () => {
+		const source = [
+			'apiVersion: v1',
+			'kind: ConfigMap',
+			'---',
+			'apiVersion: v1',
+			'kind: Pod',
+			'spec:',
+			'  containers:',
+			'  - name: app',
+		].join('\n');
+		const finding = scanInfrastructure(source, '/repo/deploy/multi.yaml')
+			.find((item) => item.ruleId === 'batats.infra.kubernetes-missing-run-as-non-root');
+		assert.ok(finding);
+		assert.strictEqual(finding.start.line, 7);
 	});
 
 	test('detects Docker, Terraform, Kubernetes and GitHub Actions configuration risks locally', () => {
@@ -1502,6 +1587,27 @@ suite('Phase 6 — Independent Security Packs', () => {
 			queries: [{ package: { name: 'requests', ecosystem: 'PyPI' }, version: '2.31.0' }],
 		});
 		assert.ok(!calls.some((call) => call.body?.includes('SECRET_SOURCE_CODE')));
+	});
+
+	test('bounds OSV requests and respects timeout cancellation', async () => {
+		const dependency: DependencyRecord = {
+			name: 'requests',
+			version: '2.31.0',
+			ecosystem: 'PyPI',
+			manifestPath: '/repo/requirements.txt',
+		};
+		const fetcher: typeof fetch = (_input, init) => new Promise<Response>((_resolve, reject) => {
+			const signal = init?.signal;
+			if (signal?.aborted) {
+				reject(new Error('aborted'));
+				return;
+			}
+			signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+		});
+		await assert.rejects(
+			queryOsv([dependency], { fetcher, endpoint: 'https://osv.test/v1', requestTimeoutMs: 100 }),
+			/OSV request timed out after 100 ms/,
+		);
 	});
 });
 

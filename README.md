@@ -62,6 +62,8 @@ BATATS exports JSON, Markdown, self-contained HTML, and SARIF 2.1.0. Save a loca
 
 The repository includes .github/workflows/batats-security.yml, which runs Python, JavaScript/TypeScript, Java and Go Semgrep with dataflow-trace output requested plus JavaScript/TypeScript and Java/Go vulnerable-versus-secure regression checks, evaluates a severity threshold, and uploads SARIF to GitHub Code Scanning when repository and event permissions allow it. It runs on pushes/PRs to main, manual dispatch, and a weekly schedule.
 
+**Unified workspace coverage:** **BATATS: Scan All Enabled Workspace Packs** runs Python SAST, JavaScript/TypeScript, Java and Go SAST, local secret detection and infrastructure checks. Each pack reports its own completion state; incomplete runs do not count as successful aggregate coverage. SCA remains a separate explicit-consent OSV action. The Dashboard's rule-weighted signal is shown only after a completed unified scan, only counts findings from packs completed in that scan, and is not a probability or security certification. Python SAST can be controlled independently through `batats.securityPacks.python.enabled`.
+
 The dependency-free policy gate can also be run directly:
 
     npm run test:security-packs\nnpm run test:security-packs
@@ -99,7 +101,7 @@ npm run test:rules
 npm run test:security-packs
 ```
 
-The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. `test:rules` is the Python Semgrep regression test; `test:security-packs` validates the JavaScript/TypeScript, Java and Go rule packs, expected dataflow evidence and secure fixtures. Both require Semgrep.
+The extension-host suite can use an installed VS Code executable through `VSCODE_EXECUTABLE_PATH`; without it the test CLI retains its normal download behavior. Workspace enumeration uses a one-result sentinel above the configured file limit and refuses to commit partial results. OSV requests use a configurable bounded timeout. `test:rules` is the Python Semgrep regression test; `test:security-packs` validates the JavaScript/TypeScript, Java and Go rule packs, expected dataflow evidence and secure fixtures. Both require Semgrep.
 
 ## Limitations
 
@@ -119,6 +121,10 @@ Copilot Agent Mode scans the four shipped SAST languages with their matching loc
 
 CI validates all 40 shipped Semgrep rules and their severity, CWE, confidence, remediation and taint source/sink metadata. The VSIX release workflow runs compilation, lint, extension-host tests, the complete language regression suite, SARIF policy tests and release-readiness checks before packaging. See [V2 Acceptance](docs/V2_ACCEPTANCE.md) for the exact release boundary.
 
+
+## Phase 13 — Reliability, Coverage & Security Assurance
+
+Phase 13 hardens workspace coverage, scan completeness, pack freshness, AI fix validation, infrastructure rule accuracy, OSV request reliability and report version metadata. See [Phase 13 acceptance](docs/PHASE_13_ACCEPTANCE.md) and [Security Policy](SECURITY.md).
 
 ## BATATS V2.0.0 release
 
