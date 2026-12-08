@@ -133,7 +133,7 @@
       },
       {
         "command": "batats.scanFolder",
-        "title": "BATATS: Scan Folder"
+        "title": "BATATS: Scan Python Folder"
       },
       {
         "command": "batats.scanUsingProfile",
@@ -368,6 +368,13 @@
           "type": "boolean",
           "default": true,
           "description": "Enable the Python Semgrep security pack during individual and unified workspace scans."
+        },
+        "batats.securityPacks.sca.requestTimeoutMs": {
+          "type": "integer",
+          "default": 15000,
+          "minimum": 100,
+          "maximum": 60000,
+          "description": "Maximum time in milliseconds for each OSV API request, including response body processing."
         }
       }
     },

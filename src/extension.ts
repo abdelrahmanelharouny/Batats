@@ -362,7 +362,8 @@ export function activate(context: vscode.ExtensionContext): void {
 				const cancellation = progressToken.onCancellationRequested(() => controller.abort());
 				const token = store.beginScan('workspace', dependencies.length, 'sca');
 				try {
-					const findings = await queryOsv(dependencies, { signal: controller.signal });
+					const requestTimeoutMs = vscode.workspace.getConfiguration('batats.securityPacks.sca').get<number>('requestTimeoutMs', 15_000);
+					const findings = await queryOsv(dependencies, { signal: controller.signal, requestTimeoutMs });
 					const byManifest = new Map<string, SemgrepFinding[]>();
 					for (const finding of findings) {
 						const uri = vscode.Uri.file(finding.filePath ?? '');
@@ -1099,19 +1100,38 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				void vscode.window.showErrorMessage('BATATS: The selected finding does not match this file language security pack.');
 				return;
 			}
+			if (document.isDirty) {
+				void vscode.window.showWarningMessage('BATATS: Save the file before generating a fix. The selected finding must match the saved source.');
+				return;
+			}
+			const refreshed = await scanFileWithStatus(document);
+			if (refreshed.error || refreshed.cancelled || !refreshed.findings) {
+				void vscode.window.showErrorMessage('BATATS: Could not revalidate the selected finding before preparing an AI fix. ' + (refreshed.error ?? 'Scan cancelled.'));
+				return;
+			}
+			const currentFinding = refreshed.findings.find((item) =>
+				item.ruleId === finding.ruleId
+				&& item.cwe === finding.cwe
+				&& item.start.line === finding.start.line
+				&& item.start.column === finding.start.column,
+			);
+			if (!currentFinding) {
+				void vscode.window.showWarningMessage('BATATS: This finding is stale or no longer detected at its original location. Select the refreshed finding and retry.');
+				return;
+			}
 			if (!(await consent('Generate Secure Fix'))) { return; }
 			const version = document.version;
-			const beforeFindings = store.forFile(finding.uri);
+			const beforeFindings = store.forFile(currentFinding.uri);
 			const baseline = beforeFindings.filter((item) => item.packId === language.packId);
-			const originalBaseline = baseline.length > 0 ? baseline : [finding];
+			const originalBaseline = baseline.length > 0 ? baseline : [currentFinding];
 
 			await vscode.window.withProgress(
 				{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Generating secure fix…', cancellable: true },
 				async (_, token) => {
 					const previewUri = previewProvider.createPreviewUri(finding.uri);
 					try {
-						const proposal = await ai.proposeFix(finding, document, token);
-						const range = rangeForFinding(document, finding);
+						const proposal = await ai.proposeFix(currentFinding, document, token);
+						const range = rangeForFinding(document, currentFinding);
 						const proposedContent = buildProposedDocumentText(document, range, proposal.replacement);
 						const preflight = await validateProposedDocument(document, proposedContent);
 						if (!preflight.valid) {
@@ -1135,9 +1155,9 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 						if (choice !== 'Apply Fix') { return; }
 
 						const current = await vscode.workspace.openTextDocument(finding.uri);
-						const receipt = await applyFixProposal(current, finding, proposal, version);
+						const receipt = await applyFixProposal(current, currentFinding, proposal, version);
 						const afterResult = await scanFileWithStatus(await vscode.workspace.openTextDocument(finding.uri));
-						const verification = verifyPostFixFindings(finding, originalBaseline, afterResult.findings, afterResult.error);
+						const verification = verifyPostFixFindings(currentFinding, originalBaseline, afterResult.findings, afterResult.error);
 						if (verification.status === 'resolved') {
 							void vscode.window.showInformationMessage(`BATATS: Verification: ${verification.message}`);
 							return;
