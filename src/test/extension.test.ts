@@ -477,7 +477,14 @@ suite('BATATS Automated Test Suite', () => {
 			token = store.beginScan('file', 1, 'secrets');
 			store.replacePackFile('secrets', uri, [secret], token);
 			assert.strictEqual(store.changedFiles().length, 1);
-			store.clearChanged(uri);
+			const firstRevision = store.changeRevision(uri);
+			assert.ok(firstRevision);
+			store.markChanged(uri);
+			store.clearChanged(uri, firstRevision);
+			assert.strictEqual(store.changedFiles().length, 1, 'A scan must not clear a newer edit made after its snapshot.');
+			const latestRevision = store.changeRevision(uri);
+			assert.ok(latestRevision);
+			store.clearChanged(uri, latestRevision);
 			assert.strictEqual(store.changedFiles().length, 0);
 		} finally {
 			store.dispose();

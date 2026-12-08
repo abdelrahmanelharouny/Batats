@@ -43,7 +43,8 @@ export class FindingsStore implements vscode.Disposable {
 	private _lastScan?: ScanSummary;
 	private _recentScans: ScanSummary[] = [];
 	private _lastDelta: FindingDelta = { added: 0, resolved: 0 };
-	private readonly changed = new Map<string, vscode.Uri>();
+	private changeSequence = 0;
+	private readonly changed = new Map<string, { uri: vscode.Uri; revision: number }>();
 	readonly onDidChange = this.emitter.event;
 
 	get lastScan(): ScanSummary | undefined { return this._lastScan; }
@@ -69,10 +70,23 @@ export class FindingsStore implements vscode.Disposable {
 	}
 	get lastDelta(): Readonly<FindingDelta> { return this._lastDelta; }
 	setLastDelta(delta: FindingDelta): void { this._lastDelta = { ...delta }; this.emitter.fire(); }
-	changedFiles(): vscode.Uri[] { return [...this.changed.values()]; }
+	changedFiles(): vscode.Uri[] { return [...this.changed.values()].map((item) => item.uri); }
+	changedSnapshot(): Array<{ uri: vscode.Uri; revision: number }> {
+		return [...this.changed.values()].map((item) => ({ ...item }));
+	}
+	changeRevision(uri: vscode.Uri): number | undefined {
+		return this.changed.get(uri.toString())?.revision;
+	}
 	knownFileUris(): vscode.Uri[] { return [...this.byFile.keys()].map((key) => vscode.Uri.parse(key)); }
-	markChanged(uri: vscode.Uri): void { this.changed.set(uri.toString(), uri); this.emitter.fire(); }
-	clearChanged(uri: vscode.Uri): void { if (this.changed.delete(uri.toString())) { this.emitter.fire(); } }
+	markChanged(uri: vscode.Uri): void {
+		this.changed.set(uri.toString(), { uri, revision: ++this.changeSequence });
+		this.emitter.fire();
+	}
+	clearChanged(uri: vscode.Uri, expectedRevision?: number): void {
+		const current = this.changed.get(uri.toString());
+		if (!current || (expectedRevision !== undefined && current.revision !== expectedRevision)) { return; }
+		if (this.changed.delete(uri.toString())) { this.emitter.fire(); }
+	}
 	hasFile(uri: vscode.Uri): boolean { return this.byFile.has(uri.toString()); }
 
 	beginScan(scope: 'file' | 'folder' | 'workspace', filesScanned: number, packId?: string): number {

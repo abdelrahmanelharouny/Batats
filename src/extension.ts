@@ -359,8 +359,10 @@ export function activate(context: vscode.ExtensionContext): void {
 			return;
 		}
 		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock']);
+		const manifestRevisions = new Map<string, number | undefined>();
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
 		for (const uri of files) {
+			manifestRevisions.set(uri.toString(), store.changeRevision(uri));
 			const bytes = await vscode.workspace.fs.readFile(uri);
 			if (bytes.length > 2 * 1024 * 1024) { throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false)); }
 			const source = Buffer.from(bytes).toString('utf8');
@@ -377,7 +379,10 @@ export function activate(context: vscode.ExtensionContext): void {
 			for (const uri of files) { entries.set(uri.toString(), { uri, findings: [] }); }
 			store.replacePackResults('sca', entries, token);
 			store.completeScan(token);
-			for (const uri of files) { store.clearChanged(uri); }
+			for (const uri of files) {
+				const revision = manifestRevisions.get(uri.toString());
+				if (revision !== undefined) { store.clearChanged(uri, revision); }
+			}
 			void vscode.window.showInformationMessage('BATATS: No exact-pinned dependencies were found in supported manifests. Version ranges are not guessed.');
 			return;
 		}
@@ -413,7 +418,10 @@ export function activate(context: vscode.ExtensionContext): void {
 					}
 					if (!store.replacePackResults('sca', entries, token)) { return; }
 					await refreshPackDiagnostics([...previousUris, ...files]);
-					for (const uri of files) { store.clearChanged(uri); }
+					for (const uri of files) {
+						const revision = manifestRevisions.get(uri.toString());
+						if (revision !== undefined) { store.clearChanged(uri, revision); }
+					}
 					store.updateScanProgress(token, dependencies.length, 'OSV vulnerability query');
 					store.completeScan(token);
 					void vscode.window.showInformationMessage('BATATS: OSV checked ' + dependencies.length + ' exact dependency version(s) and reported ' + findings.length + ' known vulnerability finding(s).');
@@ -445,6 +453,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		const isJava = extension === '.java';
 		const isGo = extension === '.go';
 		const isDependencyManifest = isDependencyManifestFile(uri);
+		const changeRevisionAtStart = store.changeRevision(uri);
 		let added = 0;
 		let resolved = 0;
 		let scannedAny = false;
@@ -528,7 +537,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			store.markChanged(uri);
 			return { needsSca: true, added, resolved };
 		}
-		if (scannedAny) { store.clearChanged(uri); }
+		if (scannedAny && changeRevisionAtStart !== undefined) {
+			store.clearChanged(uri, changeRevisionAtStart);
+		}
 		return { added, resolved, ...(scannedAny ? {} : { error: 'No enabled security pack supports this changed file type.' }) };
 	};
 
@@ -611,6 +622,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 const scanEnabledSecurityPacks = async (): Promise<void> => {
 		const startedAt = new Date().toISOString();
+		const changedAtStart = store.changedSnapshot();
 		const pythonEnabled = vscode.workspace.getConfiguration('batats.securityPacks').get<boolean>('python.enabled', true);
 		const active = SECURITY_PACKS.filter((pack) => pack.id !== 'sca'
 			&& isSecurityPackEnabled(pack, (key, fallback) => vscode.workspace.getConfiguration().get<boolean>(key, fallback)));
@@ -668,9 +680,9 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		const failed = outcomes.filter((result) => result.status === 'failed');
 		const hasCompletedLocalPack = outcomes.some((result) => result.status === 'complete');
 		if (failed.length === 0 && hasCompletedLocalPack) {
-			for (const uri of store.changedFiles()) {
+			for (const { uri, revision } of changedAtStart) {
 				if (packEnabled('sca') && isDependencyManifestFile(uri)) { continue; }
-				store.clearChanged(uri);
+				store.clearChanged(uri, revision);
 			}
 		}
 		if (failed.length || outcomes.every((result) => result.status !== 'complete')) {
