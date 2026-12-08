@@ -156,10 +156,17 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			};
 		});
 		const scan = this.store.lastScan;
-		// The signal is only available after the aggregate enabled-pack scan completes.
-		// It remains a rule-weighted indicator, not a probability or a security certification.
+		const completedPackIds = new Set(
+			(scan?.packResults ?? []).filter((result) => result.status === 'complete').map((result) => result.packId),
+		);
+		const scoredCounts = { ERROR: 0, WARNING: 0, INFO: 0 };
+		for (const finding of findings) {
+			if (completedPackIds.has(finding.packId ?? 'python-sast')) { scoredCounts[finding.severity]++; }
+		}
+		// This rule-weighted indicator only reflects packs completed in the latest unified scan.
+		// It is not a probability or a security certification.
 		const score = scan?.unified === true && scan.status === 'complete'
-			? Math.max(0, 100 - counts.ERROR * 15 - counts.WARNING * 6 - counts.INFO * 2)
+			? Math.max(0, 100 - scoredCounts.ERROR * 15 - scoredCounts.WARNING * 6 - scoredCounts.INFO * 2)
 			: null;
 		return {
 			findings: items,
@@ -199,7 +206,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		try {
 			if (message.action === 'refresh') { this.refresh(); return; }
 			const commandMap: Record<string, string> = {
-				scanWorkspace: 'batats.scanWorkspace',
+				scanWorkspace: 'batats.scanSecurityPacks',
 				scanCurrentFile: 'batats.scanCurrentFile',
 				scanFolder: 'batats.scanFolder',
 				rescanChangedFiles: 'batats.rescanChangedFiles',
@@ -356,7 +363,7 @@ function renderFindings() {
   $('findings').innerHTML = '<div class="empty"><img src="' + esc(document.querySelector('header img').src) + '" alt=""><strong>'
    + (snapshot.total ? 'No findings match these filters' : 'No security findings yet')
    + '</strong><span class="muted">'
-   + (snapshot.total ? 'Try clearing a filter or search term.' : 'Run a scan to review the Python workspace.')
+   + (snapshot.total ? 'Try clearing a filter or search term.' : 'Run a unified scan to review the enabled workspace packs.')
    + '</span></div>';
   return;
  }

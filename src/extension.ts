@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { AiService, redactSecrets } from './ai/aiService';
 import { runAiProviderWorkflowTest } from './ai/workflowTest';
 import { findingToDiagnostic } from './diagnostics';
-import { FindingsStore, StoredFinding } from './findings/findingsStore';
+import { FindingsStore, PackScanOutcome, StoredFinding } from './findings/findingsStore';
 import { FindingNode, FindingsTreeProvider } from './findings/findingsTree';
 import {
 	applyFixProposal,
@@ -30,7 +30,6 @@ import { scanSecrets } from './security/secretsScanner';
 import { isInfrastructureFile, scanInfrastructure } from './security/infrastructureScanner';
 import { DependencyRecord, parseDependencyManifest, queryOsv } from './security/scaScanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
-import { PackScanOutcome } from './findings/findingsStore';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -421,7 +420,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 		if (signal.aborted) { return { cancelled: true, added, resolved }; }
 
-		if (isPython) {
+		if (isPython && vscode.workspace.getConfiguration('batats.securityPacks').get<boolean>('python.enabled', true)) {
 			const document = await vscode.workspace.openTextDocument(uri);
 			const result = await scanFileWithStatus(document, signal);
 			if (result.cancelled) { return { cancelled: true, added, resolved }; }
@@ -586,7 +585,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			&& isSecurityPackEnabled(pack, (key, fallback) => vscode.workspace.getConfiguration().get<boolean>(key, fallback)));
 		const outcomes: PackScanOutcome[] = [];
 
-		const runAndCapture = async (packId: string, action: () => Promise<unknown>): Promise<void> => {
+		const runAndCapture = async (packId: string, action: () => PromiseLike<unknown>): Promise<void> => {
 			const previousStartedAt = store.lastScan?.startedAt;
 			try {
 				await action();
@@ -900,8 +899,8 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		}),
 		vscode.commands.registerCommand('batats.selectScanProfile', async () => {
 			const selected = await vscode.window.showQuickPick([
-				{ label: 'Quick — active Python file', value: 'quick' },
-				{ label: 'Workspace — all open workspace folders', value: 'workspace' },
+				{ label: 'Quick — active supported source file', value: 'quick' },
+				{ label: 'Workspace — all enabled security packs', value: 'workspace' },
 			], { placeHolder: 'Choose the default BATATS scan profile' });
 			if (selected) {
 				await vscode.workspace.getConfiguration('batats').update('scanProfile', selected.value, vscode.ConfigurationTarget.Global);
