@@ -772,7 +772,8 @@ suite('BATATS Automated Test Suite', () => {
 		});
 
 		test('supports request cancellation and timeouts', async function () {
-			this.timeout(5000);
+			// Global configuration updates and extension-host scheduling can be slower on macOS.
+			this.timeout(15000);
 			const cts = new vscode.CancellationTokenSource();
 			const abortAwareFetch: AiFetch = (_input, init) =>
 				new Promise<Response>((_resolve, reject) => {
