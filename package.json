@@ -53,7 +53,7 @@
       },
       {
         "command": "batats.scanWorkspace",
-        "title": "BATATS: Scan Workspace"
+        "title": "BATATS: Scan Python Workspace"
       },
       {
         "command": "batats.refreshFindings",
@@ -153,7 +153,7 @@
       },
       {
         "command": "batats.scanSecurityPacks",
-        "title": "BATATS: Scan Enabled Security Packs"
+        "title": "BATATS: Scan All Enabled Workspace Packs"
       },
       {
         "command": "batats.scanSecrets",
@@ -363,6 +363,11 @@
           "minimum": 1000,
           "maximum": 30000,
           "description": "Maximum time in milliseconds allowed for language-specific AI fix syntax validation."
+        },
+        "batats.securityPacks.python.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the Python Semgrep security pack during individual and unified workspace scans."
         }
       }
     },
