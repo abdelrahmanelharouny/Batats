@@ -75,6 +75,30 @@ export function activate(context: vscode.ExtensionContext): void {
 			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json'].includes(fileName);
 	};
 
+	const ensureSavedSecurityDocuments = async (): Promise<boolean> => {
+		const dirtyDocuments = vscode.workspace.textDocuments.filter((document) =>
+			document.isDirty
+			&& document.uri.scheme === 'file'
+			&& Boolean(vscode.workspace.getWorkspaceFolder(document.uri))
+			&& isSecurityRelevantFile(document.uri),
+		);
+		if (dirtyDocuments.length === 0) { return true; }
+		const choice = await vscode.window.showWarningMessage(
+			'BATATS scans the saved workspace state. ' + dirtyDocuments.length
+			+ ' supported open file(s) have unsaved changes. Save them before scanning?',
+			{ modal: true },
+			'Save and Continue',
+		);
+		if (choice !== 'Save and Continue') { return false; }
+		for (const document of dirtyDocuments) {
+			if (!(await document.save())) {
+				void vscode.window.showErrorMessage('BATATS: A supported file could not be saved. The scan was cancelled to avoid stale results.');
+				return false;
+			}
+		}
+		return true;
+	};
+
 	const updateStatus = () => {
 		const counts = store.counts();
 		const total = counts.ERROR + counts.WARNING + counts.INFO;
@@ -174,6 +198,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 		const folders = vscode.workspace.workspaceFolders ?? [];
 		if (folders.length === 0) { void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning security packs.'); return; }
+		if (!(await ensureSavedSecurityDocuments())) { return; }
 		let files: vscode.Uri[];
 		try {
 			files = await findPackFiles(globs);
@@ -248,6 +273,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 		const folders = vscode.workspace.workspaceFolders ?? [];
 		if (folders.length === 0) { void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning ' + label + '.'); return; }
+		if (!(await ensureSavedSecurityDocuments())) { return; }
 		const excludes = vscode.workspace.getConfiguration('batats').get<string[]>('exclude', []);
 		const excludeGlob = excludes.length ? '{' + excludes.join(',') + '}' : undefined;
 		const configuredMaxFiles = vscode.workspace.getConfiguration('batats.securityPacks').get<number>('maxFiles', 5000);
@@ -358,6 +384,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			void vscode.window.showWarningMessage('BATATS: Open a workspace before scanning dependencies.');
 			return;
 		}
+		if (!(await ensureSavedSecurityDocuments())) { return; }
 		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock']);
 		const manifestRevisions = new Map<string, number | undefined>();
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
@@ -821,6 +848,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				return;
 			}
 			const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
+			if (!(await ensureSavedSecurityDocuments())) { return; }
 			if (selectedFolderUri && !workspaceFolders.some((folder) => isPathInsideWorkspace(selectedFolderUri.fsPath, [folder.uri.fsPath]))) {
 				void vscode.window.showErrorMessage('BATATS: The selected folder must be inside an open workspace folder.');
 				return;
@@ -958,6 +986,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 			}
 		}),
 		vscode.commands.registerCommand('batats.rescanChangedFiles', async () => {
+			if (!(await ensureSavedSecurityDocuments())) { return; }
 			const changed = store.changedFiles();
 			if (!changed.length) {
 				void vscode.window.showInformationMessage('BATATS: No previously scanned files have changed.');

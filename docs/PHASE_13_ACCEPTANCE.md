@@ -7,6 +7,7 @@ Harden V2's existing capabilities so a scan is only reported as complete when it
 ## Implemented acceptance contracts
 
 - Workspace enumeration requests one result above the configured file limit. Any sentinel result fails the scan before prior findings can be replaced with a partial set.
+- Disk-based workspace, language-pack, local text-pack, SCA and incremental scans require supported open documents to be saved first. BATATS asks before saving and cancels rather than analyzing stale on-disk source when the user declines or a save fails.
 - Python SAST has an independent enable/disable setting and participates in the unified enabled-pack workspace scan.
 - The primary workspace scan runs Python SAST, JavaScript/TypeScript, Java and Go SAST, local secret detection and infrastructure checks when enabled.
 - The unified scan records each pack's status, file count and failure reason. Disabled packs and SCA (which requires separate consent) are explicit skipped entries.
