@@ -214,8 +214,9 @@ export class FindingsStore implements vscode.Disposable {
 	}
 
 	removeMissingFile(uri: vscode.Uri): void {
-		this.changed.delete(uri.toString());
-		if (this.byFile.delete(uri.toString())) { this.emitter.fire(); }
+		const changed = this.changed.delete(uri.toString());
+		const removed = this.byFile.delete(uri.toString());
+		if (changed || removed) { this.emitter.fire(); }
 	}
 	setFilter(filter: { severity?: string; category?: string }): void { this.filter = filter; this.emitter.fire(); }
 	clearFilter(): void { this.filter = {}; this.emitter.fire(); }

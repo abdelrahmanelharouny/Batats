@@ -439,6 +439,12 @@ suite('BATATS Automated Test Suite', () => {
 			store.markChanged(uri);
 			store.clearFile(uri);
 			assert.strictEqual(store.changedFiles().length, 0);
+
+			const newFile = vscode.Uri.file(path.join(os.tmpdir(), 'batats-changed-file-test', 'new-service.py'));
+			store.markChanged(newFile);
+			assert.strictEqual(store.changedFiles().length, 1);
+			store.removeMissingFile(newFile);
+			assert.strictEqual(store.changedFiles().length, 0, 'Deleting a never-scanned created file must clear its freshness marker.');
 		} finally {
 			store.dispose();
 		}
