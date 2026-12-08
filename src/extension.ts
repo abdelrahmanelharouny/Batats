@@ -586,7 +586,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		const outcomes: PackScanOutcome[] = [];
 
 		const runAndCapture = async (packId: string, action: () => PromiseLike<unknown>): Promise<void> => {
-			const previousStartedAt = store.lastScan?.startedAt;
+			const previousScan = store.lastScan;
 			try {
 				await action();
 			} catch (error) {
@@ -594,7 +594,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				return;
 			}
 			const result = store.lastScan;
-			if (!result || result.startedAt === previousStartedAt) {
+			if (!result || result === previousScan) {
 				outcomes.push({ packId, status: 'failed', filesScanned: 0, error: 'Scanner did not produce a fresh scan result.' });
 				return;
 			}

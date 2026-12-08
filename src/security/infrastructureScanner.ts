@@ -100,7 +100,6 @@ export function scanInfrastructure(source: string, filePath: string): SemgrepFin
 				: /^\s*USER\s+(\S+)/i.exec(lines[effectiveUserLine])?.[1];
 			const userName = effectiveUser?.split(':', 1)[0]?.toLowerCase();
 			const runsAsRoot = userName === 'root' || userName === '0';
-			const selectsNonRoot = Boolean(effectiveUser) && !runsAsRoot;
 			if (runsAsRoot && effectiveUserLine !== undefined) {
 				addStructuralFinding('docker-root-user', 'Final Docker build stage explicitly runs as root', 'Docker', 'CWE-250', 'WARNING', effectiveUserLine, 'Select a dedicated non-root USER in the final stage. UID 0 and root remain privileged regardless of the group ID.');
 			}
