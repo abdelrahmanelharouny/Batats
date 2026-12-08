@@ -12,6 +12,7 @@ Harden V2's existing capabilities so a scan is only reported as complete when it
 - The unified scan records each pack's status, file count and failure reason. Disabled packs and SCA (which requires separate consent) are explicit skipped entries.
 - The dashboard signal is unavailable after one-pack scans, incomplete aggregate scans, or while known files are pending re-scan. It only counts findings belonging to packs completed in the most recent unified scan; it is a rule-weighted indicator, not a probability or security certification.
 - File creation and rename events for supported source, configuration and dependency-manifest paths are recorded as pending changes. Rename events remove the old path's findings and queue a supported new path for re-scan.
+- Replacing one pack's findings never clears the workspace freshness marker. The marker is cleared only after every enabled local pack relevant to that file completes; dependency manifests remain pending until a successful consented SCA query when SCA is enabled.
 - AI fix generation requires a saved source file, re-runs the matching SAST scanner, confirms the selected finding still exists, and only then requests consent to transmit source context.
 - AI fix selection and source context use Semgrep start/end columns rather than replacing an entire line.
 - Docker analysis evaluates the effective USER in the final build stage and recognizes root and UID 0, including UID/GID forms.
