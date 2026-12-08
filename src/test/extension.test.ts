@@ -859,11 +859,11 @@ suite('BATATS Automated Test Suite', () => {
 			});
 			const finding = makeFinding(document.uri);
 			const original = new AiService(new MockSecretStorage()).selectedSource(document, finding);
-			assert.strictEqual(original, '    cursor.execute(f"SELECT * FROM users WHERE username = \'{username}\'")');
+			assert.strictEqual(original, 'cursor.execute(f"SELECT * FROM users WHERE username = \'{username}\'")');
 
 			const validFix: FixProposal = {
 				original,
-				replacement: '    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+				replacement: 'cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
 				explanation: 'Use parameterized query binding.',
 				securityImprovement: 'Prevents SQL syntax injection.',
 				compatibilityImpact: 'None for sqlite3 DB-API.',
@@ -933,7 +933,7 @@ suite('BATATS Automated Test Suite', () => {
 				const original = document.getText(range);
 				const proposal: FixProposal = {
 					original,
-					replacement: '    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
+					replacement: 'cursor.execute("SELECT * FROM users WHERE username = ?", (username,))',
 					explanation: 'Parameterized query.',
 					securityImprovement: 'Separates SQL from data.',
 					compatibilityImpact: 'No API signature change.',
