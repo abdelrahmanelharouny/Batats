@@ -6,6 +6,13 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Supply Chain Security & Dependency Intelligence
+- Extend exact-version OSV SCA parsing to Maven, Gradle, Go and Cargo alongside existing Python/npm formats without executing package managers.
+- Preserve npm and Cargo dependency edges and Go direct/indirect markers; keep Gradle lockfile relationship status explicitly unknown.
+- Export local CycloneDX 1.5 SBOMs with package URLs and observed dependency metadata.
+- Add offline dependency license review with configurable manual-review identifiers and explicit unknown-license reporting.
+- Add parser, graph, PURL, SBOM and license regression tests to CI, Security Gate and release acceptance.
+
 ### Reliability, Coverage & Security Assurance
 - Detect incomplete file enumeration with a sentinel result and fail closed without committing partial security-pack results.
 - Make the primary workspace scan aggregate every enabled local SAST and configuration pack, with per-pack completion reporting; keep OSV separate behind explicit consent.

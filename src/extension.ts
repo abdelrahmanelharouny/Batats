@@ -28,7 +28,8 @@ import { BatatsCodeActionProvider, BatatsCodeLensProvider } from './ui/codeActio
 import { SECURITY_PACKS, isSecurityPackEnabled, SecurityPackId } from './security/packRegistry';
 import { scanSecrets } from './security/secretsScanner';
 import { isInfrastructureFile, scanInfrastructure } from './security/infrastructureScanner';
-import { DependencyRecord, parseDependencyManifest, queryOsv } from './security/scaScanner';
+import { DependencyRecord, queryOsv } from './security/scaScanner';
+import { auditLicenses, buildCycloneDxSbom, createLicenseReport, parseSupplyChainManifest, SupplyChainGraph, validateCycloneDxSbom } from './security/supplyChain';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -64,7 +65,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const securityRelevantExtensions = new Set([
 		'.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts',
 		'.java', '.go', '.json', '.yaml', '.yml', '.toml', '.ini', '.cfg',
-		'.conf', '.properties', '.tf', '.tfvars', '.sh', '.ps1', '.xml',
+		'.conf', '.properties', '.tf', '.tfvars', '.sh', '.ps1', '.xml', '.kts', '.mod', '.lock',
 		'.gradle', '.txt',
 	]);
 	const isSecurityRelevantFile = (uri: vscode.Uri): boolean => {
@@ -72,7 +73,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		return securityRelevantExtensions.has(path.extname(uri.fsPath).toLowerCase())
 			|| fileName.startsWith('.env')
 			|| fileName.startsWith('dockerfile')
-			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json'].includes(fileName);
+			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'gradle.lockfile', 'libs.versions.toml', 'go.mod', 'cargo.lock'].includes(fileName);
 	};
 
 	const ensureSavedSecurityDocuments = async (): Promise<boolean> => {
@@ -371,7 +372,33 @@ export function activate(context: vscode.ExtensionContext): void {
 			|| fileName === 'npm-shrinkwrap.json'
 			|| fileName === 'pipfile.lock'
 			|| fileName === 'poetry.lock'
-			|| fileName === 'uv.lock';
+			|| fileName === 'uv.lock'
+			|| fileName === 'pom.xml'
+			|| fileName === 'build.gradle'
+			|| fileName === 'build.gradle.kts'
+			|| fileName === 'gradle.lockfile'
+			|| fileName === 'libs.versions.toml'
+			|| fileName === 'go.mod'
+			|| fileName === 'cargo.lock';
+	};
+
+	const dependencyManifestPatterns = [
+		'**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json',
+		'**/Pipfile.lock', '**/poetry.lock', '**/uv.lock', '**/pom.xml', '**/build.gradle',
+		'**/build.gradle.kts', '**/*.gradle', '**/gradle.lockfile', '**/gradle/libs.versions.toml',
+		'**/go.mod', '**/Cargo.lock',
+	];
+	const collectSupplyChainGraphs = async (): Promise<SupplyChainGraph[]> => {
+		const files = await findPackFiles(dependencyManifestPatterns);
+		const graphs: SupplyChainGraph[] = [];
+		for (const uri of files) {
+			const stat = await vscode.workspace.fs.stat(uri);
+			if (stat.size > 2 * 1024 * 1024) { throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false)); }
+			const bytes = await vscode.workspace.fs.readFile(uri);
+			if (bytes.includes(0)) { throw new Error('Binary dependency manifest refused: ' + vscode.workspace.asRelativePath(uri, false)); }
+			graphs.push(parseSupplyChainManifest(uri.fsPath, Buffer.from(bytes).toString('utf8')));
+		}
+		return graphs;
 	};
 
 	const scanDependencyPack = async (): Promise<void> => {
@@ -385,7 +412,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			return;
 		}
 		if (!(await ensureSavedSecurityDocuments())) { return; }
-		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock']);
+		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock', '**/pom.xml', '**/build.gradle', '**/build.gradle.kts', '**/*.gradle', '**/gradle.lockfile', '**/gradle/libs.versions.toml', '**/go.mod', '**/Cargo.lock']);
 		const manifestRevisions = new Map<string, number | undefined>();
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
 		for (const uri of files) {
@@ -393,7 +420,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			const bytes = await vscode.workspace.fs.readFile(uri);
 			if (bytes.length > 2 * 1024 * 1024) { throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false)); }
 			const source = Buffer.from(bytes).toString('utf8');
-			manifests.set(uri.toString(), { uri, dependencies: parseDependencyManifest(uri.fsPath, source) });
+			manifests.set(uri.toString(), { uri, dependencies: parseSupplyChainManifest(uri.fsPath, source).components });
 		}
 		const dependencies = [...manifests.values()].flatMap((item) => item.dependencies);
 		if (dependencies.length > 500) {
@@ -1302,6 +1329,39 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		vscode.commands.registerCommand('batats.scanJava', () => scanJavaPack()),
 		vscode.commands.registerCommand('batats.scanGo', () => scanGoPack()),
 		vscode.commands.registerCommand('batats.scanDependencies', () => scanDependencyPack()),
+		vscode.commands.registerCommand('batats.exportSbom', async () => {
+			const workspace = vscode.workspace.workspaceFolders?.[0];
+			if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before exporting an SBOM.'); return; }
+			if (!(await ensureSavedSecurityDocuments())) { return; }
+			try {
+				const graphs = await collectSupplyChainGraphs();
+				const sbom = buildCycloneDxSbom(graphs, workspace.name);
+				if (!validateCycloneDxSbom(sbom)) { throw new Error('Generated CycloneDX document failed local structural validation.'); }
+				const target = await vscode.window.showSaveDialog({
+					defaultUri: vscode.Uri.joinPath(workspace.uri, 'batats.cdx.json'),
+					filters: { 'CycloneDX JSON': ['json'] },
+					saveLabel: 'Export CycloneDX SBOM',
+					title: 'BATATS: Export local dependency inventory',
+				});
+				if (!target) { return; }
+				await vscode.workspace.fs.writeFile(target, Buffer.from(JSON.stringify(sbom, null, 2), 'utf8'));
+				void vscode.window.showInformationMessage('BATATS: Exported CycloneDX 1.5 SBOM with ' + sbom.components.length + ' component(s). No network request was made.');
+			} catch (error) { void vscode.window.showErrorMessage('BATATS SBOM: ' + message(error)); }
+		}),
+		vscode.commands.registerCommand('batats.auditLicenses', async () => {
+			const workspace = vscode.workspace.workspaceFolders?.[0];
+			if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before reviewing dependency licenses.'); return; }
+			if (!(await ensureSavedSecurityDocuments())) { return; }
+			try {
+				const graphs = await collectSupplyChainGraphs();
+				const reviewList = vscode.workspace.getConfiguration('batats.securityPacks.sca').get<string[]>('licenseReviewList', [
+					'GPL-3.0-only', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'AGPL-3.0-or-later', 'SSPL-1.0',
+				]);
+				const report = createLicenseReport(auditLicenses(graphs, reviewList), workspace.name);
+				const document = await vscode.workspace.openTextDocument({ content: report, language: 'markdown' });
+				await vscode.window.showTextDocument(document, { preview: true });
+			} catch (error) { void vscode.window.showErrorMessage('BATATS License Review: ' + message(error)); }
+		}),
 						vscode.commands.registerCommand('batats.saveSecurityBaseline', async () => {
 			const snapshot = await baselineStore.save(store.rawAll(), vscode.workspace.workspaceFolders ?? []);
 			void vscode.window.showInformationMessage('BATATS: Saved baseline with ' + snapshot.findings.length + ' finding(s).');

@@ -43,7 +43,9 @@
     "onCommand:batats.openReportHistory",
     "onCommand:batats.scanJava",
     "onCommand:batats.scanGo",
-    "onCommand:batats.checkSemgrepEnvironment"
+    "onCommand:batats.checkSemgrepEnvironment",
+    "onCommand:batats.exportSbom",
+    "onCommand:batats.auditLicenses"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -203,6 +205,14 @@
       {
         "command": "batats.checkSemgrepEnvironment",
         "title": "BATATS: Check Semgrep Installation"
+      },
+      {
+        "command": "batats.exportSbom",
+        "title": "BATATS: Export CycloneDX SBOM"
+      },
+      {
+        "command": "batats.auditLicenses",
+        "title": "BATATS: Review Dependency Licenses"
       }
     ],
     "configuration": {
@@ -380,6 +390,20 @@
           "minimum": 100,
           "maximum": 60000,
           "description": "Maximum time in milliseconds for each OSV API request, including response body processing."
+        },
+        "batats.securityPacks.sca.licenseReviewList": {
+          "type": "array",
+          "default": [
+            "GPL-3.0-only",
+            "GPL-3.0-or-later",
+            "AGPL-3.0-only",
+            "AGPL-3.0-or-later",
+            "SSPL-1.0"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "SPDX license identifiers that should be flagged for manual review. This does not establish legal compatibility."
         }
       }
     },
@@ -591,7 +615,8 @@
     "test:security-packs": "node ./scripts/test-javascript-rules.mjs && node ./scripts/test-java-go-rules.mjs",
     "test:release": "node ./scripts/test-release-readiness.mjs",
     "test:website": "node scripts/test-website.mjs",
-    "test:benchmark": "node ./scripts/benchmark-security-packs.mjs"
+    "test:benchmark": "node ./scripts/benchmark-security-packs.mjs",
+    "test:supply-chain": "node ./scripts/test-supply-chain.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",

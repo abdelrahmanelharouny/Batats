@@ -21,8 +21,8 @@ export const SECURITY_PACKS: readonly SecurityPackDefinition[] = [
 	},
 	{
 		id: 'sca', name: 'Software Composition Analysis', version: '1.0.0',
-		description: 'Checks exact dependency versions from supported lock/requirements manifests against the OSV vulnerability database.',
-		kind: 'dependency-intelligence', technologies: ['PyPI', 'npm'], enabledSetting: 'sca', requiresNetwork: true,
+		description: 'Checks exact dependency versions across Python, npm, Maven/Gradle, Go and Cargo manifests; local SBOM and license review are offline.',
+		kind: 'dependency-intelligence', technologies: ['PyPI', 'npm', 'Maven', 'Go', 'crates.io'], enabledSetting: 'sca', requiresNetwork: true,
 	},
 	{
 		id: 'infrastructure', name: 'Infrastructure Security', version: '1.0.0',

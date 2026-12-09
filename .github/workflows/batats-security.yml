@@ -55,6 +55,9 @@ jobs:
       - name: Compile local security scanners
         run: npm run compile
 
+      - name: Test supply-chain parsers, CycloneDX SBOM and license review
+        run: npm run test:supply-chain
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

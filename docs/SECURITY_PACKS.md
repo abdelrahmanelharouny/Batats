@@ -7,7 +7,7 @@ BATATS keeps security scanners independently versioned and independently replace
 | Pack | Engine | Coverage | Network |
 |---|---|---|---|
 | Secret Detection | Local patterns + entropy heuristics | AWS, GitHub, GitLab, Slack, Google, Groq, OpenRouter, Stripe, npm, Discord, SendGrid, Twilio, PyPI and Azure key formats; private-key blocks; credential assignments; high-entropy values in credential contexts | No |
-| Software Composition Analysis (SCA) | Exact-version parsers + OSV API | PyPI and npm package versions from supported requirements/lockfiles | Yes, only after explicit confirmation |
+| Software Composition Analysis (SCA) | Exact-version parsers + OSV API; local CycloneDX and license inventory | PyPI, npm, Maven/Gradle, Go and crates.io inputs; dependency edges retained only where represented in source manifests | OSV: yes, only after explicit confirmation; SBOM/license review: offline |
 | Infrastructure Security | Local line and block-aware checks | Docker final-stage user, Docker risky build commands/tags, multi-line Terraform ingress blocks, Kubernetes pod/container hardening, GitHub Actions permissions and immutable action references | No |
 | JavaScript / TypeScript SAST | Pattern + taint-mode Semgrep rules | Dynamic eval/Function and disabled TLS patterns; HTTP request-to-shell execution, innerHTML and Express redirect flows; DOMPurify sanitizer model | No |
 | Java SAST | Pattern + taint-mode Semgrep rules | Servlet request-to-Runtime.exec/ProcessBuilder and JDBC SQL flows; request-controlled XML parser input; native deserialization, trust managers and Spring redirects | No |
@@ -23,15 +23,22 @@ Detection is best-effort and combines provider-specific patterns with entropy ch
 
 SCA supports exact pinned dependency records from:
 
-- requirements.txt and *.requirements.txt using == or ===.
-- Pipfile.lock.
-- poetry.lock.
-- uv.lock.
-- package-lock.json and npm-shrinkwrap.json (npm lockfile v1/v2/v3 formats).
+- Python: requirements.txt and *.requirements.txt (`==` / `===`), Pipfile.lock, poetry.lock and uv.lock. Lockfiles provide exact component inventories, but BATATS does not infer Python lockfile directness or dependency edges when the inspected format does not unambiguously provide the root graph.
+- npm: package-lock.json and npm-shrinkwrap.json (lockfile v1/v2/v3), including nested packages and recorded dependency edges.
+- Maven: direct dependencies in pom.xml with literal versions or properties resolved within the same POM. Dependency management without an explicit effective version, parent-POM inheritance and plugin dependencies are not resolved.
+- Gradle: literal declarations in build.gradle/build.gradle.kts are direct declarations. gradle.lockfile entries expose resolved coordinates but not parent-child edges; directness is unknown. libs.versions.toml catalog aliases are inventoried with unknown directness because BATATS does not evaluate whether a catalog alias is used by a build script.
+- Go: exact require entries in go.mod, preserving `// indirect` markers. BATATS does not execute `go mod graph` or download modules.
+- Rust: registry-sourced packages and dependency edges represented in Cargo.lock. Git and local packages are excluded from public crates.io queries.
 
-Floating constraints, unpinned declarations, unsupported package managers and unresolved local/git/URL dependencies are not guessed; lockfile entries explicitly sourced from Git, URLs, editable projects or local directories are skipped rather than queried as public registry packages. Only exact name + ecosystem + version triples are sent to OSV after an explicit confirmation dialog. No source code, dependency manifest contents, API keys or workspace paths are sent to OSV. Queries are bounded to 500 dependencies per run and batched; API errors/cancellation preserve the previous SCA results.
+Floating constraints, unresolved version properties, unpinned declarations, unsupported package managers and unresolved local/git/URL dependencies are not guessed. BATATS parses the files locally and never invokes Maven, Gradle, Go, Cargo or npm package-manager commands. Only exact name + ecosystem + version triples are sent to OSV after an explicit confirmation dialog. No source code, dependency manifest contents, API keys or workspace paths are sent to OSV. Queries are bounded to 500 dependencies per run and batched; API errors/cancellation preserve the previous SCA results.
 
 The pack maps OSV severity into BATATS ERROR/WARNING/INFO labels. Where OSV does not provide a recognized severity, BATATS uses WARNING rather than inferring a CVSS score. Fixed versions and upstream references are shown when supplied by OSV. SCA is a point-in-time database lookup; it does not perform license policy analysis, malware detection, reachable-code analysis, exploitability proof or remediation.
+
+### SBOM and license metadata
+
+**BATATS: Export CycloneDX SBOM** creates a CycloneDX 1.5 JSON document locally. It includes package URLs, exact versions, ecosystem and directness metadata, and dependency edges only when they can be read from a package lock or manifest. Relationships are not fabricated for flat lockfiles that do not encode them. The exporter does not claim the full dependency graph was resolved when source manifests provide only partial data.
+
+**BATATS: Review Dependency Licenses** reports license expressions embedded in locally inspected metadata (currently npm lockfile license fields and explicit dependency metadata). Many Maven, Gradle, Go and Cargo lockfiles do not carry license details, so unknown results are expected. The configurable `batats.securityPacks.sca.licenseReviewList` defaults to GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later and SSPL-1.0 as manual-review signals. This is not SPDX validation, legal advice or a compatibility decision.
 
 ### Infrastructure Security
 
