@@ -12,7 +12,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 
 - Scan Python (20 rules), JavaScript/TypeScript (6 rules), Java (7 rules) and Go (7 rules) with separate Semgrep rule packs and vulnerable/secure regression corpora.
 - Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
-- Inspect exact-pinned PyPI and npm dependencies in requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json against OSV after explicit consent.
+- Inspect exact-pinned dependencies from Python, npm, Maven/Gradle, Go and Cargo manifests against OSV after explicit consent; export CycloneDX 1.5 SBOMs and review locally available license metadata offline.
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
 - Enable or disable Python, Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
@@ -54,7 +54,11 @@ The implemented packs are [Secret Detection, SCA, Infrastructure Security, JavaS
 
 Secret Detection is a best-effort local pattern scanner, not a complete secret discovery or credential-revocation service. Secret values are not added to Finding messages or report previews; AI and Copilot context paths withhold excerpts containing detected secrets.
 
-SCA accepts exact-pinned versions only. Network checks send package name, ecosystem and version to OSV after a confirmation prompt; source code and manifest file contents are not sent. Current formats are requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json and npm-shrinkwrap.json. Floating version ranges and unsupported package managers are not guessed.
+SCA accepts exact-pinned versions only. Network checks send package name, ecosystem and version to OSV after a confirmation prompt; source code and manifest file contents are not sent. Supported inputs include requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package-lock.json, npm-shrinkwrap.json, Maven pom.xml direct dependencies with resolvable literal/property versions, Gradle literal dependency declarations, Gradle lockfiles/version catalogs, Go go.mod requirements, and registry-sourced Cargo.lock packages. Unsupported syntax, unresolved properties, version ranges, Git/local dependencies and unknown dependency relationships are not guessed. Maven POM and Gradle declarations provide declared dependencies; Gradle lockfiles do not disclose dependency edges, so directness remains unknown. Go direct/indirect annotations and Cargo/npm relationships are retained when present in the source manifests.
+
+## Software supply-chain inventory
+
+Use **BATATS: Export CycloneDX SBOM** to create a local CycloneDX 1.5 JSON inventory with package URLs, component metadata and dependency relationships where the manifest exposes them. Use **BATATS: Review Dependency Licenses** to review license expressions present in local metadata. Neither command performs a network request. Missing license metadata is reported as unknown, not as unlicensed; the default copyleft list is a manual-review signal, not a legal compatibility decision. The SBOM is an inventory, not proof that every dependency was resolved or that an application is free of vulnerabilities.
 
 ## Reporting, Baselines and DevSecOps
 
