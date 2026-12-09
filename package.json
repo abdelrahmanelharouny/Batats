@@ -590,7 +590,8 @@
     "test:policy": "node ./scripts/test-sarif-policy.mjs",
     "test:security-packs": "node ./scripts/test-javascript-rules.mjs && node ./scripts/test-java-go-rules.mjs",
     "test:release": "node ./scripts/test-release-readiness.mjs",
-    "test:website": "node scripts/test-website.mjs"
+    "test:website": "node scripts/test-website.mjs",
+    "test:benchmark": "node ./scripts/benchmark-security-packs.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",
