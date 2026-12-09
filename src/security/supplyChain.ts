@@ -22,7 +22,7 @@ export interface CycloneDxSbom {
 	metadata: { timestamp: string; component: { type: 'application'; name: string; 'bom-ref': string } };
 	components: CycloneDxComponent[]; dependencies: Array<{ ref: string; dependsOn: string[] }>;
 }
-const REGISTRY_SOURCE = /^(?:registry\\+https:\/\/github\.com\/rust-lang\/crates\.io-index|registry\\+https:\/\/index\.crates\.io)/i;
+const REGISTRY_SOURCE = /^(?:registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|registry\+https:\/\/index\.crates\.io)/i;
 const DEFAULT_REVIEW_LICENSES = ['GPL-3.0-only', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'AGPL-3.0-or-later', 'SSPL-1.0'];
 
 function exactVersion(value: string): boolean {
