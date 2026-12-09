@@ -164,10 +164,10 @@ function parseGradleVersionCatalog(content: string, manifestPath: string): Suppl
 		}
 		if (!group || !artifact || !version || !exactVersion(version)) { continue; }
 		const dep: DependencyRecord = { name: group + ':' + artifact, version, ecosystem: 'Maven', manifestPath };
-		components.push(component(dep, 'direct', 'libs.versions.toml'));
+		components.push(component(dep, 'unknown', 'libs.versions.toml'));
 	}
 	const unique = dedupeComponents(components);
-	return { manifestPath, rootRef, components: unique, edges: unique.map((item) => ({ from: rootRef, to: item.bomRef })) };
+	return { manifestPath, rootRef, components: unique, edges: [] };
 }
 function parseGoMod(content: string, manifestPath: string): SupplyChainGraph {
 	const rootRef = rootReference(manifestPath);
@@ -325,7 +325,7 @@ export function parseSupplyChainManifest(filePath: string, content: string): Sup
 	if (base === 'go.mod') { return parseGoMod(content, filePath); }
 	if (base === 'cargo.lock') { return parseCargoLock(content, filePath); }
 	const dependencies = parseDependencyManifest(filePath, content);
-	const directness: DependencyDirectness = base === 'requirements.txt' || base === 'pipfile.lock' || base.endsWith('.requirements.txt') ? 'direct' : 'unknown';
+	const directness: DependencyDirectness = base === 'requirements.txt' || base.endsWith('.requirements.txt') ? 'direct' : 'unknown';
 	return graphFromFlatDependencies(dependencies, filePath, directness);
 }
 

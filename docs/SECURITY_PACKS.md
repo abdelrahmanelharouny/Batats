@@ -23,10 +23,10 @@ Detection is best-effort and combines provider-specific patterns with entropy ch
 
 SCA supports exact pinned dependency records from:
 
-- Python: requirements.txt and *.requirements.txt (`==` / `===`), Pipfile.lock, poetry.lock and uv.lock.
+- Python: requirements.txt and *.requirements.txt (`==` / `===`), Pipfile.lock, poetry.lock and uv.lock. Lockfiles provide exact component inventories, but BATATS does not infer Python lockfile directness or dependency edges when the inspected format does not unambiguously provide the root graph.
 - npm: package-lock.json and npm-shrinkwrap.json (lockfile v1/v2/v3), including nested packages and recorded dependency edges.
 - Maven: direct dependencies in pom.xml with literal versions or properties resolved within the same POM. Dependency management without an explicit effective version, parent-POM inheritance and plugin dependencies are not resolved.
-- Gradle: literal declarations in build.gradle/build.gradle.kts, gradle.lockfile entries and gradle/libs.versions.toml literal/version-ref declarations. Lockfiles expose resolved coordinates but not parent-child edges; directness is unknown for those entries.
+- Gradle: literal declarations in build.gradle/build.gradle.kts are direct declarations. gradle.lockfile entries expose resolved coordinates but not parent-child edges; directness is unknown. libs.versions.toml catalog aliases are inventoried with unknown directness because BATATS does not evaluate whether a catalog alias is used by a build script.
 - Go: exact require entries in go.mod, preserving `// indirect` markers. BATATS does not execute `go mod graph` or download modules.
 - Rust: registry-sourced packages and dependency edges represented in Cargo.lock. Git and local packages are excluded from public crates.io queries.
 
