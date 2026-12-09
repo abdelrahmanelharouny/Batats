@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { SemgrepFinding } from '../scanner/semgrepScanner';
 
-export type PackageEcosystem = 'PyPI' | 'npm';
+export type PackageEcosystem = 'PyPI' | 'npm' | 'Maven' | 'Go' | 'crates.io';
 
 export interface DependencyRecord {
 	name: string;
