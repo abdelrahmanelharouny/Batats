@@ -14,7 +14,7 @@ export interface LicenseAuditItem {
 }
 export interface CycloneDxComponent {
 	type: 'library'; 'bom-ref': string; name: string; version: string; purl: string;
-	licenses?: Array<{ expression: string }>;
+	licenses?: Array<{ license: { name: string } }>;
 	properties: Array<{ name: string; value: string }>;
 }
 export interface CycloneDxSbom {
@@ -22,7 +22,7 @@ export interface CycloneDxSbom {
 	metadata: { timestamp: string; component: { type: 'application'; name: string; 'bom-ref': string } };
 	components: CycloneDxComponent[]; dependencies: Array<{ ref: string; dependsOn: string[] }>;
 }
-const REGISTRY_SOURCE = /^(?:registry+https:\/\/github\.com\/rust-lang\/crates\.io-index|registry+https:\/\/index\.crates\.io)/i;
+const REGISTRY_SOURCE = /^(?:registry\\+https:\/\/github\.com\/rust-lang\/crates\.io-index|registry\\+https:\/\/index\.crates\.io)/i;
 const DEFAULT_REVIEW_LICENSES = ['GPL-3.0-only', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'AGPL-3.0-or-later', 'SSPL-1.0'];
 
 function exactVersion(value: string): boolean {
@@ -62,7 +62,7 @@ function dedupeComponents(items: SupplyChainComponent[]): SupplyChainComponent[]
 	return [...byPurl.values()].sort((a, b) => a.purl.localeCompare(b.purl));
 }
 function simpleTag(source: string, tag: string): string | undefined {
-	const match = new RegExp('<' + tag + '(?:\s[^>]*)?>([\s\S]*?)</' + tag + '>', 'i').exec(source);
+	const match = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i').exec(source);
 	return match?.[1]?.replace(/<[^>]+>/g, '').trim()
 		.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 		.replace(/&quot;/g, '"').replace(/&apos;/g, "'");
@@ -340,7 +340,7 @@ export function buildCycloneDxSbom(graphs: readonly SupplyChainGraph[], projectN
 				{ name: 'batats:directness', value: item.directness },
 				{ name: 'batats:source-manifest', value: path.basename(graph.manifestPath) },
 			];
-			const licenses = item.license ? [{ expression: item.license }] : undefined;
+			const licenses = item.license ? [{ license: { name: item.license } }] : undefined;
 			componentsByRef.set(item.bomRef, {
 				type: 'library', 'bom-ref': item.bomRef, name: item.name, version: item.version, purl: item.purl,
 				...(licenses ? { licenses } : {}),

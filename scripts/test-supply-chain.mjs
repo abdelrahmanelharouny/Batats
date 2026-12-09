@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { auditLicenses, buildCycloneDxSbom, packageUrl, parseSupplyChainManifest, validateCycloneDxSbom } from '../security/supplyChain.js';
+import { auditLicenses, buildCycloneDxSbom, packageUrl, parseSupplyChainManifest, validateCycloneDxSbom } from '../out/security/supplyChain.js';
 const npm = parseSupplyChainManifest('/repo/package-lock.json', JSON.stringify({
 	lockfileVersion: 3,
 	packages: {
