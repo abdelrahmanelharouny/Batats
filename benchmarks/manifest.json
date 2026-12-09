@@ -283,6 +283,18 @@
           "ruleId": "batats.python.sql-injection",
           "severity": "ERROR",
           "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.os-command-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.xss-markup",
+          "severity": "ERROR",
+          "cwe": "CWE-79"
         }
       ]
     },
