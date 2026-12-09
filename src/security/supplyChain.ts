@@ -188,7 +188,7 @@ function parseGoMod(content: string, manifestPath: string): SupplyChainGraph {
 		components.push(component(dep, match[3] ? 'transitive' : 'direct', 'go.mod'));
 	}
 	const unique = dedupeComponents(components);
-	return { manifestPath, rootRef, components: unique, edges: unique.map((item) => ({ from: rootRef, to: item.bomRef })) };
+	return { manifestPath, rootRef, components: unique, edges: unique.filter((item) => item.directness === 'direct').map((item) => ({ from: rootRef, to: item.bomRef })) };
 }
 function parseCargoLock(content: string, manifestPath: string): SupplyChainGraph {
 	const rootRef = rootReference(manifestPath);

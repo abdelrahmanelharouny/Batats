@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { auditLicenses, buildCycloneDxSbom, packageUrl, parseSupplyChainManifest, queryOsv, validateCycloneDxSbom } from '../out/security/supplyChain.js';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { auditLicenses, buildCycloneDxSbom, packageUrl, parseSupplyChainManifest, validateCycloneDxSbom } = require('../out/security/supplyChain.js');
+const { queryOsv } = require('../out/security/scaScanner.js');
 
 const npm = parseSupplyChainManifest('/repo/package-lock.json', JSON.stringify({
 	lockfileVersion: 3,
@@ -41,6 +44,8 @@ const go = parseSupplyChainManifest('/repo/go.mod', [
 assert.equal(go.components.length, 3);
 assert.equal(go.components.find((item) => item.name === 'golang.org/x/text')?.directness, 'transitive');
 assert.equal(go.components.find((item) => item.name === 'github.com/gin-gonic/gin')?.directness, 'direct');
+assert.equal(go.edges.length, 2, 'Only dependencies marked direct should be linked from the Go module root.');
+assert.ok(go.edges.every((edge) => go.components.find((item) => item.bomRef === edge.to)?.directness === 'direct'));
 
 const cargo = parseSupplyChainManifest('/repo/Cargo.lock', [
 	'[[package]]', 'name = "demo"', 'version = "0.1.0"', 'dependencies = ["serde 1.0.193", "local-lib 0.2.0"]', '',
