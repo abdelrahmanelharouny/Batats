@@ -1,0 +1,11 @@
+name: pinned benchmark
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+        with:
+          persist-credentials: false

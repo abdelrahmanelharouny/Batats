@@ -1,0 +1,10 @@
+name: unsafe benchmark
+on:
+  pull_request_target:
+permissions: write-all
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
