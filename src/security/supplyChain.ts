@@ -140,8 +140,23 @@ function parseGradleLock(content: string, manifestPath: string): SupplyChainGrap
 	return { manifestPath, rootRef, components: dedupeComponents(components), edges: [] };
 }
 function parseGradleVersionCatalog(content: string, manifestPath: string): SupplyChainGraph {
-	const versionsText = /^\[versions\]([\s\S]*?)(?=^\[|$)/m.exec(content)?.[1] ?? '';
-	const librariesText = /^\[libraries\]([\s\S]*?)(?=^\[|$)/m.exec(content)?.[1] ?? '';
+	const readSection = (name: string): string => {
+		const lines = content.split(/\r?\n/);
+		const values: string[] = [];
+		let active = false;
+		for (const line of lines) {
+			const heading = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+			if (heading) {
+				if (active) { break; }
+				active = heading[1] === name;
+				continue;
+			}
+			if (active) { values.push(line); }
+		}
+		return values.join('\n');
+	};
+	const versionsText = readSection('versions');
+	const librariesText = readSection('libraries');
 	const versions = new Map<string, string>();
 	for (const line of versionsText.split(/\r?\n/)) {
 		const match = /^\s*([A-Za-z0-9_.-]+)\s*=\s*["']([^"']+)["']/.exec(line);
