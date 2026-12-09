@@ -26,3 +26,6 @@ Thumbs.db
 
 # Local historical BATATS security reports
 .batats/reports/
+
+# Generated local detection benchmark reports
+artifacts/security-benchmark/
