@@ -16,6 +16,14 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Add Phase 13 acceptance checks, responsible disclosure guidance and Dependabot updates.
 
 
+### Advanced Detection Benchmarking & Security Intelligence
+- Add a versioned labelled benchmark corpus for all 40 Semgrep SAST rules across Python, JavaScript/TypeScript, Java and Go.
+- Add offline positive/negative regression scenarios for all 18 Secret Detection identifiers and all 19 Infrastructure checks.
+- Calculate per-pack and per-rule TP/FP/FN/TN, precision, recall, F1, specificity, accuracy and positive-fixture rule coverage.
+- Fail CI when labelled false positives/negatives, severity/CWE metadata drift, missing rule coverage or unregistered detector IDs are found.
+- Generate JSON and Markdown reports with Semgrep version plus manifest/corpus SHA-256 provenance, and publish benchmark artifacts from CI.
+- Document that curated regression metrics are not real-world scanner accuracy or security certification.
+
 ## [2.0.0] - 2026-12-04
 
 ### Added

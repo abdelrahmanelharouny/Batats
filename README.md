@@ -129,3 +129,17 @@ Phase 13 hardens workspace coverage, scan completeness, pack freshness, AI fix v
 ## BATATS V2.0.0 release
 
 The V2.0.0 release combines four-language SAST, Secret Detection, opt-in exact-version SCA, infrastructure checks, Copilot Agent tools, the multi-language AI fix lifecycle, local reporting and the GitHub Security Gate. Read [the V2.0.0 release notes](docs/RELEASE_V2.0.0.md) and [V2 acceptance boundaries](docs/V2_ACCEPTANCE.md). Install the published VSIX from [GitHub Releases](https://github.com/abdelrahmanelharouny/Batats/releases/latest).
+
+## Detection benchmarking
+
+BATATS validates its local detection rules against a versioned, labelled regression corpus. After installing dependencies and the tested Semgrep version, run:
+
+```bash
+npm ci
+npm run compile
+npm run test:benchmark
+```
+
+The benchmark writes machine-readable JSON and reviewer-friendly Markdown reports to `artifacts/security-benchmark/`. It covers all four Semgrep SAST packs, local Secret Detection and Infrastructure Security. The suite is offline: it does not call OSV, upload source files, call an AI provider or transmit secret fixture values.
+
+These metrics describe only the curated positive/negative fixtures in this repository. They are not field precision/recall estimates, exploitability measurements or proof that an application is secure. See [Phase 14 acceptance](docs/PHASE_14_ACCEPTANCE.md).

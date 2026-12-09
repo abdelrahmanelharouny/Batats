@@ -1,0 +1,810 @@
+{
+  "schemaVersion": 1,
+  "benchmarkVersion": "1.0.0",
+  "title": "BATATS Detection Benchmark",
+  "purpose": "A deterministic, offline, labelled regression corpus for shipped SAST, secret-detection and infrastructure rules.",
+  "semgrepMinimumVersion": "1.187.0",
+  "thresholds": {
+    "minPrecision": 1,
+    "minRecall": 1,
+    "minF1": 1,
+    "minRuleCoverage": 1,
+    "maxFalsePositives": 0,
+    "maxMetadataMismatches": 0
+  },
+  "packs": [
+    {
+      "id": "python",
+      "label": "Python SAST",
+      "engine": "semgrep",
+      "ruleFile": "rules/python-security.yml",
+      "expectedRuleCount": 20,
+      "fixtures": [
+        {
+          "path": "examples/vulnerable/sql_injection.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/os_command_injection.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/dynamic_code_execution.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/path_traversal.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/unsafe_deserialization.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/insecure_tls_verification.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/weak_cryptographic_hash.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/framework_sources.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/vulnerable_sql.py",
+          "label": "positive"
+        },
+        {
+          "path": "examples/secure/sql_injection.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/os_command_injection.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/dynamic_code_execution.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/path_traversal.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/unsafe_deserialization.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/insecure_tls_verification.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/weak_cryptographic_hash.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/advanced_security.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/framework_sources.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure/framework_advanced.py",
+          "label": "negative"
+        },
+        {
+          "path": "examples/secure_sql.py",
+          "label": "negative"
+        }
+      ],
+      "expectedFindings": [
+        {
+          "path": "examples/vulnerable/sql_injection.py",
+          "ruleId": "batats.python.sql-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/vulnerable/os_command_injection.py",
+          "ruleId": "batats.python.os-command-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/vulnerable/dynamic_code_execution.py",
+          "ruleId": "batats.python.dynamic-code-execution",
+          "severity": "ERROR",
+          "cwe": "CWE-95"
+        },
+        {
+          "path": "examples/vulnerable/path_traversal.py",
+          "ruleId": "batats.python.path-traversal",
+          "severity": "ERROR",
+          "cwe": "CWE-22"
+        },
+        {
+          "path": "examples/vulnerable/unsafe_deserialization.py",
+          "ruleId": "batats.python.unsafe-deserialization",
+          "severity": "ERROR",
+          "cwe": "CWE-502"
+        },
+        {
+          "path": "examples/vulnerable/insecure_tls_verification.py",
+          "ruleId": "batats.python.insecure-tls-verification",
+          "severity": "WARNING",
+          "cwe": "CWE-295"
+        },
+        {
+          "path": "examples/vulnerable/weak_cryptographic_hash.py",
+          "ruleId": "batats.python.weak-cryptographic-hash",
+          "severity": "WARNING",
+          "cwe": "CWE-328"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.xss-markup",
+          "severity": "ERROR",
+          "cwe": "CWE-79"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.ssrf-requests",
+          "severity": "ERROR",
+          "cwe": "CWE-918"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.ssti-flask",
+          "severity": "ERROR",
+          "cwe": "CWE-1336"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.xxe-lxml",
+          "severity": "WARNING",
+          "cwe": "CWE-611"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.open-redirect",
+          "severity": "WARNING",
+          "cwe": "CWE-601"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.insecure-cipher-mode",
+          "severity": "ERROR",
+          "cwe": "CWE-327"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.hardcoded-auth-secret",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.django-idor-direct-lookup",
+          "severity": "WARNING",
+          "cwe": "CWE-639"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.flask-debug-enabled",
+          "severity": "WARNING",
+          "cwe": "CWE-489"
+        },
+        {
+          "path": "examples/vulnerable/advanced_security.py",
+          "ruleId": "batats.python.insecure-random-token",
+          "severity": "WARNING",
+          "cwe": "CWE-330"
+        },
+        {
+          "path": "examples/vulnerable/framework_sources.py",
+          "ruleId": "batats.python.sql-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/vulnerable/framework_sources.py",
+          "ruleId": "batats.python.os-command-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/vulnerable/framework_sources.py",
+          "ruleId": "batats.python.path-traversal",
+          "severity": "ERROR",
+          "cwe": "CWE-22"
+        },
+        {
+          "path": "examples/vulnerable/framework_sources.py",
+          "ruleId": "batats.python.unsafe-deserialization",
+          "severity": "ERROR",
+          "cwe": "CWE-502"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.sql-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.ssrf-requests",
+          "severity": "ERROR",
+          "cwe": "CWE-918"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.path-traversal",
+          "severity": "ERROR",
+          "cwe": "CWE-22"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.open-redirect",
+          "severity": "WARNING",
+          "cwe": "CWE-601"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.framework-html-response-xss",
+          "severity": "ERROR",
+          "cwe": "CWE-79"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.framework-template-compilation-ssti",
+          "severity": "ERROR",
+          "cwe": "CWE-1336"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.framework-permissive-cors",
+          "severity": "WARNING",
+          "cwe": "CWE-942"
+        },
+        {
+          "path": "examples/vulnerable_sql.py",
+          "ruleId": "batats.python.sql-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.os-command-injection",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/vulnerable/framework_advanced.py",
+          "ruleId": "batats.python.xss-markup",
+          "severity": "ERROR",
+          "cwe": "CWE-79"
+        }
+      ]
+    },
+    {
+      "id": "javascript",
+      "label": "JavaScript / TypeScript SAST",
+      "engine": "semgrep",
+      "ruleFile": "rules/javascript-security.yml",
+      "expectedRuleCount": 6,
+      "fixtures": [
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "label": "positive"
+        },
+        {
+          "path": "examples/javascript/secure/secure.js",
+          "label": "negative"
+        }
+      ],
+      "expectedFindings": [
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "ruleId": "batats.javascript.dynamic-eval",
+          "severity": "ERROR",
+          "cwe": "CWE-95"
+        },
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "ruleId": "batats.javascript.dynamic-function",
+          "severity": "ERROR",
+          "cwe": "CWE-95"
+        },
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "ruleId": "batats.javascript.command-execution",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "ruleId": "batats.javascript.dom-xss",
+          "severity": "ERROR",
+          "cwe": "CWE-79"
+        },
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "ruleId": "batats.javascript.open-redirect",
+          "severity": "WARNING",
+          "cwe": "CWE-601"
+        },
+        {
+          "path": "examples/javascript/vulnerable/vulnerable.js",
+          "ruleId": "batats.javascript.insecure-tls",
+          "severity": "ERROR",
+          "cwe": "CWE-295"
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "label": "Java SAST",
+      "engine": "semgrep",
+      "ruleFile": "rules/java-security.yml",
+      "expectedRuleCount": 7,
+      "fixtures": [
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "label": "positive"
+        },
+        {
+          "path": "examples/java/secure/Secure.java",
+          "label": "negative"
+        }
+      ],
+      "expectedFindings": [
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.command-injection-runtime",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.command-injection-processbuilder",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.sql-string-concatenation",
+          "severity": "ERROR",
+          "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.unsafe-deserialization",
+          "severity": "ERROR",
+          "cwe": "CWE-502"
+        },
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.xml-parser-hardening-review",
+          "severity": "WARNING",
+          "cwe": "CWE-611"
+        },
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.insecure-tls-trust-manager",
+          "severity": "ERROR",
+          "cwe": "CWE-295"
+        },
+        {
+          "path": "examples/java/vulnerable/Vulnerable.java",
+          "ruleId": "batats.java.spring-open-redirect",
+          "severity": "WARNING",
+          "cwe": "CWE-601"
+        }
+      ]
+    },
+    {
+      "id": "go",
+      "label": "Go SAST",
+      "engine": "semgrep",
+      "ruleFile": "rules/go-security.yml",
+      "expectedRuleCount": 7,
+      "fixtures": [
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "label": "positive"
+        },
+        {
+          "path": "examples/go/secure/secure.go",
+          "label": "negative"
+        }
+      ],
+      "expectedFindings": [
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.command-injection-shell",
+          "severity": "ERROR",
+          "cwe": "CWE-78"
+        },
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.sql-string-concatenation",
+          "severity": "ERROR",
+          "cwe": "CWE-89"
+        },
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.tls-insecure-skip-verify",
+          "severity": "ERROR",
+          "cwe": "CWE-295"
+        },
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.path-traversal-file-open",
+          "severity": "WARNING",
+          "cwe": "CWE-22"
+        },
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.weak-md5",
+          "severity": "WARNING",
+          "cwe": "CWE-328"
+        },
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.weak-sha1",
+          "severity": "WARNING",
+          "cwe": "CWE-328"
+        },
+        {
+          "path": "examples/go/vulnerable/vulnerable.go",
+          "ruleId": "batats.go.http-server-no-timeouts",
+          "severity": "WARNING",
+          "cwe": "CWE-400"
+        }
+      ]
+    },
+    {
+      "id": "secrets",
+      "label": "Secret Detection",
+      "engine": "local-secrets",
+      "ruleInventory": [
+        "batats.secrets.aws-access-key",
+        "batats.secrets.github-token",
+        "batats.secrets.gitlab-token",
+        "batats.secrets.slack-token",
+        "batats.secrets.google-api-key",
+        "batats.secrets.openrouter-token",
+        "batats.secrets.groq-token",
+        "batats.secrets.stripe-secret",
+        "batats.secrets.jwt-token",
+        "batats.secrets.private-key",
+        "batats.secrets.npm-token",
+        "batats.secrets.discord-token",
+        "batats.secrets.sendgrid-token",
+        "batats.secrets.twilio-api-key",
+        "batats.secrets.pypi-token",
+        "batats.secrets.azure-storage-key",
+        "batats.secrets.credential-assignment",
+        "batats.secrets.high-entropy-credential"
+      ],
+      "fixtures": [
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "label": "positive"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/secure.env",
+          "label": "negative"
+        }
+      ],
+      "expectedFindings": [
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.aws-access-key",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.github-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.gitlab-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.slack-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.google-api-key",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.openrouter-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.groq-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.stripe-secret",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.jwt-token",
+          "severity": "WARNING",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.private-key",
+          "severity": "ERROR",
+          "cwe": "CWE-321"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.npm-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.discord-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.sendgrid-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.twilio-api-key",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.pypi-token",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.azure-storage-key",
+          "severity": "ERROR",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.credential-assignment",
+          "severity": "WARNING",
+          "cwe": "CWE-798"
+        },
+        {
+          "path": "examples/security-benchmarks/secrets/vulnerable.env",
+          "ruleId": "batats.secrets.high-entropy-credential",
+          "severity": "WARNING",
+          "cwe": "CWE-798"
+        }
+      ]
+    },
+    {
+      "id": "infrastructure",
+      "label": "Infrastructure Security",
+      "engine": "local-infrastructure",
+      "ruleInventory": [
+        "batats.infra.docker-latest-tag",
+        "batats.infra.docker-pipe-shell",
+        "batats.infra.docker-root-user",
+        "batats.infra.docker-final-stage-no-nonroot-user",
+        "batats.infra.terraform-open-ingress",
+        "batats.infra.terraform-public-resource",
+        "batats.infra.terraform-unencrypted",
+        "batats.infra.terraform-wildcard-iam",
+        "batats.infra.terraform-ingress-world-open-block",
+        "batats.infra.kubernetes-privileged",
+        "batats.infra.kubernetes-allow-privilege-escalation",
+        "batats.infra.kubernetes-host-network",
+        "batats.infra.kubernetes-host-path",
+        "batats.infra.kubernetes-missing-run-as-non-root",
+        "batats.infra.kubernetes-missing-readonly-rootfs",
+        "batats.infra.github-actions-write-all",
+        "batats.infra.github-actions-pull-request-target",
+        "batats.infra.github-actions-persist-credentials",
+        "batats.infra.github-actions-unpinned-action"
+      ],
+      "fixtures": [
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/Dockerfile",
+          "label": "positive"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/no-user/Dockerfile",
+          "label": "positive"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/network.tf",
+          "label": "positive"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "label": "positive"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/.github/workflows/unsafe.yml",
+          "label": "positive"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/secure/Dockerfile",
+          "label": "negative"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/secure/network.tf",
+          "label": "negative"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/secure/workload.yaml",
+          "label": "negative"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/secure/.github/workflows/pinned.yml",
+          "label": "negative"
+        }
+      ],
+      "expectedFindings": [
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/Dockerfile",
+          "ruleId": "batats.infra.docker-latest-tag",
+          "severity": "WARNING",
+          "cwe": "CWE-829"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/Dockerfile",
+          "ruleId": "batats.infra.docker-pipe-shell",
+          "severity": "ERROR",
+          "cwe": "CWE-494"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/Dockerfile",
+          "ruleId": "batats.infra.docker-root-user",
+          "severity": "WARNING",
+          "cwe": "CWE-250"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/no-user/Dockerfile",
+          "ruleId": "batats.infra.docker-final-stage-no-nonroot-user",
+          "severity": "WARNING",
+          "cwe": "CWE-250"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/network.tf",
+          "ruleId": "batats.infra.terraform-open-ingress",
+          "severity": "ERROR",
+          "cwe": "CWE-668"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/network.tf",
+          "ruleId": "batats.infra.terraform-public-resource",
+          "severity": "WARNING",
+          "cwe": "CWE-732"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/network.tf",
+          "ruleId": "batats.infra.terraform-unencrypted",
+          "severity": "WARNING",
+          "cwe": "CWE-311"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/network.tf",
+          "ruleId": "batats.infra.terraform-wildcard-iam",
+          "severity": "WARNING",
+          "cwe": "CWE-269"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/network.tf",
+          "ruleId": "batats.infra.terraform-ingress-world-open-block",
+          "severity": "ERROR",
+          "cwe": "CWE-668"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "ruleId": "batats.infra.kubernetes-privileged",
+          "severity": "ERROR",
+          "cwe": "CWE-250"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "ruleId": "batats.infra.kubernetes-allow-privilege-escalation",
+          "severity": "WARNING",
+          "cwe": "CWE-250"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "ruleId": "batats.infra.kubernetes-host-network",
+          "severity": "WARNING",
+          "cwe": "CWE-668"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "ruleId": "batats.infra.kubernetes-host-path",
+          "severity": "WARNING",
+          "cwe": "CWE-668"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "ruleId": "batats.infra.kubernetes-missing-run-as-non-root",
+          "severity": "WARNING",
+          "cwe": "CWE-250"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/workload.yaml",
+          "ruleId": "batats.infra.kubernetes-missing-readonly-rootfs",
+          "severity": "INFO",
+          "cwe": "CWE-732"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/.github/workflows/unsafe.yml",
+          "ruleId": "batats.infra.github-actions-write-all",
+          "severity": "WARNING",
+          "cwe": "CWE-250"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/.github/workflows/unsafe.yml",
+          "ruleId": "batats.infra.github-actions-pull-request-target",
+          "severity": "WARNING",
+          "cwe": "CWE-829"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/.github/workflows/unsafe.yml",
+          "ruleId": "batats.infra.github-actions-persist-credentials",
+          "severity": "INFO",
+          "cwe": "CWE-522"
+        },
+        {
+          "path": "examples/security-benchmarks/infrastructure/vulnerable/.github/workflows/unsafe.yml",
+          "ruleId": "batats.infra.github-actions-unpinned-action",
+          "severity": "WARNING",
+          "cwe": "CWE-829"
+        }
+      ]
+    }
+  ],
+  "caveats": [
+    "Metrics describe only this curated labelled fixture set; they are not field precision, recall, exploitability, or proof of security.",
+    "Rule coverage means each declared rule has at least one positive fixture; it does not imply coverage of every language construct, framework, API, or configuration dialect.",
+    "Semgrep taint trace emission is reported as observed evidence but is not a hard threshold because active engines may omit optional line-level traces.",
+    "The benchmark is local and offline. It does not query OSV, upload source files, or transmit secret fixture values."
+  ]
+}

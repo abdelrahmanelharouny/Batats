@@ -81,12 +81,39 @@ for (const required of [
   '.github/workflows/release.yml','scripts/test-rules.mjs','scripts/test-javascript-rules.mjs',
   'scripts/test-java-go-rules.mjs','scripts/test-sarif-policy.mjs',
   'src/scanner/fileEnumeration.ts','src/version.ts','docs/PHASE_13_ACCEPTANCE.md','SECURITY.md','.github/dependabot.yml',
+  'benchmarks/manifest.json','scripts/benchmark-security-packs.mjs','docs/PHASE_14_ACCEPTANCE.md',
+  'examples/security-benchmarks/secrets/vulnerable.env','examples/security-benchmarks/secrets/secure.env',
+  'examples/security-benchmarks/infrastructure/vulnerable/Dockerfile',
+  'examples/security-benchmarks/infrastructure/vulnerable/no-user/Dockerfile',
+  'examples/security-benchmarks/infrastructure/vulnerable/network.tf',
+  'examples/security-benchmarks/infrastructure/vulnerable/workload.yaml',
+  'examples/security-benchmarks/infrastructure/vulnerable/.github/workflows/unsafe.yml',
+  'examples/security-benchmarks/infrastructure/secure/Dockerfile',
+  'examples/security-benchmarks/infrastructure/secure/network.tf',
+  'examples/security-benchmarks/infrastructure/secure/workload.yaml',
+  'examples/security-benchmarks/infrastructure/secure/.github/workflows/pinned.yml',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
+const benchmarkManifest = JSON.parse(await read('benchmarks/manifest.json'));
+assert.equal(benchmarkManifest.schemaVersion, 1, 'Unsupported benchmark manifest schema.');
+assert.equal(benchmarkManifest.packs.length, 6, 'Benchmark must cover all six shipped local detection packs.');
+assert.equal(benchmarkManifest.packs.filter(pack => pack.engine === 'semgrep').reduce((sum, pack) => sum + pack.expectedRuleCount, 0), 40, 'Benchmark must cover all 40 Semgrep rules.');
+assert.equal(benchmarkManifest.packs.find(pack => pack.id === 'secrets')?.ruleInventory.length, 18, 'Benchmark must exercise all 18 secret detector identifiers.');
+assert.equal(benchmarkManifest.packs.find(pack => pack.id === 'infrastructure')?.ruleInventory.length, 19, 'Benchmark must exercise all 19 infrastructure checks.');
+assert.equal(manifest.scripts?.['test:benchmark'], 'node ./scripts/benchmark-security-packs.mjs');
+for (const pack of benchmarkManifest.packs) {
+  assert.ok(pack.fixtures.some(fixture => fixture.label === 'positive'), pack.id + ' needs positive fixtures.');
+  assert.ok(pack.fixtures.some(fixture => fixture.label === 'negative'), pack.id + ' needs negative fixtures.');
+  for (const expected of pack.expectedFindings) {
+    assert.ok(pack.fixtures.some(fixture => fixture.path === expected.path && fixture.label === 'positive'), 'Expected finding has no positive fixture: ' + expected.path);
+  }
+  for (const fixture of pack.fixtures) await read(fixture.path);
+}
 const ciWorkflow = await read('.github/workflows/ci.yml');
 const releaseWorkflow = await read('.github/workflows/release.yml');
 const versionWorkflow = await read('.github/workflows/publish-version.yml');
-for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:policy','npm run test:release','npm run test:website']) {
+const securityGateWorkflow = await read('.github/workflows/batats-security.yml');
+for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:benchmark','npm run test:policy','npm run test:release','npm run test:website']) {
   assert.ok(ciWorkflow.includes(command), 'CI workflow missing ' + command + '.');
   assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
   assert.ok(versionWorkflow.includes(command), 'Version-triggered publication workflow missing ' + command + '.');
@@ -99,10 +126,12 @@ for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-trig
   assert.ok(workflow.includes('actions/setup-go@v5'), name + ' must provision Go/gofmt required by Go syntax validation.');
 }
 assert.ok(versionWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Version-triggered release must install the packaged VSIX into a clean profile.');
+assert.ok(securityGateWorkflow.includes('npm run test:benchmark'), 'Security Gate must run the detection benchmark.');
+assert.ok(securityGateWorkflow.includes('artifacts/security-benchmark/'), 'Security Gate must archive benchmark reports.');
 assert.ok(versionWorkflow.includes('cmp --silent tagged.vsix latest.vsix'), 'Public tag and latest-release VSIX assets must be byte-identical.');
 assert.ok(versionWorkflow.includes('https://batats-site.vercel.app'), 'Production website must be checked after publication.');
 const ignore = await read('.vscodeignore');
 for (const pattern of ['src/**','scripts/**','examples/**','*.vsix']) {
   assert.ok(ignore.includes(pattern), '.vscodeignore must exclude ' + pattern + '.');
 }
-console.log('BATATS release readiness passed: package metadata, 40 Semgrep rules, documentation, CI gates and VSIX exclusions are aligned.');
+console.log('BATATS release readiness passed: package metadata, 40 Semgrep rules, six labelled detection packs, documentation and CI gates are aligned.');

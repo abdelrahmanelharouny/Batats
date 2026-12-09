@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: benchmark-vulnerable
+spec:
+  template:
+    spec:
+      hostNetwork: true
+      containers:
+        - name: app
+          image: example.invalid/app:1
+          securityContext:
+            privileged: true
+            allowPrivilegeEscalation: true
+            hostPath: /host

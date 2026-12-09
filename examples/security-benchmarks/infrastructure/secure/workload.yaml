@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: benchmark-secure
+spec:
+  template:
+    spec:
+      hostNetwork: false
+      containers:
+        - name: app
+          image: example.invalid/app:1
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
