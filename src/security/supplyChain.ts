@@ -61,9 +61,11 @@ function dedupeComponents(items: SupplyChainComponent[]): SupplyChainComponent[]
 	}
 	return [...byPurl.values()].sort((a, b) => a.purl.localeCompare(b.purl));
 }
+function tagContent(source: string, tag: string): string | undefined {
+	return new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i').exec(source)?.[1];
+}
 function simpleTag(source: string, tag: string): string | undefined {
-	const match = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i').exec(source);
-	return match?.[1]?.replace(/<[^>]+>/g, '').trim()
+	return tagContent(source, tag)?.replace(/<[^>]+>/g, '').trim()
 		.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 		.replace(/&quot;/g, '"').replace(/&apos;/g, "'");
 }
@@ -73,7 +75,7 @@ function isInsideTagAt(source: string, position: number, tag: string): boolean {
 function parseMavenPom(content: string, manifestPath: string): SupplyChainGraph {
 	if (/<!DOCTYPE|<!ENTITY/i.test(content)) { throw new Error('BATATS refused a Maven POM containing a DOCTYPE or entity declaration.'); }
 	const source = content.replace(/<!--[\s\S]*?-->/g, '');
-	const propertiesText = simpleTag(source, 'properties') ?? '';
+	const propertiesText = tagContent(source, 'properties') ?? '';
 	const properties: Record<string, string> = {};
 	for (const match of propertiesText.matchAll(/<([A-Za-z0-9_.-]+)>([^<]*)<\/\1>/g)) { properties[match[1]] = match[2].trim(); }
 	const resolve = (value: string): string | undefined => {
@@ -103,7 +105,7 @@ function parseMavenPom(content: string, manifestPath: string): SupplyChainGraph 
 			if (!group || !artifact || !version || !exactVersion(version)) { continue; }
 			const dep: DependencyRecord = { name: group + ':' + artifact, version, ecosystem: 'Maven', manifestPath };
 			const scope = simpleTag(block, 'scope') ?? 'compile';
-			const licenseName = simpleTag(simpleTag(block, 'licenses') ?? '', 'name');
+			const licenseName = simpleTag(tagContent(block, 'licenses') ?? '', 'name');
 			const license = licenseName && /^[A-Za-z0-9.+()-]+$/.test(licenseName) ? licenseName : undefined;
 			const item = component(dep, 'direct', 'pom.xml', { scope, ...(license ? { license } : {}) });
 			components.push(item); edges.push({ from: rootRef, to: item.bomRef });
