@@ -62,6 +62,9 @@ jobs:
       - name: Test JavaScript, Java and Go security packs
         run: npm run test:security-packs
 
+      - name: Run labelled detection benchmark
+        run: npm run test:benchmark
+
       - name: Test SARIF policy gate
         run: npm run test:policy
 
