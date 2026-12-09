@@ -174,7 +174,7 @@ for (const pack of manifest.packs) {
     const scannerSource = await readFile(path.join(root,scannerPath),'utf8');
     for (const id of ruleIds) {
       const localId = id.replace(/^batats\.(?:secrets|infra)\./,'');
-      assert.ok(scannerSource.includes("'"+localId+"''),
+      assert.ok(scannerSource.includes("'" + localId + "'"),
         pack.id+' inventory references missing detector '+id);
     }
   } else {
