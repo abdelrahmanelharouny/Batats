@@ -25,7 +25,7 @@ The local bounded parsers inventory exact versions from:
 - .NET: packages.lock.json (NuGet).
 - PHP: composer.lock (Packagist).
 
-Parser boundaries are intentional. Dynamic ranges, unresolved properties, local/workspace/git sources and ambiguous lockfile selectors are not guessed. Yarn lock-only directness remains unknown because the lockfile does not identify the project root dependency declarations on its own. Composer lockfiles preserve observable package edges and production/development scope, but do not prove which packages are direct root requirements. NuGet relationships are retained only when the target resolves unambiguously across inspected frameworks. pnpm importer and snapshot edges are emitted only when the exact selector and installed component match.
+Parser boundaries are intentional. Dynamic ranges, unresolved properties, local/workspace/git sources and ambiguous lockfile selectors are not guessed. Yarn lock-only directness remains unknown because the lockfile does not identify the project root dependency declarations on its own. Composer lockfiles preserve observable package edges and production/development scope, but do not prove which packages are direct root requirements; local path distributions are excluded from public Packagist queries. NuGet relationships are retained only when the target resolves unambiguously across inspected frameworks, and repeated package identities retain all observed target-framework scopes. pnpm importer and snapshot edges are emitted only when the exact selector and installed component match.
 
 No package manager, build script or workspace source file is executed to discover dependencies.
 
@@ -46,7 +46,7 @@ Priority labels are P0, P1, P2 and P3. A KEV match is a P0 override. Unknown KEV
 
 The score is not a probability, CVSS score, exploitability proof or reachability result. A dependency graph path proves only that the parser observed a relationship; it does not prove that vulnerable code is imported or executed at runtime.
 
-The generated Markdown report includes source coverage, source dates, CVE aliases, upstream CVSS vectors, KEV catalog attributes, EPSS scores and dates, dependency inventory completeness, graph limitations, observed dependency paths and the reasons behind every priority.
+The generated Markdown report includes source coverage, source dates, CVE aliases, upstream CVSS vectors, KEV catalog attributes, EPSS scores and dates, dependency inventory completeness, graph limitations, observed dependency paths and the reasons behind every priority. A validated, workspace-scoped dashboard snapshot also retains the last review time, independent source statuses, CVE coverage counts, P0/P1/P2/P3 counts and a limited top-risk list without storing local paths.
 
 ### 16.4 — CycloneDX 1.7 and inventory reporting
 
@@ -54,13 +54,14 @@ The generated Markdown report includes source coverage, source dates, CVE aliase
 - Components retain PURLs, exact versions, ecosystem, source manifest, directness and observed dependency-path properties.
 - The application component declares a pre-build lifecycle.
 - Inventory completeness, manifest count and unresolved limitations are recorded as BATATS properties.
-- The local validator checks required top-level structure, unique component references and dependency-reference integrity.
+- The BOM declares a CycloneDX `compositions` aggregate: `complete`, `incomplete` or `unknown`, with the application assembly as the described inventory root.
+- The extension retains a bounded structural preflight for immediate export feedback. The acceptance suite additionally validates generated SBOM files against the vendored official CycloneDX 1.7 Draft-07 JSON Schema with format checks; that validator is run in the CI matrix, Security Gate, and release workflows.
 
-The validator is a bounded structural validator; it is not a replacement for validation against the complete external CycloneDX 1.7 JSON schema. The SBOM reports observed inventory and relationships, not an assertion that every package manager or dynamic dependency has been resolved.
+The schema test proves the generated fixture conforms to the official JSON Schema. It does not prove that the local inventory is exhaustive: the SBOM reports observed packages and relationships, while unsupported managers, dynamic versions and unresolved graph edges remain explicitly incomplete or unknown.
 
 ### 16.5 — Safe dependency remediation
 
-**BATATS: Plan Safe Dependency Remediation** groups findings by ecosystem, package and current version. It creates a source-backed proposal only when OSV provides one exact package-matched fixed version. Missing fixes and conflicting candidates are reported separately and no arbitrary target is selected.
+**BATATS: Plan Safe Dependency Remediation** groups findings by ecosystem, package and current version. It creates a source-backed proposal only when OSV provides one exact package-matched fixed version for every current vulnerability affecting that package, and all such findings agree on the same target. A package with any unfixed or conflicting vulnerability receives no package-wide target.
 
 The plan includes current and proposed versions, vulnerable identifiers, source manifests, directness, observed dependency paths, upstream references and manual validation steps.
 
@@ -81,7 +82,8 @@ This workflow is proposal-only. BATATS does not edit manifests or lockfiles, run
 - The OSV request never includes manifest text, source code, API keys or workspace paths.
 - KEV/EPSS requests never include package coordinates, source code, manifest contents, API keys or workspace paths; only extracted CVE identifiers are sent.
 - A cancelled or failed OSV scan does not replace the previous SCA result set.
-- A failed source/cache does not convert unknown intelligence into a negative match.
+- A failed source/cache does not convert unknown intelligence into a negative match. A positive KEV match remains positive even when the overall CVE batch is partial because of a configured limit.
+- Cached KEV catalog and EPSS entries are shape/range checked before reuse; malformed cache entries are discarded and fetched again.
 - A generated remediation plan never modifies project files or launches package tooling.
 - License metadata remains a manual-review aid and is not legal advice or a compatibility decision.
 - No result or clean scan proves that a dependency is safe, reachable or exploitable in the target application.
@@ -91,8 +93,9 @@ This workflow is proposal-only. BATATS does not edit manifests or lockfiles, run
 Run the following commands:
 
     npm ci
+    python -m pip install --disable-pip-version-check "jsonschema[format]==4.26.0"
     npm run compile
     npm run test:supply-chain
     npm run test:release
 
-scripts/test-supply-chain.mjs covers the established parser and SBOM regressions. scripts/test-phase16.mjs additionally exercises pnpm/Yarn/NuGet/Composer parsing, graph directness and paths, CycloneDX 1.7 reference integrity, package-matched OSV fixed versions, CVE extraction, CISA KEV/EPSS parsing, cache reuse, partial-source states, request privacy, 100-item OSV batching, risk scoring and remediation conflict handling. These tests use mocked responses and do not call public intelligence APIs.
+scripts/test-supply-chain.mjs covers the established parser and SBOM regressions. scripts/test-phase16.mjs additionally exercises pnpm/Yarn/NuGet/Composer parsing, framework scope retention, local Composer path exclusion, graph directness and paths, official CycloneDX 1.7 schema acceptance/rejection, package-matched OSV fixed versions, CVE extraction, CISA KEV/EPSS parsing, malformed cache recovery, partial-source semantics, request privacy, 100-item OSV batching, risk dashboard summaries and all-vulnerability remediation coverage. The intelligence tests use mocked responses and do not call public APIs.
