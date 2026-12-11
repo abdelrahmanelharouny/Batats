@@ -20,7 +20,7 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 - Use Code Actions and CodeLens across Python, JavaScript/TypeScript, Java and Go to explain findings, open details, or propose language-specific secure fixes.
 - Re-scan changed Python, JavaScript/TypeScript, Java, Go, secret and infrastructure files; dependency manifests trigger a fresh OSV consent prompt.
 - Save and compare local security baselines; export JSON, Markdown, self-contained HTML or SARIF 2.1.0; archive historical reports under .batats/reports.
-- Run the separate BATATS Security Gate GitHub Actions workflow to enforce SARIF thresholds and upload findings to GitHub Code Scanning.
+- Run the separate BATATS Security Gate GitHub Actions workflow to enforce SARIF thresholds, audit npm dependencies, and upload findings to GitHub Code Scanning.
 - Optionally configure Groq or OpenRouter for root-cause analysis, attack preconditions, conditional impact, framework guidance, and narrow fix proposals. Secret findings and secret-bearing context are withheld from AI.
 - AI requests and OSV checks require explicit consent. API keys are stored in VS Code SecretStorage, never settings or reports.
 
@@ -93,11 +93,12 @@ OpenRouter requests require requested parameters for structured output and BATAT
 
 ## Testing
 
-GitHub Actions runs the extension-host suite and Semgrep rule regression tests on Windows, Linux, and macOS for pushes to `main` and pull requests.
+GitHub Actions runs the extension-host suite and Semgrep rule regression tests on Windows, Linux, and macOS for pushes to `main` and pull requests. The CI, Security Gate and release pipelines also run `npm run audit:dependencies`, which fails on high or critical npm advisories and reports lower-severity findings.
 
 ```powershell
 npm run compile
 npm run lint
+npm run audit:dependencies
 $env:VSCODE_EXECUTABLE_PATH = 'C:\path\to\Code.exe'
 npm test
 $env:BATATS_SEMGREP_PATH = 'C:\path\to\semgrep.exe'
