@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const supplyChain = require('../out/security/supplyChain.js');
 const sca = require('../out/security/scaScanner.js');
 const intelligenceModule = require('../out/security/supplyChainIntelligence.js');
@@ -15,7 +21,7 @@ const { mapOsvVulnerability, queryOsv } = sca;
 const {
   enrichSupplyChainIntelligence, extractCveIds, parseEpssResponse, parseKevCatalog,
 } = intelligenceModule;
-const { assessDependencyRisk, buildSupplyChainRiskReport } = risk;
+const { assessDependencyRisk, buildSupplyChainRiskDashboardSummary, buildSupplyChainRiskReport, resolveKevMatchState } = risk;
 const { buildSafeRemediationPlan, createRemediationPlanReport } = remediation;
 
 const cveA = 'CVE-2025-12345';
@@ -100,6 +106,27 @@ const fromCache = await enrichSupplyChainIntelligence(
 assert.equal(fromCache.kevStatus, 'available');
 assert.equal(fromCache.epssStatus, 'available');
 assert.equal(requests.length, cachedRequestCount, 'Fresh KEV and EPSS cache entries should be reused.');
+
+const corruptCache = new MemoryCache();
+const cacheTimestamp = Date.parse('2026-12-11T00:01:00Z');
+corruptCache.values.set('batats.sca.intelligence.kev.v1', {
+  cachedAt: cacheTimestamp,
+  value: { vulnerabilities: 'corrupted-cache-payload' },
+});
+corruptCache.values.set('batats.sca.intelligence.epss.' + cveA, {
+  cachedAt: cacheTimestamp,
+  value: { cve: cveA, epss: '0.99', percentile: 0.99, date: '2026-12-10' },
+});
+const requestsBeforeCorruptCache = requests.length;
+const recoveredCache = await enrichSupplyChainIntelligence(
+  [cveA],
+  { fetcher: fakeIntelligenceFetch, cache: corruptCache, now: () => cacheTimestamp },
+);
+assert.equal(recoveredCache.kevStatus, 'available');
+assert.equal(recoveredCache.kev[cveA]?.cveID, cveA);
+assert.equal(recoveredCache.epss[cveA]?.epss, 0.91);
+assert.equal(requests.length, requestsBeforeCorruptCache + 2,
+  'Malformed cached KEV and EPSS values must be discarded and fetched again.');
 
 const capped = await enrichSupplyChainIntelligence(
   [cveA, cveB],
@@ -226,12 +253,15 @@ const nuget = parseSupplyChainManifest('/repo/packages.lock.json', JSON.stringif
       'Direct.Library': { type: 'Direct', resolved: '1.2.3', dependencies: { 'Transit.Library': '2.0.0' } },
       'Transit.Library': { type: 'Transitive', resolved: '2.0.0', dependencies: {} },
     },
+    'net9.0': {
+      'Direct.Library': { type: 'Direct', resolved: '1.2.3', dependencies: {} },
+    },
   },
 }));
 assert.equal(nuget.components.length, 2);
 assert.equal(nuget.components.find((item) => item.name === 'Direct.Library')?.directness, 'direct');
 assert.equal(nuget.components.find((item) => item.name === 'Transit.Library')?.directness, 'transitive');
-assert.equal(nuget.components.find((item) => item.name === 'Direct.Library')?.scope, 'net8.0');
+assert.equal(nuget.components.find((item) => item.name === 'Direct.Library')?.scope, 'net8.0;net9.0', 'Framework scopes must be retained when a PURL appears in multiple target frameworks.');
 assert.ok(nuget.edges.some((edge) => edge.from.includes('Direct.Library@1.2.3') && edge.to.includes('Transit.Library@2.0.0')));
 
 const composer = parseSupplyChainManifest('/repo/composer.lock', JSON.stringify({
@@ -239,9 +269,11 @@ const composer = parseSupplyChainManifest('/repo/composer.lock', JSON.stringify(
     { name: 'vendor/library-a', version: '1.0.0', dist: { type: 'zip' }, require: { 'vendor/library-b': '^2.0' } },
     { name: 'vendor/library-b', version: '2.1.0', dist: { type: 'zip' } },
   ],
-  'packages-dev': [{ name: 'vendor/dev-tool', version: '0.4.0', dist: { type: 'zip' } }],
+  'packages-dev': [{ name: 'vendor/dev-tool', version: '0.4.0', dist: { type: 'zip' } },
+    { name: 'vendor/local-package', version: '1.0.0', dist: { type: 'path', url: '../local-package' } }],
 }));
-assert.equal(composer.components.length, 3);
+assert.equal(composer.components.length, 3, 'Local path repositories must not be treated as public Packagist packages.');
+assert.ok(!composer.components.some((item) => item.name === 'vendor/local-package'));
 assert.equal(composer.components.find((item) => item.name === 'vendor/dev-tool')?.scope, 'development');
 assert.ok(composer.edges.some((edge) => edge.from.includes('vendor/library-a@1.0.0') && edge.to.includes('vendor/library-b@2.1.0')));
 assert.equal(composer.completeness, 'partial', 'Composer lock does not prove root directness.');
@@ -262,9 +294,34 @@ assert.equal(sbom.specVersion, '1.7');
 assert.equal(validateCycloneDxSbom(sbom), true);
 assert.equal(new Set(sbom.components.map((item) => item['bom-ref'])).size, sbom.components.length);
 assert.ok(sbom.metadata.properties.some((item) => item.name === 'batats:inventory-completeness' && item.value === 'partial'));
+assert.equal(sbom.compositions.length, 1);
+assert.equal(sbom.compositions[0].aggregate, 'incomplete');
+assert.deepEqual(sbom.compositions[0].assemblies, [sbom.metadata.component['bom-ref']]);
 const dangling = structuredClone(sbom);
 dangling.dependencies[0].dependsOn.push('pkg:npm/not-present@1.0.0');
 assert.equal(validateCycloneDxSbom(dangling), false, 'SBOM validator must reject dangling dependency references.');
+const schemaTemp = mkdtempSync(join(tmpdir(), 'batats-cyclonedx-'));
+const schemaBom = join(schemaTemp, 'bom.json');
+const schemaValidator = join(projectRoot, 'scripts', 'test-cyclonedx-schema.py');
+try {
+  writeFileSync(schemaBom, JSON.stringify(sbom), 'utf8');
+  const python = process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+  const officialValidation = spawnSync(python, [schemaValidator, schemaBom], {
+    cwd: projectRoot, encoding: 'utf8', timeout: 30000,
+  });
+  assert.equal(officialValidation.error, undefined, 'CycloneDX schema validator process must start: ' + String(officialValidation.error));
+  assert.equal(officialValidation.status, 0,
+    'Generated SBOM must pass the official CycloneDX 1.7 JSON Schema.\n' + (officialValidation.stdout ?? '') + '\n' + (officialValidation.stderr ?? ''));
+  const invalidBom = structuredClone(sbom);
+  invalidBom.compositions[0].aggregate = 'not-a-valid-aggregate';
+  writeFileSync(schemaBom, JSON.stringify(invalidBom), 'utf8');
+  const rejectedValidation = spawnSync(python, [schemaValidator, schemaBom], {
+    cwd: projectRoot, encoding: 'utf8', timeout: 30000,
+  });
+  assert.notEqual(rejectedValidation.status, 0, 'The official schema validator must reject invalid CycloneDX aggregate values.');
+} finally {
+  rmSync(schemaTemp, { recursive: true, force: true });
+}
 assert.equal(packageUrl('NuGet', 'Example.Package', '1.2.3'), 'pkg:nuget/Example.Package@1.2.3');
 assert.equal(packageUrl('Packagist', 'vendor/package', '2.3.4'), 'pkg:composer/vendor/package@2.3.4');
 
@@ -275,6 +332,12 @@ const priority = assessDependencyRisk({
 assert.equal(priority.priority, 'P0', 'KEV membership must trigger the highest triage priority.');
 assert.equal(priority.score, 100);
 assert.ok(priority.reasons.some((item) => item.includes(cveA) && item.includes(cveB)));
+assert.equal(resolveKevMatchState([cveA, cveB], { kevStatus: 'partial', kev: { [cveA]: catalog.vulnerabilities[0] } }), 'yes',
+  'A known positive KEV match remains positive even if the requested CVE batch was truncated.');
+assert.equal(resolveKevMatchState([cveB], { kevStatus: 'partial', kev: {} }), 'unknown',
+  'A missing KEV match in a partial catalog must remain unknown.');
+assert.equal(resolveKevMatchState([cveB], { kevStatus: 'available', kev: {} }), 'no');
+assert.equal(resolveKevMatchState([], { kevStatus: 'available', kev: {} }), 'unknown');
 const unknownSource = assessDependencyRisk({ severity: 'WARNING', kev: 'unknown', directness: 'unknown' });
 assert.ok(unknownSource.reasons.some((item) => item.includes('unknown')));
 assert.ok(unknownSource.reasons.some((item) => item.includes('probability was inferred')));
@@ -290,18 +353,33 @@ assert.match(report, /Dependency inventory/);
 assert.match(report, /P0/);
 assert.match(report, /Observed dependency path/);
 assert.match(report, /not a probability/i);
+const dashboardRisk = buildSupplyChainRiskDashboardSummary([{
+  name: 'demo-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-demo',
+  severity: 'ERROR', file: 'package-lock.json', assessment: priority, cveIds: [cveA],
+  fixedVersion: '2.4.0',
+}], enriched);
+assert.deepEqual(dashboardRisk.priorityCounts, { P0: 1, P1: 0, P2: 0, P3: 0 });
+assert.equal(dashboardRisk.kevStatus, 'available');
+assert.equal(dashboardRisk.epssStatus, 'available');
+assert.equal(dashboardRisk.findings[0].priority, 'P0');
+assert.equal(dashboardRisk.findings[0].fixedVersion, '2.4.0');
+assert.ok(!JSON.stringify(dashboardRisk).includes('/repo/'), 'Dashboard risk snapshot must not persist local workspace paths.');
 
 const remediationPlan = buildSafeRemediationPlan([
   { name: 'demo-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-demo', manifestPath: 'package-lock.json', fixedVersion: '2.4.0', directness: 'direct' },
   { name: 'no-fix-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-no-fix', manifestPath: 'package-lock.json' },
   { name: 'conflict-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-one', manifestPath: 'package-lock.json', fixedVersion: '2.0.0' },
   { name: 'conflict-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-two', manifestPath: 'package-lock.json', fixedVersion: '3.0.0' },
+  { name: 'partially-fixed-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-fixed', manifestPath: 'package-lock.json', fixedVersion: '2.5.0' },
+  { name: 'partially-fixed-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-no-fix', manifestPath: 'package-lock.json' },
 ]);
 assert.equal(remediationPlan.find((item) => item.name === 'demo-package')?.status, 'ready-for-review');
 assert.equal(remediationPlan.find((item) => item.name === 'demo-package')?.targetVersion, '2.4.0');
 assert.equal(remediationPlan.find((item) => item.name === 'no-fix-package')?.status, 'no-source-fix');
 assert.equal(remediationPlan.find((item) => item.name === 'conflict-package')?.status, 'conflicting-source-fixes');
 assert.equal(remediationPlan.find((item) => item.name === 'conflict-package')?.targetVersion, undefined);
+assert.equal(remediationPlan.find((item) => item.name === 'partially-fixed-package')?.status, 'no-source-fix', 'A single fixed vulnerability must not hide another vulnerability without a fix.');
+assert.equal(remediationPlan.find((item) => item.name === 'partially-fixed-package')?.targetVersion, undefined);
 const remediationReport = createRemediationPlanReport(remediationPlan, 'phase16-workspace');
 assert.match(remediationReport, /Review plan only/);
 assert.match(remediationReport, /does not edit dependency files, run package managers, execute project scripts or apply updates/i);
@@ -311,4 +389,4 @@ const licenseItems = auditLicenses([graph]);
 assert.equal(licenseItems.find((item) => item.name === 'express')?.status, 'identified');
 assert.equal(licenseItems.find((item) => item.name === 'body-parser')?.status, 'unknown');
 
-console.log('BATATS Phase 16 checks passed: lockfile coverage, dependency graph provenance, CVE intelligence, risk triage, OSV privacy, CycloneDX 1.7 and safe remediation.');
+console.log('BATATS Phase 16.6 checks passed: ecosystem graph provenance, cache validation, partial KEV semantics, risk dashboard summaries, complete safe-remediation coverage and official CycloneDX 1.7 schema validation.');
