@@ -45,7 +45,9 @@
     "onCommand:batats.scanGo",
     "onCommand:batats.checkSemgrepEnvironment",
     "onCommand:batats.exportSbom",
-    "onCommand:batats.auditLicenses"
+    "onCommand:batats.auditLicenses",
+    "onCommand:batats.reviewSupplyChainRisks",
+    "onCommand:batats.planDependencyRemediation"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -213,6 +215,14 @@
       {
         "command": "batats.auditLicenses",
         "title": "BATATS: Review Dependency Licenses"
+      },
+      {
+        "command": "batats.reviewSupplyChainRisks",
+        "title": "BATATS: Review Supply-Chain Risk Intelligence"
+      },
+      {
+        "command": "batats.planDependencyRemediation",
+        "title": "BATATS: Plan Safe Dependency Remediation"
       }
     ],
     "configuration": {
@@ -404,6 +414,34 @@
             "type": "string"
           },
           "description": "SPDX license identifiers that should be flagged for manual review. This does not establish legal compatibility."
+        },
+        "batats.securityPacks.sca.maxDependencies": {
+          "type": "integer",
+          "default": 5000,
+          "minimum": 100,
+          "maximum": 5000,
+          "description": "Maximum exact-pinned dependencies queried in one consented OSV run. Requests are batched and the scan fails closed above this limit."
+        },
+        "batats.securityPacks.sca.intelligenceRequestTimeoutMs": {
+          "type": "integer",
+          "default": 12000,
+          "minimum": 1000,
+          "maximum": 30000,
+          "description": "Maximum time for each CISA KEV or FIRST EPSS intelligence request."
+        },
+        "batats.securityPacks.sca.intelligenceMaxCves": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Maximum CVE identifiers enriched in one confirmed risk-intelligence run."
+        },
+        "batats.securityPacks.sca.intelligenceCacheTtlMs": {
+          "type": "integer",
+          "default": 43200000,
+          "minimum": 60000,
+          "maximum": 604800000,
+          "description": "Local global-state cache lifetime for CISA KEV and FIRST EPSS data, in milliseconds."
         }
       }
     },
@@ -462,6 +500,16 @@
           "command": "batats.showAiUsage",
           "when": "view == batats.findings || view == batats.dashboard",
           "group": "navigation@4"
+        },
+        {
+          "command": "batats.reviewSupplyChainRisks",
+          "when": "view == batats.findings || view == batats.dashboard",
+          "group": "navigation@5"
+        },
+        {
+          "command": "batats.planDependencyRemediation",
+          "when": "view == batats.findings || view == batats.dashboard",
+          "group": "navigation@5"
         }
       ],
       "view/item/context": [
@@ -616,7 +664,7 @@
     "test:release": "node ./scripts/test-release-readiness.mjs",
     "test:website": "node scripts/test-website.mjs",
     "test:benchmark": "node ./scripts/benchmark-security-packs.mjs",
-    "test:supply-chain": "node ./scripts/test-supply-chain.mjs",
+    "test:supply-chain": "node ./scripts/test-supply-chain.mjs && node ./scripts/test-phase16.mjs",
     "audit:dependencies": "npm audit --audit-level=high"
   },
   "devDependencies": {
