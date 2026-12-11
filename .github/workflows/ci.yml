@@ -41,6 +41,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install official CycloneDX schema validator
+        run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
+
       - name: Set up Java JDK for parse-only Java validation
         uses: actions/setup-java@v6
         with:
