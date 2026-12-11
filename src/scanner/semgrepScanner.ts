@@ -32,6 +32,7 @@ export interface SemgrepFinding {
 	references?: string[];
 	vulnerabilityId?: string;
 	vulnerabilityAliases?: string[];
+	vulnerabilityCvssVectors?: string[];
 	fixedVersion?: string;
 	fixedVersions?: string[];
 	supplyChainDependency?: {
