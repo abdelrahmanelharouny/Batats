@@ -117,19 +117,21 @@ const ciWorkflow = await read('.github/workflows/ci.yml');
 const releaseWorkflow = await read('.github/workflows/release.yml');
 const versionWorkflow = await read('.github/workflows/publish-version.yml');
 const securityGateWorkflow = await read('.github/workflows/batats-security.yml');
-for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:benchmark','npm run test:supply-chain','npm run test:policy','npm run test:release','npm run test:website']) {
+for (const command of ['npm run compile','npm run lint','npm run audit:dependencies','npm test','npm run test:rules','npm run test:security-packs','npm run test:benchmark','npm run test:supply-chain','npm run test:policy','npm run test:release','npm run test:website']) {
   assert.ok(ciWorkflow.includes(command), 'CI workflow missing ' + command + '.');
   assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
   assert.ok(versionWorkflow.includes(command), 'Version-triggered publication workflow missing ' + command + '.');
 }
+assert.ok(ciWorkflow.includes('npm run audit:dependencies'), 'CI must audit direct and transitive dependencies.');
 assert.ok(ciWorkflow.includes('node scripts/test-vsix-install.mjs'), 'CI must install the packaged VSIX into a clean profile before merge.');
 assert.ok(ciWorkflow.includes('@vscode/vsce@3 package --out BATATS.vsix'), 'CI must package the VSIX before the clean-profile install test.');
 assert.ok(releaseWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Tag release must install the packaged VSIX into a clean profile.');
 for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
-  assert.ok(workflow.includes('actions/setup-java@v4'), name + ' must provision the JDK required by Java syntax validation.');
-  assert.ok(workflow.includes('actions/setup-go@v5'), name + ' must provision Go/gofmt required by Go syntax validation.');
+  assert.ok(workflow.includes('actions/setup-java@v6'), name + ' must provision the JDK required by Java syntax validation.');
+  assert.ok(workflow.includes('actions/setup-go@v7'), name + ' must provision Go/gofmt required by Go syntax validation.');
 }
 assert.ok(versionWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Version-triggered release must install the packaged VSIX into a clean profile.');
+assert.ok(securityGateWorkflow.includes('npm run audit:dependencies'), 'Security Gate must block high and critical dependency advisories.');
 assert.ok(securityGateWorkflow.includes('npm run test:benchmark'), 'Security Gate must run the detection benchmark.');
 assert.ok(securityGateWorkflow.includes('npm run test:supply-chain'), 'Security Gate must run supply-chain tests.');
 assert.ok(securityGateWorkflow.includes('artifacts/security-benchmark/'), 'Security Gate must archive benchmark reports.');
