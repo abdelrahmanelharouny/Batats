@@ -6,6 +6,16 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Pre-Release Deep Review & Usability Improvements
+- Bind KEV/EPSS risk review and dependency remediation planning to a fingerprint of the exact dependency-manifest set used by the last successful OSV scan; block stale results and request a fresh, consented OSV query after manifest changes.
+- Align changed-file SCA invalidation with supported manifest discovery, including arbitrary `.gradle` build scripts, and reject oversized or binary manifests before processing.
+- Show secure-fix actions only for non-sensitive findings from supported source-language packs; align the Dashboard, Quick Fix, CodeLens and Findings tree context menu.
+- Refresh the Dashboard with language-neutral scan labels, grouped supply-chain and reporting actions, plus direct SBOM export and license review.
+- Reject whitespace-only AI model identifiers and API keys, and remove retired AI settings that were exposed but never used by the provider implementation.
+- Add a complete extension user guide covering installation, every scanner pack, consent and data flows, AI/Copilot, supply-chain intelligence, SBOM, reports, settings and troubleshooting.
+- Correct README and VS Code experience documentation, including the current CycloneDX 1.7 output and the distinction between CISA KEV catalog download and FIRST EPSS CVE queries.
+
+
 ### Supply-Chain Assurance Closure (Phase 16.6)
 - Validate generated CycloneDX 1.7 SBOMs against the vendored official Draft-07 JSON Schema with format checks in CI, Security Gate, tag-release and version-publication workflows.
 - Declare BOM graph completeness through standard CycloneDX compositions and preserve `complete`, `incomplete` or `unknown` inventory semantics.
