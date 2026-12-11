@@ -8,6 +8,7 @@ Close the Phase 15 supply-chain release boundary without publishing a new VSIX. 
 
 - Regenerated `package-lock.json` with npm on a clean GitHub Actions runner after updating the manifest. No lockfile integrity or resolved URLs were hand-edited.
 - Pinned the transitive `cross-spawn` override to `7.1.2`, clearing the critical and high Windows process-spawning advisories affecting `7.0.6`.
+- Tested and pinned the test-toolchain transitive `glob@14.0.9` and `minimatch@11.0.12` overrides, together with `path-scurry@3.0.3` as resolved by the compatible glob branch, to clear the moderate advisories that remained through the VS Code test CLI and Mocha graph. These major-version overrides are validated by the complete Linux/Windows/macOS extension-host matrix and release readiness tests before merge.
 - Moved the VS Code extension test runner's Mocha dependency to `12.0.3`, replacing the older vulnerable Mocha 11 glob/minimatch dependency branch.
 - Updated `serialize-javascript` to `7.1.5`, `@types/node` to the 26.x line, ESLint to 10.16.x and typescript-eslint to 8.75.x.
 - Kept TypeScript on 6.x. The proposed TypeScript 7 upgrade was not accepted because the stable typescript-eslint peer range does not yet permit TypeScript 7; upgrading TypeScript without its supported parser toolchain would create a known install conflict.
@@ -24,10 +25,10 @@ The refreshed lockfile was installed and audited on GitHub Actions on 11 Decembe
 |---|---:|
 | Critical | 0 |
 | High | 0 |
-| Moderate | 6 |
+| Moderate | 0 |
 | Low | 0 |
 
-The high/critical release blocker is cleared. The six moderate findings remain visible and are not represented as resolved. The lockfile still contains `minimatch@10.2.6` in the VS Code test-toolchain graph: `@vscode/test-cli` and its compatible `glob@13` dependency line still request the 10.x API. The fix for the current minimatch advisory range is in 11.x; forcing that major across the test-toolchain graph without upstream compatibility support would be an unverified dependency override. CI therefore blocks high/critical findings and prints moderate findings for explicit review. Revisit the moderate residuals when the upstream VS Code test toolchain moves to a compatible patched dependency line.
+The final clean-runner audit after regenerating the lockfile reported zero advisories at every severity. `glob@14.0.9` and `minimatch@11.0.12` were deliberately forced across the older semver ranges requested by the test-runner dependency graph; this is a major-version override, so it is accepted only after npm clean installs and the multi-platform VS Code extension-host tests pass. Release readiness pins these versions to prevent an unnoticed reintroduction.
 
 ## Validation requirements
 
