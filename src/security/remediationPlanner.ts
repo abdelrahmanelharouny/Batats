@@ -44,14 +44,23 @@ export function buildSafeRemediationPlan(candidates: readonly RemediationCandida
     const rawFixes = values.map((item) => item.fixedVersion).filter((value): value is string => Boolean(value));
     const fixedVersions = [...new Set(rawFixes.filter(isExactVersion))].sort();
     const invalidFixes = rawFixes.some((value) => !isExactVersion(value));
-    const status: RemediationPlanItem['status'] = fixedVersions.length > 1 || invalidFixes
-      ? 'conflicting-source-fixes' : fixedVersions.length === 1 ? 'ready-for-review' : 'no-source-fix';
+    const vulnerabilityIds = [...new Set(values.map((item) => item.vulnerabilityId))];
+    const missingFixes = vulnerabilityIds.some((id) => !values.some((item) => item.vulnerabilityId === id && item.fixedVersion));
+    const perVulnerabilityConflicts = vulnerabilityIds.some((id) => {
+      const candidates = values.filter((item) => item.vulnerabilityId === id).map((item) => item.fixedVersion).filter((value): value is string => Boolean(value));
+      return new Set(candidates.filter(isExactVersion)).size > 1 || candidates.some((value) => !isExactVersion(value));
+    });
+    // A package-level target is safe only when every current vulnerability has a verified,
+    // package-matched fixed version and all vulnerabilities agree on the same exact target.
+    const status: RemediationPlanItem['status'] = fixedVersions.length > 1 || invalidFixes || perVulnerabilityConflicts
+      ? 'conflicting-source-fixes'
+      : missingFixes || fixedVersions.length === 0 ? 'no-source-fix' : 'ready-for-review';
     const notes = [
       'Candidate is sourced from a package-matched OSV affected range; verify package-manager compatibility and upstream release notes.',
       'This is a review plan only. BATATS does not edit dependency files, run package managers, execute project scripts or apply updates.',
     ];
     if (status === 'conflicting-source-fixes') { notes.push('The source records do not agree on one exact target version. No target was selected.'); }
-    if (status === 'no-source-fix') { notes.push('No single exact package-matched fixed version is available from the source. Manual investigation is required.'); }
+    if (status === 'no-source-fix') { notes.push('At least one OSV finding for this package has no exact package-matched fixed version. BATATS does not propose a package-wide target until every finding has source-backed coverage. Manual investigation is required.'); }
     plans.push({
       name: first.name, currentVersion: first.version, ecosystem: first.ecosystem,
       ...(status === 'ready-for-review' ? { targetVersion: fixedVersions[0] } : {}),
