@@ -237,7 +237,8 @@ export async function enrichSupplyChainIntelligence(
       catalog = parseKevCatalog(await fetchJson(fetcher, options.kevUrl ?? DEFAULT_KEV_URL, options.signal, timeoutMs));
       await writeCache(options.cache, KEV_CACHE_KEY, catalog, now);
     }
-    for (const entry of catalog.vulnerabilities) { result.kev[entry.cveID] = entry; }
+    const requested = new Set(selected);
+    for (const entry of catalog.vulnerabilities) { if (requested.has(entry.cveID)) { result.kev[entry.cveID] = entry; } }
     result.kevCatalogVersion = catalog.catalogVersion;
     result.kevDateReleased = catalog.dateReleased;
   })();
@@ -249,6 +250,7 @@ export async function enrichSupplyChainIntelligence(
       const batch = selected.slice(offset, offset + MAX_EPSS_BATCH);
       const cached = await Promise.all(batch.map((cve) => readCache<EpssScore>(options.cache, 'batats.sca.intelligence.epss.' + cve, cacheTtlMs, now)));
       for (const entry of cached) { if (entry) { result.epss[entry.cve] = entry; } }
+      successful += cached.filter(Boolean).length;
       const missing = batch.filter((cve, index) => !cached[index]);
       if (missing.length === 0) { successful += batch.length; continue; }
       const baseUrl = options.epssUrl ?? DEFAULT_EPSS_URL;
@@ -260,12 +262,11 @@ export async function enrichSupplyChainIntelligence(
           result.epss[score.cve] = score;
           await writeCache(options.cache, 'batats.sca.intelligence.epss.' + score.cve, score, now);
         }
-        // A successful response with no score means the source returned no entry for that CVE.
-        successful += missing.length;
+        // Count only identifiers for which FIRST returned a validated score.
+        successful += new Set(scores.map((score) => score.cve)).size;
       } catch (error) {
         result.errors.push('FIRST EPSS batch ' + (Math.floor(offset / MAX_EPSS_BATCH) + 1) + ': ' + (error instanceof Error ? error.message : String(error)));
       }
-      successful += cached.filter(Boolean).length;
     }
     result.epssStatus = successful === selected.length ? 'available' : successful > 0 ? 'partial' : 'unavailable';
   })();
