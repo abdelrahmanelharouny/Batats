@@ -99,7 +99,7 @@ const dependencyLock = JSON.parse(await read('package-lock.json'));
 assert.equal(dependencyLock.packages[''].version, manifest.version, 'package.json and package-lock root versions must match.');
 assert.equal(dependencyLock.packages['node_modules/cross-spawn']?.version, '7.1.2', 'Cross-spawn must remain on the patched 7.1.2 release.');
 assert.equal(dependencyLock.packages['node_modules/mocha']?.version, '12.0.3', 'The VS Code test runner must remain on the patched Mocha 12 line.');
-assert.match(manifest.devDependencies['@types/node'] ?? '', /^26\\./, 'Node type definitions must stay on the tested 26.x line.');
+assert.match(manifest.devDependencies['@types/node'] ?? '', /^26\./, 'Node type definitions must stay on the tested 26.x line.');
 const benchmarkManifest = JSON.parse(await read('benchmarks/manifest.json'));
 assert.equal(benchmarkManifest.schemaVersion, 1, 'Unsupported benchmark manifest schema.');
 assert.equal(benchmarkManifest.packs.length, 6, 'Benchmark must cover all six shipped local detection packs.');
