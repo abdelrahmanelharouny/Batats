@@ -35,6 +35,7 @@ export interface SupplyChainRiskDashboardSummary {
   epssStatus: SupplyChainIntelligence['epssStatus'];
   kevCatalogVersion?: string;
   kevDateReleased?: string;
+  epssLatestDate?: string;
   requestedCves: number;
   enrichedCves: number;
   truncatedCves: number;
@@ -51,6 +52,8 @@ export function buildSupplyChainRiskDashboardSummary(
   const priorityCounts: Record<RiskPriority, number> = { P0: 0, P1: 0, P2: 0, P3: 0 };
   for (const item of items) { priorityCounts[item.assessment.priority]++; }
   const order: Record<RiskPriority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const epssLatestDate = Object.values(intelligence.epss).reduce<string | undefined>((latest, entry) =>
+    !latest || entry.date > latest ? entry.date : latest, undefined);
   const findings = [...items]
     .sort((a, b) => order[a.assessment.priority] - order[b.assessment.priority]
       || b.assessment.score - a.assessment.score
@@ -76,6 +79,7 @@ export function buildSupplyChainRiskDashboardSummary(
     epssStatus: intelligence.epssStatus,
     ...(intelligence.kevCatalogVersion ? { kevCatalogVersion: intelligence.kevCatalogVersion } : {}),
     ...(intelligence.kevDateReleased ? { kevDateReleased: intelligence.kevDateReleased } : {}),
+    ...(epssLatestDate ? { epssLatestDate } : {}),
     requestedCves: intelligence.requestedCves,
     enrichedCves: intelligence.enrichedCves,
     truncatedCves: intelligence.truncatedCves,
