@@ -211,8 +211,9 @@ async function writeCache<T>(cache: IntelligenceCache | undefined, key: string, 
 }
 
 /**
- * Sends CVE identifiers only to CISA KEV and FIRST EPSS. Source code, package coordinates,
- * manifest contents, workspace paths and credentials are never included in these requests.
+ * Downloads the public CISA KEV catalog and queries FIRST EPSS using CVE identifiers only.
+ * No per-project identifiers are sent to CISA; source code, package coordinates, manifest contents,
+ * workspace paths and credentials are never included in either request.
  * Each source can fail independently; an unavailable source is marked unknown, not "not listed".
  */
 export async function enrichSupplyChainIntelligence(
