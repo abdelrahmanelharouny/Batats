@@ -4,6 +4,87 @@ import { SupplyChainGraph } from './supplyChain';
 export type RiskPriority = 'P0' | 'P1' | 'P2' | 'P3';
 export type SignalState = 'yes' | 'no' | 'unknown';
 
+export function resolveKevMatchState(
+  cveIds: readonly string[],
+  intelligence: Pick<SupplyChainIntelligence, 'kevStatus' | 'kev'>,
+): SignalState {
+  if (cveIds.length === 0) { return 'unknown'; }
+  // A positive match is conclusive even when the overall CVE batch was truncated.
+  if (cveIds.some((id) => Boolean(intelligence.kev[id]))) { return 'yes'; }
+  return intelligence.kevStatus === 'available' ? 'no' : 'unknown';
+}
+
+export interface SupplyChainRiskDashboardFinding {
+  name: string;
+  version: string;
+  ecosystem: string;
+  vulnerabilityId: string;
+  priority: RiskPriority;
+  score: number;
+  kev: SignalState;
+  epss?: number;
+  epssDate?: string;
+  directness: 'direct' | 'transitive' | 'unknown';
+  scope: string;
+  fixedVersion?: string;
+}
+
+export interface SupplyChainRiskDashboardSummary {
+  generatedAt: string;
+  kevStatus: SupplyChainIntelligence['kevStatus'];
+  epssStatus: SupplyChainIntelligence['epssStatus'];
+  kevCatalogVersion?: string;
+  kevDateReleased?: string;
+  requestedCves: number;
+  enrichedCves: number;
+  truncatedCves: number;
+  priorityCounts: Record<RiskPriority, number>;
+  findingCount: number;
+  findings: SupplyChainRiskDashboardFinding[];
+}
+
+export function buildSupplyChainRiskDashboardSummary(
+  items: readonly RiskReportItem[],
+  intelligence: SupplyChainIntelligence,
+  maxFindings = 10,
+): SupplyChainRiskDashboardSummary {
+  const priorityCounts: Record<RiskPriority, number> = { P0: 0, P1: 0, P2: 0, P3: 0 };
+  for (const item of items) { priorityCounts[item.assessment.priority]++; }
+  const order: Record<RiskPriority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const findings = [...items]
+    .sort((a, b) => order[a.assessment.priority] - order[b.assessment.priority]
+      || b.assessment.score - a.assessment.score
+      || a.name.localeCompare(b.name))
+    .slice(0, Math.max(0, Math.min(25, Math.floor(maxFindings))))
+    .map((item): SupplyChainRiskDashboardFinding => ({
+      name: item.name,
+      version: item.version,
+      ecosystem: item.ecosystem,
+      vulnerabilityId: item.vulnerabilityId,
+      priority: item.assessment.priority,
+      score: item.assessment.score,
+      kev: item.assessment.kev,
+      ...(item.assessment.epss !== undefined ? { epss: item.assessment.epss } : {}),
+      ...(item.assessment.epssDate ? { epssDate: item.assessment.epssDate } : {}),
+      directness: item.assessment.directness,
+      scope: item.assessment.scope,
+      ...(item.fixedVersion ? { fixedVersion: item.fixedVersion } : {}),
+    }));
+  return {
+    generatedAt: intelligence.generatedAt,
+    kevStatus: intelligence.kevStatus,
+    epssStatus: intelligence.epssStatus,
+    ...(intelligence.kevCatalogVersion ? { kevCatalogVersion: intelligence.kevCatalogVersion } : {}),
+    ...(intelligence.kevDateReleased ? { kevDateReleased: intelligence.kevDateReleased } : {}),
+    requestedCves: intelligence.requestedCves,
+    enrichedCves: intelligence.enrichedCves,
+    truncatedCves: intelligence.truncatedCves,
+    priorityCounts,
+    findingCount: items.length,
+    findings,
+  };
+}
+
 export interface DependencyRiskInput {
   severity: 'ERROR' | 'WARNING' | 'INFO';
   cveIds?: readonly string[];
