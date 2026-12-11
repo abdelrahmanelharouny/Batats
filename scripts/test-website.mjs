@@ -11,7 +11,8 @@ const [manifestText, html, css, js, config, mascot, mark] = await Promise.all([
   read("website/assets/batats-mascot.svg"), read("website/assets/batats-mark.svg")
 ]);
 const manifest = JSON.parse(manifestText);
-assert.equal(manifest.version, "2.0.0", "Website acceptance is pinned to V2.0.0.");
+assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, "Package version must be valid SemVer.");
+const releaseTag = "v" + manifest.version;
 assert.match(html, /<html lang="en">/, "Document language is required.");
 assert.match(html, /name="viewport"/, "Responsive viewport is required.");
 assert.match(html, /name="description"/, "Search description is required.");
@@ -27,10 +28,10 @@ assert.match(mascot, /<title(?:\s+[^>]*)?>BATATS potato security guardian<\/titl
 assert.match(mascot, /#C9915B|#B87949/, "The mascot must retain its russet potato skin palette.");
 assert.match(mark, /#C9905C/, "The product mark must use the potato identity.");
 assert.match(css, /--paper: #f6f4ec/, "The warm paper design system must remain in place.");
-assert.match(config, /version: "2\.0\.0"/, "Site version must match the extension.");
-assert.match(config, /tag: "v2\.0\.0"/, "Site tag must match the extension.");
+assert.ok(config.includes(`version: "${manifest.version}"`), "Site version must match package.json.");
+assert.ok(config.includes(`tag: "${releaseTag}"`), "Site tag must match package.json.");
 assert.match(config, /releases\/latest\/download\/BATATS\.vsix/, "Download must target the latest VSIX.");
-assert.match(config, /releases\/tag\/v2\.0\.0/, "Release notes must target V2.0.0.");
+assert.ok(config.includes(`releases/tag/${releaseTag}`), "Release notes must target the configured release tag.");
 assert.match(js, /data-download/, "Download links must use central site config.");
 assert.match(js, /data-release/, "Release links must use central site config.");
 assert.match(js, /data-version/, "Version labels must use central site config.");

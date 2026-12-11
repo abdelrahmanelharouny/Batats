@@ -2,7 +2,7 @@
   "name": "batats",
   "displayName": "BATATS",
   "description": "Local-first multi-pack security assistant for Python, JavaScript/TypeScript, Java, Go, secrets, dependencies and infrastructure in VS Code",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "publisher": "batats",
   "engines": {
     "vscode": "^1.146.0"
