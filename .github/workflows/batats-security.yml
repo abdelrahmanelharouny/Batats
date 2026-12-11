@@ -39,18 +39,21 @@ jobs:
       actions: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - name: Install Node dependencies
         run: npm ci
+
+      - name: Block high and critical dependency advisories
+        run: npm run audit:dependencies
 
       - name: Compile local security scanners
         run: npm run compile
@@ -59,7 +62,7 @@ jobs:
         run: npm run test:supply-chain
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -71,7 +74,7 @@ jobs:
 
       - name: Archive detection benchmark reports
         if: always() && hashFiles('artifacts/security-benchmark/**') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: batats-detection-benchmark-${{ github.run_number }}
           path: artifacts/security-benchmark/
@@ -119,7 +122,7 @@ jobs:
 
       - name: Archive historical SARIF report
         if: always() && steps.semgrep.outcome == 'success' && hashFiles('batats.sarif') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: batats-security-sarif-${{ github.run_number }}
           path: batats.sarif
