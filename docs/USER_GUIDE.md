@@ -79,7 +79,7 @@ These commands are available from the Command Palette:
 | **BATATS: Show Finding Details** | Opens a Markdown view with the selected finding's rule, message, severity, CWE, confidence and location. |
 | **BATATS: Clear Current File Findings** | Removes findings and diagnostics for the active file from the current extension session. |
 | **BATATS: Clear All Findings** | Removes the current in-memory findings and BATATS diagnostics for this session. It does not modify source code, saved baselines, exported reports or archived reports. |
-| **BATATS: Clear Security History** | Clears the recent scan timeline and latest scan summary shown in the Dashboard. It does not delete findings, baselines or report files. |
+| **BATATS: Clear Security History** | Clears the recent scan timeline, latest scan summary and new/resolved delta shown in the Dashboard. It does not delete findings, baselines or report files. |
 
 Clearing findings is not the same as fixing code or suppressing a finding. A later scan can rediscover the same issue. Suppressions and baselines are separate workflows described below.
 
