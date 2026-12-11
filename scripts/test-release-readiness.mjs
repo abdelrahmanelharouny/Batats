@@ -94,6 +94,7 @@ for (const required of [
   'examples/security-benchmarks/infrastructure/secure/network.tf',
   'examples/security-benchmarks/infrastructure/secure/workload.yaml',
   'examples/security-benchmarks/infrastructure/secure/.github/workflows/pinned.yml',
+  'schemas/cyclonedx/bom-1.7.schema.json','scripts/test-cyclonedx-schema.py','docs/PHASE_16_6_ACCEPTANCE.md',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
 const dependencyLock = JSON.parse(await read('package-lock.json'));
@@ -112,6 +113,11 @@ assert.equal(benchmarkManifest.packs.find(pack => pack.id === 'infrastructure')?
 assert.equal(manifest.scripts?.['test:benchmark'], 'node ./scripts/benchmark-security-packs.mjs');
 assert.equal(manifest.scripts?.['test:supply-chain'], 'node ./scripts/test-supply-chain.mjs && node ./scripts/test-phase16.mjs');
 assert.ok(await read('scripts/test-phase16.mjs'), 'Phase 16 risk-intelligence and remediation acceptance suite must ship.');
+assert.ok(await read('scripts/test-cyclonedx-schema.py'), 'Official CycloneDX 1.7 JSON Schema test runner must ship.');
+const cyclonedxSchema = JSON.parse(await read('schemas/cyclonedx/bom-1.7.schema.json'));
+assert.equal(cyclonedxSchema['$schema'], 'http://json-schema.org/draft-07/schema#');
+assert.equal(cyclonedxSchema['$id'], 'http://cyclonedx.org/schema/bom-1.7.schema.json');
+assert.ok(cyclonedxSchema.definitions?.compositions, 'Vendored schema must include CycloneDX composition definitions.');
 assert.ok(commandIds.includes('batats.exportSbom'), 'CycloneDX export command must ship.');
 assert.ok(commandIds.includes('batats.auditLicenses'), 'Dependency license review command must ship.');
 assert.ok(commandIds.includes('batats.reviewSupplyChainRisks'), 'Risk-based supply-chain intelligence command must ship.');
@@ -148,11 +154,14 @@ assert.ok(versionWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Versi
 assert.ok(securityGateWorkflow.includes('npm run audit:dependencies'), 'Security Gate must block high and critical dependency advisories.');
 assert.ok(securityGateWorkflow.includes('npm run test:benchmark'), 'Security Gate must run the detection benchmark.');
 assert.ok(securityGateWorkflow.includes('npm run test:supply-chain'), 'Security Gate must run supply-chain tests.');
+for (const [name, workflow] of [['CI', ciWorkflow], ['Security Gate', securityGateWorkflow], ['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
+  assert.ok(workflow.includes('jsonschema[format]==4.26.0'), name + ' must validate CycloneDX output against the official 1.7 schema.');
+}
 assert.ok(securityGateWorkflow.includes('artifacts/security-benchmark/'), 'Security Gate must archive benchmark reports.');
 assert.ok(versionWorkflow.includes('cmp --silent tagged.vsix latest.vsix'), 'Public tag and latest-release VSIX assets must be byte-identical.');
 assert.ok(versionWorkflow.includes('https://batats-site.vercel.app'), 'Production website must be checked after publication.');
 const ignore = await read('.vscodeignore');
-for (const pattern of ['src/**','scripts/**','examples/**','*.vsix']) {
+for (const pattern of ['src/**','scripts/**','examples/**','schemas/**','*.vsix']) {
   assert.ok(ignore.includes(pattern), '.vscodeignore must exclude ' + pattern + '.');
 }
 console.log('BATATS release readiness passed: package metadata, 40 Semgrep rules, six labelled detection packs, documentation and CI gates are aligned.');

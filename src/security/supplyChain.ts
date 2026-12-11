@@ -21,6 +21,7 @@ export interface CycloneDxSbom {
 	bomFormat: 'CycloneDX'; specVersion: '1.7'; serialNumber: string; version: number;
 	metadata: { timestamp: string; component: { type: 'application'; name: string; 'bom-ref': string }; lifecycles: Array<{ phase: 'pre-build' }>; properties: Array<{ name: string; value: string }> };
 	components: CycloneDxComponent[]; dependencies: Array<{ ref: string; dependsOn: string[] }>;
+	compositions: Array<{ aggregate: 'complete' | 'incomplete' | 'unknown'; assemblies: string[] }>;
 }
 const REGISTRY_SOURCE = /^(?:registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|registry\+https:\/\/index\.crates\.io)/i;
 const DEFAULT_REVIEW_LICENSES = ['GPL-3.0-only', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'AGPL-3.0-or-later', 'SSPL-1.0'];
@@ -588,7 +589,15 @@ function parseNugetLock(content: string, manifestPath: string): SupplyChainGraph
 			const directness: DependencyDirectness = type === 'direct' ? 'direct' : type === 'transitive' ? 'transitive' : 'unknown';
 			const dep: DependencyRecord = { name, version, ecosystem: 'NuGet', manifestPath, directness, scope: framework };
 			const value = component(dep, directness, 'packages.lock.json', { scope: framework });
-			byIdentity.set(value.bomRef, value);
+			const existing = byIdentity.get(value.bomRef);
+			if (existing) {
+				const scopes = new Set((existing.scope ?? '').split(';').filter(Boolean));
+				scopes.add(framework);
+				existing.scope = [...scopes].sort().join(';');
+				if (directness === 'direct') { existing.directness = 'direct'; }
+			} else {
+				byIdentity.set(value.bomRef, value);
+			}
 			if (type === 'direct') { direct.add(value.bomRef); }
 			const dependencies = item.dependencies;
 			if (dependencies && typeof dependencies === 'object' && !Array.isArray(dependencies)) {
@@ -624,10 +633,12 @@ function parseComposerLock(content: string, manifestPath: string): SupplyChainGr
 			const name = typeof item.name === 'string' ? item.name : '';
 			const version = typeof item.version === 'string' ? item.version.replace(/^v/, '') : '';
 			if (!name || !version || !exactVersion(version)) { continue; }
-			if (item.source && typeof item.source === 'object') {
-				const source = item.source as Record<string, unknown>;
-				if (source.type === 'git') { continue; }
-			}
+			const source = item.source && typeof item.source === 'object' && !Array.isArray(item.source)
+				? item.source as Record<string, unknown> : {};
+			const dist = item.dist && typeof item.dist === 'object' && !Array.isArray(item.dist)
+				? item.dist as Record<string, unknown> : {};
+			// Local path repositories are not public Packagist artifacts and must not be sent to OSV as such.
+			if (source.type === 'path' || dist.type === 'path') { continue; }
 			const dep: DependencyRecord = { name, version, ecosystem: 'Packagist', manifestPath, scope };
 			const value = component(dep, 'unknown', 'composer.lock', { scope });
 			components.push(value);
@@ -744,6 +755,11 @@ export function buildCycloneDxSbom(graphs: readonly SupplyChainGraph[], projectN
 			{ name: 'batats:unresolved-limitations', value: String(graphs.reduce((sum, graph) => sum + (graph.limitations?.length ?? 0), 0)) },
 		] },
 		components, dependencies,
+		compositions: [{
+			aggregate: graphs.length === 0 ? 'unknown'
+				: graphs.every((graph) => graph.completeness === 'complete') ? 'complete' : 'incomplete',
+			assemblies: [rootRef],
+		}],
 	};
 }
 
@@ -789,7 +805,8 @@ export function validateCycloneDxSbom(value: unknown): value is CycloneDxSbom {
 	const item = value as Record<string, unknown>;
 	if (item.bomFormat !== 'CycloneDX' || item.specVersion !== '1.7' || item.version !== 1) { return false; }
 	if (typeof item.serialNumber !== 'string' || !item.serialNumber.startsWith('urn:uuid:')) { return false; }
-	if (!item.metadata || typeof item.metadata !== 'object' || !Array.isArray(item.components) || !Array.isArray(item.dependencies)) { return false; }
+	if (!item.metadata || typeof item.metadata !== 'object' || !Array.isArray(item.components)
+		|| !Array.isArray(item.dependencies) || !Array.isArray(item.compositions)) { return false; }
 	const metadata = item.metadata as Record<string, unknown>;
 	if (typeof metadata.timestamp !== 'string' || !metadata.component || typeof metadata.component !== 'object' || !Array.isArray(metadata.lifecycles)) { return false; }
 	const root = metadata.component as Record<string, unknown>;
@@ -808,7 +825,13 @@ export function validateCycloneDxSbom(value: unknown): value is CycloneDxSbom {
 		if (!allRefs.has(entry.ref) || dependencyRefs.has(entry.ref) || entry.dependsOn.some((ref) => !allRefs.has(ref))) { return false; }
 		dependencyRefs.add(entry.ref);
 	}
+	const compositions = item.compositions as Array<Record<string, unknown>>;
+	if (compositions.length === 0 || compositions.some((composition) =>
+		!composition || !['complete', 'incomplete', 'unknown'].includes(String(composition.aggregate))
+		|| !Array.isArray(composition.assemblies)
+		|| composition.assemblies.some((ref) => typeof ref !== 'string' || !allRefs.has(ref)))) { return false; }
 	return dependencyRefs.has(root['bom-ref'] as string)
 		&& dependencyRefs.size === allRefs.size
-		&& refs.size === (item.components as unknown[]).length;
+		&& refs.size === (item.components as unknown[]).length
+		&& compositions.some((composition) => (composition.assemblies as string[]).includes(root['bom-ref'] as string));
 }

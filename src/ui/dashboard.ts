@@ -2,6 +2,7 @@ import { randomBytes } from 'crypto';
 import * as vscode from 'vscode';
 import { StoredFinding, FindingsStore, PackScanOutcome } from '../findings/findingsStore';
 import { findingFingerprint } from '../findings/findingIdentity';
+import { SupplyChainRiskDashboardSummary } from '../security/riskEngine';
 
 interface SuppressionRecord {
 	fingerprint: string;
@@ -93,11 +94,14 @@ interface DashboardSnapshot {
 		severityCounts: { ERROR: number; WARNING: number; INFO: number };
 		ecosystems: string[];
 	};
+	riskIntelligence?: SupplyChainRiskDashboardSummary;
 	recentScans: Array<{ scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number }>;
 }
 
 export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
 	private view?: vscode.WebviewView;
+	private riskIntelligence?: SupplyChainRiskDashboardSummary;
+	private readonly workspaceState: vscode.Memento;
 	private readonly subscriptions: vscode.Disposable[] = [];
 	private readonly suppressions: FindingSuppressionStore;
 
@@ -106,6 +110,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		private readonly store: FindingsStore,
 		context: vscode.ExtensionContext,
 	) {
+		this.workspaceState = context.workspaceState;
+		this.riskIntelligence = this.readRiskIntelligence(context.workspaceState.get<unknown>('batats.sca.lastRiskDashboard'));
 		this.suppressions = new FindingSuppressionStore(context.workspaceState);
 		this.subscriptions.push(
 			store.onDidChange(() => this.refresh()),
@@ -125,6 +131,42 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		}));
 		view.onDidDispose(() => { if (this.view === view) { this.view = undefined; } });
 		void this.suppressions.ready.then(() => this.refresh());
+	}
+
+	private readRiskIntelligence(value: unknown): SupplyChainRiskDashboardSummary | undefined {
+		if (!value || typeof value !== 'object' || Array.isArray(value)) { return undefined; }
+		const item = value as Record<string, unknown>;
+		const statuses = ['available', 'partial', 'unavailable'];
+		if (typeof item.generatedAt !== 'string' || !statuses.includes(String(item.kevStatus))
+			|| !statuses.includes(String(item.epssStatus))
+			|| typeof item.requestedCves !== 'number' || !Number.isInteger(item.requestedCves) || item.requestedCves < 0
+			|| typeof item.enrichedCves !== 'number' || !Number.isInteger(item.enrichedCves) || item.enrichedCves < 0
+			|| typeof item.truncatedCves !== 'number' || !Number.isInteger(item.truncatedCves) || item.truncatedCves < 0
+			|| typeof item.findingCount !== 'number' || !Number.isInteger(item.findingCount) || item.findingCount < 0
+			|| !item.priorityCounts || typeof item.priorityCounts !== 'object' || Array.isArray(item.priorityCounts)
+			|| !Array.isArray(item.findings)) { return undefined; }
+		const counts = item.priorityCounts as Record<string, unknown>;
+		if (!['P0', 'P1', 'P2', 'P3'].every((priority) => typeof counts[priority] === 'number' && Number.isInteger(counts[priority]) && Number(counts[priority]) >= 0)) { return undefined; }
+		const findings = item.findings.filter((finding): finding is Record<string, unknown> => Boolean(finding && typeof finding === 'object' && !Array.isArray(finding)));
+		if (findings.length !== item.findings.length || findings.some((finding) =>
+			typeof finding.name !== 'string' || typeof finding.version !== 'string' || typeof finding.ecosystem !== 'string'
+			|| typeof finding.vulnerabilityId !== 'string' || !['P0', 'P1', 'P2', 'P3'].includes(String(finding.priority))
+			|| typeof finding.score !== 'number' || !Number.isFinite(finding.score) || finding.score < 0 || finding.score > 100
+			|| (finding.epss !== undefined && (typeof finding.epss !== 'number' || !Number.isFinite(finding.epss) || finding.epss < 0 || finding.epss > 1))
+			|| !['yes', 'no', 'unknown'].includes(String(finding.kev))
+			|| !['direct', 'transitive', 'unknown'].includes(String(finding.directness))
+			|| typeof finding.scope !== 'string')) { return undefined; }
+		return value as SupplyChainRiskDashboardSummary;
+	}
+
+	async updateSupplyChainRiskIntelligence(summary: SupplyChainRiskDashboardSummary): Promise<void> {
+		this.riskIntelligence = summary;
+		this.refresh();
+		try {
+			await this.workspaceState.update('batats.sca.lastRiskDashboard', summary);
+		} catch {
+			void vscode.window.showWarningMessage('BATATS: Risk intelligence was reviewed, but its dashboard summary could not be persisted for this workspace.');
+		}
 	}
 
 	private snapshot(): DashboardSnapshot {
@@ -216,6 +258,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			suppressionCount: this.suppressions.all().length,
 			changedFiles: this.store.changedFiles().length,
 			supplyChain,
+			...(this.riskIntelligence ? { riskIntelligence: this.riskIntelligence } : {}),
 			recentScans: this.store.recentScans.map((item) => ({ scope: item.scope, packId: item.packId, status: item.status, startedAt: item.startedAt, completedAt: item.completedAt, filesScanned: item.filesScanned })),
 		};
 	}
@@ -392,6 +435,25 @@ function renderOverview() {
   + '</div>'
   + '<div class="chips" style="margin-top:7px">' + (snapshot.supplyChain.ecosystems.length ? snapshot.supplyChain.ecosystems.map((item) => '<span class="chip">' + esc(item) + '</span>').join('') : '<span class="muted">No structured OSV findings yet</span>') + '</div>'
   + '<p class="muted" style="font-size:10px">Counts cover vulnerable dependencies in the current OSV finding set, not the full dependency inventory. Unknown relationships stay unknown; graph paths do not prove runtime reachability.</p>'
+  + '<div class="section-title">Risk intelligence · KEV / EPSS</div>'
+  + (snapshot.riskIntelligence ? (function () {
+    const risk = snapshot.riskIntelligence;
+    const rows = risk.findings.map((item) => '<div class="scan-info" style="margin:5px 0"><strong>' + esc(item.priority) + '</strong> · ' + esc(item.name + '@' + item.version) + ' · ' + esc(item.ecosystem) + '<br>'
+      + esc(item.vulnerabilityId) + ' · score ' + item.score + '/100 · KEV ' + esc(item.kev)
+      + (item.epss === undefined ? ' · EPSS unknown' : ' · EPSS ' + item.epss.toFixed(4) + (item.epssDate ? ' (' + esc(item.epssDate) + ')' : ''))
+      + ' · ' + esc(item.directness) + (item.fixedVersion ? ' · fix ' + esc(item.fixedVersion) : '') + '</div>').join('');
+    return '<div class="scan-info">Last reviewed: ' + esc(new Date(risk.generatedAt).toLocaleString())
+      + '<br>CISA KEV: ' + esc(risk.kevStatus) + (risk.kevDateReleased ? ' · catalog ' + esc(risk.kevDateReleased) : '')
+      + '<br>FIRST EPSS: ' + esc(risk.epssStatus) + (risk.epssLatestDate ? ' · latest score ' + esc(risk.epssLatestDate) : '')
+      + '<br>CVE identifiers: ' + risk.requestedCves + ' requested · ' + risk.enrichedCves + ' enriched · ' + risk.truncatedCves + ' truncated'
+      + '</div><div class="metrics" style="margin-top:7px">'
+      + '<div class="metric"><strong>' + risk.priorityCounts.P0 + '</strong><span>P0 · Critical</span></div>'
+      + '<div class="metric"><strong>' + risk.priorityCounts.P1 + '</strong><span>P1 · High</span></div>'
+      + '<div class="metric"><strong>' + risk.priorityCounts.P2 + '</strong><span>P2 · Medium</span></div>'
+      + '<div class="metric"><strong>' + risk.priorityCounts.P3 + '</strong><span>P3 · Low</span></div>'
+      + '</div>' + (rows || '<p class="muted">No current risk findings.</p>')
+      + '<p class="muted" style="font-size:10px">Priorities are deterministic triage aids, not probabilities or runtime reachability proof.</p>';
+   })() : '<div class="scan-info">No KEV/EPSS risk review has been completed yet. Run Risk Intelligence after an OSV scan.</div>')
   + '<div class="section-title">Findings by category</div><div class="chips">' + categoryHtml + '</div>';
 }
 function renderFindings() {

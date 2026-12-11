@@ -4,6 +4,7 @@ src/**
 out/test/**
 scripts/**
 examples/**
+schemas/**
 release/**
 *.vsix
 .gitignore

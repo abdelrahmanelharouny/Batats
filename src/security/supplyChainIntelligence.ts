@@ -127,6 +127,17 @@ export function parseKevCatalog(value: unknown): KevCatalog {
   };
 }
 
+function isValidEpssScore(value: unknown, expectedCve?: string): value is EpssScore {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) { return false; }
+  const item = value as Record<string, unknown>;
+  return typeof item.cve === 'string'
+    && normalizedCve(item.cve) === item.cve
+    && (!expectedCve || item.cve === expectedCve)
+    && typeof item.epss === 'number' && Number.isFinite(item.epss) && item.epss >= 0 && item.epss <= 1
+    && typeof item.percentile === 'number' && Number.isFinite(item.percentile) && item.percentile >= 0 && item.percentile <= 1
+    && isDate(item.date);
+}
+
 export function parseEpssResponse(value: unknown): EpssScore[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('FIRST EPSS response is not a JSON object.');
@@ -232,7 +243,11 @@ export async function enrichSupplyChainIntelligence(
   if (selected.length === 0) { return result; }
 
   const kevPromise = (async () => {
-    let catalog = await readCache<KevCatalog>(options.cache, KEV_CACHE_KEY, cacheTtlMs, now);
+    const cachedCatalog = await readCache<unknown>(options.cache, KEV_CACHE_KEY, cacheTtlMs, now);
+    let catalog: KevCatalog | undefined;
+    if (cachedCatalog !== undefined) {
+      try { catalog = parseKevCatalog(cachedCatalog); } catch { catalog = undefined; }
+    }
     if (!catalog) {
       catalog = parseKevCatalog(await fetchJson(fetcher, options.kevUrl ?? DEFAULT_KEV_URL, options.signal, timeoutMs));
       await writeCache(options.cache, KEV_CACHE_KEY, catalog, now);
@@ -248,7 +263,10 @@ export async function enrichSupplyChainIntelligence(
     for (let offset = 0; offset < selected.length; offset += MAX_EPSS_BATCH) {
       if (options.signal?.aborted) { throw new Error('Request was cancelled.'); }
       const batch = selected.slice(offset, offset + MAX_EPSS_BATCH);
-      const cached = await Promise.all(batch.map((cve) => readCache<EpssScore>(options.cache, 'batats.sca.intelligence.epss.' + cve, cacheTtlMs, now)));
+      const cached = await Promise.all(batch.map(async (cve) => {
+        const value = await readCache<unknown>(options.cache, 'batats.sca.intelligence.epss.' + cve, cacheTtlMs, now);
+        return isValidEpssScore(value, cve) ? value : undefined;
+      }));
       for (const entry of cached) { if (entry) { result.epss[entry.cve] = entry; } }
       successful += cached.filter(Boolean).length;
       const missing = batch.filter((cve, index) => !cached[index]);

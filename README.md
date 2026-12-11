@@ -144,7 +144,7 @@ BATATS now carries dependency evidence from local manifest parsing through OSV f
 
 **Plan Safe Dependency Remediation** creates an offline, source-backed review plan. It does not change manifests or lockfiles, execute package managers or run project scripts; conflicting or missing fixed-version evidence never produces an invented target.
 
-SBOM export uses CycloneDX 1.7 and records inventory completeness and observed relationships. The local validator checks structural/reference integrity but does not replace the external CycloneDX JSON Schema validator. See [Phase 16 acceptance and limitations](docs/PHASE_16_ACCEPTANCE.md) and [Security Packs](docs/SECURITY_PACKS.md).
+SBOM export uses CycloneDX 1.7, records observed relationships and declares graph completeness with CycloneDX compositions. CI validates generated BOMs against the vendored official 1.7 JSON Schema. The Dashboard retains the last KEV/EPSS risk review per workspace, including P0–P3 counts and source coverage. Remediation only proposes a package-wide target when every current vulnerability has the same exact, OSV-backed fixed version. See [Phase 16 acceptance and limitations](docs/PHASE_16_ACCEPTANCE.md), [Phase 16.6 assurance closure](docs/PHASE_16_6_ACCEPTANCE.md) and [Security Packs](docs/SECURITY_PACKS.md).
 
 ## Detection benchmarking
 

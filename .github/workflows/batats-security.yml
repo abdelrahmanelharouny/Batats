@@ -55,16 +55,20 @@ jobs:
       - name: Block high and critical dependency advisories
         run: npm run audit:dependencies
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install official CycloneDX schema validator
+        run: python -m pip install --disable-pip-version-check "jsonschema[format]==4.26.0"
+
       - name: Compile local security scanners
         run: npm run compile
 
       - name: Test Phase 15/16 supply-chain parsers, intelligence, CycloneDX SBOM and remediation
         run: npm run test:supply-chain
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
 
       - name: Install Semgrep
         run: python -m pip install --disable-pip-version-check semgrep==1.187.0
