@@ -78,7 +78,7 @@ for (const [rulePath, expectedCount] of [
 for (const required of [
   'README.md','CHANGELOG.md','docs/USER_GUIDE.md','docs/PHASE_15_1_ACCEPTANCE.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
   'docs/ADVANCED_SECURITY_INTELLIGENCE.md','docs/SECURITY_PACKS.md','docs/REPORTING_AND_CI.md',
-  'docs/V2_ACCEPTANCE.md','docs/RELEASE_V2.0.0.md','website/index.html','website/styles.css',
+  'docs/V2_ACCEPTANCE.md','docs/RELEASE_V2.0.0.md','docs/RELEASE_V2.1.0.md','website/index.html','website/styles.css',
   'website/script.js','website/site-config.js','scripts/test-website.mjs','scripts/test-vsix-install.mjs',
   '.github/workflows/ci.yml','.github/workflows/batats-security.yml','.github/workflows/publish-version.yml',
   '.github/workflows/release.yml','scripts/test-rules.mjs','scripts/test-javascript-rules.mjs',
@@ -167,6 +167,12 @@ for (const [name, workflow] of [['CI', ciWorkflow], ['Security Gate', securityGa
 assert.ok(securityGateWorkflow.includes('artifacts/security-benchmark/'), 'Security Gate must archive benchmark reports.');
 assert.ok(versionWorkflow.includes('cmp --silent tagged.vsix latest.vsix'), 'Public tag and latest-release VSIX assets must be byte-identical.');
 assert.ok(versionWorkflow.includes('https://batats-site.vercel.app'), 'Production website must be checked after publication.');
+for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
+  assert.ok(workflow.includes('VERSION_NUMBER="${VERSION#v}"'), name + ' must derive the website version from the release tag.');
+  assert.ok(workflow.includes('version: \\"${VERSION_NUMBER}\\"'), name + ' must verify website version dynamically.');
+  assert.ok(workflow.includes('tag: \\"${VERSION}\\"'), name + ' must verify website tag dynamically.');
+  assert.doesNotMatch(workflow, /V2\\.0\\.0|version: \\"2\\.0\\.0\\"|tag: \\"v2\\.0\\.0\\"/, name + ' must not pin website verification to V2.0.0.');
+}
 const ignore = await read('.vscodeignore');
 for (const pattern of ['src/**','scripts/**','examples/**','schemas/**','*.vsix']) {
   assert.ok(ignore.includes(pattern), '.vscodeignore must exclude ' + pattern + '.');
