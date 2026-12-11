@@ -1543,9 +1543,9 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		vscode.commands.registerCommand('batats.saveHistoricalReport', () => saveHistoricalReports()),
 		vscode.commands.registerCommand('batats.openReportHistory', () => openHistoricalReports()),
 		vscode.commands.registerCommand('batats.exportReport', () => exportReport(store, baselineStore.compare(store.rawAll()))),
-		vscode.commands.registerCommand('batats.clearHistory', async () => {
-			await context.workspaceState.update('batats.history', undefined);
-			void vscode.window.showInformationMessage('BATATS: Security history cleared.');
+		vscode.commands.registerCommand('batats.clearHistory', () => {
+			store.clearScanHistory();
+			void vscode.window.showInformationMessage('BATATS: Recent scan history cleared.');
 		}),
 	);
 }
