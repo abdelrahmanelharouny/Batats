@@ -42,7 +42,7 @@ interface OsvQueryResponse {
 	results?: OsvQueryResult[];
 }
 
-const MAX_DEPENDENCIES = 500;
+const MAX_DEPENDENCIES = 5000;
 const MAX_BATCH = 100;
 
 function normalizePythonName(name: string): string {
