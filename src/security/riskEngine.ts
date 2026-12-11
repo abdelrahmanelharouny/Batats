@@ -1,4 +1,5 @@
 import { SupplyChainIntelligence } from './supplyChainIntelligence';
+import { SupplyChainGraph } from './supplyChain';
 
 export type RiskPriority = 'P0' | 'P1' | 'P2' | 'P3';
 export type SignalState = 'yes' | 'no' | 'unknown';
@@ -93,18 +94,30 @@ export interface RiskReportItem {
   fixedVersion?: string;
   dependencyPath?: string[];
   references?: string[];
+  cveIds?: string[];
+  cvssVectors?: string[];
+  kevDateAdded?: string;
+  kevVendorProject?: string;
+  kevProduct?: string;
+  knownRansomwareCampaignUse?: string;
 }
 
 export function buildSupplyChainRiskReport(
   items: readonly RiskReportItem[],
   intelligence: SupplyChainIntelligence,
   projectName: string,
+  graphs: readonly SupplyChainGraph[] = [],
 ): string {
   const order: Record<RiskPriority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
   const ordered = [...items].sort((a, b) => order[a.assessment.priority] - order[b.assessment.priority]
     || b.assessment.score - a.assessment.score || a.name.localeCompare(b.name));
   const counts = { P0: 0, P1: 0, P2: 0, P3: 0 };
   for (const item of ordered) { counts[item.assessment.priority]++; }
+  const componentCount = graphs.reduce((total, graph) => total + graph.components.length, 0);
+  const directCount = graphs.reduce((total, graph) => total + graph.components.filter((item) => item.directness === 'direct').length, 0);
+  const transitiveCount = graphs.reduce((total, graph) => total + graph.components.filter((item) => item.directness === 'transitive').length, 0);
+  const unknownCount = graphs.reduce((total, graph) => total + graph.components.filter((item) => item.directness === 'unknown').length, 0);
+  const partialGraphs = graphs.filter((graph) => graph.completeness !== 'complete');
   const lines = [
     '# BATATS Supply-Chain Risk Intelligence', '',
     'Project: ' + projectName, 'Generated: ' + intelligence.generatedAt, '',
@@ -115,6 +128,13 @@ export function buildSupplyChainRiskReport(
     '- CVE identifiers requested: ' + intelligence.requestedCves,
     '- CVEs enriched: ' + intelligence.enrichedCves,
     '- CVEs not processed due to configured limit: ' + intelligence.truncatedCves, '',
+    '## Dependency inventory', '',
+    '- Manifests inspected: ' + graphs.length,
+    '- Components inventoried: ' + componentCount,
+    '- Direct components: ' + directCount,
+    '- Transitive components: ' + transitiveCount,
+    '- Components with unknown directness: ' + unknownCount,
+    '- Manifests with partial/unknown graph coverage: ' + partialGraphs.length, '',
     '## Priorities', '',
     '- P0: ' + counts.P0, '- P1: ' + counts.P1, '- P2: ' + counts.P2, '- P3: ' + counts.P3, '',
     '## Findings', '',
@@ -122,9 +142,14 @@ export function buildSupplyChainRiskReport(
   for (const item of ordered) {
     lines.push('### ' + item.assessment.priority + ' — ' + item.name + '@' + item.version + ' (' + item.ecosystem + ')', '');
     lines.push('- Vulnerability: ' + item.vulnerabilityId);
+    if (item.cveIds?.length) { lines.push('- CVE aliases: ' + item.cveIds.join(', ')); }
+    if (item.cvssVectors?.length) { lines.push('- Upstream CVSS vectors: ' + item.cvssVectors.join(' ; ')); }
     lines.push('- Triage score: ' + item.assessment.score + '/100');
     lines.push('- OSV severity: ' + item.severity);
     lines.push('- KEV: ' + item.assessment.kev);
+    if (item.kevDateAdded) { lines.push('- KEV date added: ' + item.kevDateAdded); }
+    if (item.kevVendorProject || item.kevProduct) { lines.push('- KEV catalog match: ' + [item.kevVendorProject, item.kevProduct].filter(Boolean).join(' / ')); }
+    if (item.knownRansomwareCampaignUse) { lines.push('- Known ransomware campaign use: ' + item.knownRansomwareCampaignUse); }
     lines.push('- EPSS: ' + (item.assessment.epss === undefined ? 'unknown' : item.assessment.epss.toFixed(4)
       + (item.assessment.epssDate ? ' (as of ' + item.assessment.epssDate + ')' : '')));
     lines.push('- Directness: ' + item.assessment.directness);
@@ -135,6 +160,13 @@ export function buildSupplyChainRiskReport(
     lines.push('', '**Why this priority:**');
     for (const reason of item.assessment.reasons) { lines.push('- ' + reason); }
     if (item.references?.length) { lines.push('', 'References: ' + item.references.slice(0, 5).join(' | ')); }
+    lines.push('');
+  }
+  if (partialGraphs.length) {
+    lines.push('## Inventory limitations', '');
+    for (const graph of partialGraphs) {
+      lines.push('- ' + graph.manifestPath + ': ' + ((graph.limitations ?? []).join(' ') || 'Dependency relationships or directness are not fully known.'));
+    }
     lines.push('');
   }
   if (intelligence.errors.length) { lines.push('## Source warnings', '', ...intelligence.errors.map((error) => '- ' + error), ''); }
