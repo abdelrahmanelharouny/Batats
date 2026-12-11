@@ -73,6 +73,8 @@ interface DashboardFinding {
 	packId: string; technology: string; maskedValue: string;
 	analysisMode: string; dataflowTraceStatus: string; sourceType: string; sinkType: string;
 	dataflow?: { sourceLine?: number; sinkLine?: number; intermediateLines: number[] };
+	dependency?: { name: string; version: string; ecosystem: string; directness: 'direct' | 'transitive' | 'unknown'; scope?: string; dependencyPath?: string[] };
+	vulnerabilityId?: string; fixedVersion?: string; vulnerabilityCvssVectors?: string[];
 	suppressed: boolean; suppressionReason: string;
 }
 interface DashboardSnapshot {
@@ -85,6 +87,12 @@ interface DashboardSnapshot {
 	scan?: { scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number; error?: string; unified?: boolean; packResults?: PackScanOutcome[] };
 	suppressionCount: number;
 	changedFiles: number;
+	supplyChain: {
+		findingCount: number; vulnerableDependencyCount: number;
+		directCount: number; transitiveCount: number; unknownCount: number;
+		severityCounts: { ERROR: number; WARNING: number; INFO: number };
+		ecosystems: string[];
+	};
 	recentScans: Array<{ scope: string; packId?: string; status: string; startedAt: string; completedAt?: string; filesScanned: number }>;
 }
 
@@ -149,6 +157,10 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 					sinkLine: finding.dataflow.sink?.line,
 					intermediateLines: finding.dataflow.intermediate.map((item) => item.line),
 				} } : {}),
+				...(finding.supplyChainDependency ? { dependency: { ...finding.supplyChainDependency } } : {}),
+				...(finding.vulnerabilityId ? { vulnerabilityId: finding.vulnerabilityId } : {}),
+				...(finding.fixedVersion ? { fixedVersion: finding.fixedVersion } : {}),
+				...(finding.vulnerabilityCvssVectors?.length ? { vulnerabilityCvssVectors: [...finding.vulnerabilityCvssVectors] } : {}),
 				file: vscode.workspace.asRelativePath(finding.uri, false),
 				line: finding.start.line,
 				suppressed: Boolean(suppression),
@@ -156,6 +168,30 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			};
 		});
 		const scan = this.store.lastScan;
+		const supplyChainFindings = findings.filter((finding) => finding.packId === 'sca' && finding.supplyChainDependency);
+		const dependencyEvidence = new Map<string, 'direct' | 'transitive' | 'unknown'>();
+		const supplyChainSeverity = { ERROR: 0, WARNING: 0, INFO: 0 };
+		const ecosystems = new Set<string>();
+		for (const finding of supplyChainFindings) {
+			const dependency = finding.supplyChainDependency!;
+			const key = [dependency.ecosystem, dependency.name.toLowerCase(), dependency.version].join('|');
+			const current = dependencyEvidence.get(key);
+			const next = dependency.directness;
+			if (!current || (current === 'unknown' && next !== 'unknown') || (current === 'transitive' && next === 'direct')) {
+				dependencyEvidence.set(key, next);
+			}
+			supplyChainSeverity[finding.severity]++;
+			ecosystems.add(dependency.ecosystem);
+		}
+		const supplyChain = {
+			findingCount: supplyChainFindings.length,
+			vulnerableDependencyCount: dependencyEvidence.size,
+			directCount: [...dependencyEvidence.values()].filter((value) => value === 'direct').length,
+			transitiveCount: [...dependencyEvidence.values()].filter((value) => value === 'transitive').length,
+			unknownCount: [...dependencyEvidence.values()].filter((value) => value === 'unknown').length,
+			severityCounts: supplyChainSeverity,
+			ecosystems: [...ecosystems].sort(),
+		};
 		const completedPackIds = new Set(
 			(scan?.packResults ?? []).filter((result) => result.status === 'complete').map((result) => result.packId),
 		);
@@ -179,6 +215,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			...(scan ? { scan: { ...scan } } : {}),
 			suppressionCount: this.suppressions.all().length,
 			changedFiles: this.store.changedFiles().length,
+			supplyChain,
 			recentScans: this.store.recentScans.map((item) => ({ scope: item.scope, packId: item.packId, status: item.status, startedAt: item.startedAt, completedAt: item.completedAt, filesScanned: item.filesScanned })),
 		};
 	}
@@ -201,7 +238,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		const allowed = new Set([
 			'scanWorkspace', 'scanCurrentFile', 'scanFolder', 'rescanChangedFiles', 'scanSecurityPacks', 'scanDependencies', 'scanSecrets', 'scanInfrastructure', 'scanJavaScript', 'saveSecurityBaseline', 'compareSecurityBaseline', 'saveHistoricalReport', 'openReportHistory', 'exportReport',
 			'openFinding', 'explainFinding', 'generateSecureFix', 'suppressFinding',
-			'unsuppressFinding', 'refresh',
+			'unsuppressFinding', 'reviewSupplyChainRisks', 'planDependencyRemediation', 'refresh',
 		]);
 		if (!allowed.has(message.action)) { return; }
 		try {
@@ -221,6 +258,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 				saveHistoricalReport: 'batats.saveHistoricalReport',
 				openReportHistory: 'batats.openReportHistory',
 				exportReport: 'batats.exportReport',
+				reviewSupplyChainRisks: 'batats.reviewSupplyChainRisks',
+				planDependencyRemediation: 'batats.planDependencyRemediation',
 			};
 			if (commandMap[message.action]) {
 				await vscode.commands.executeCommand(commandMap[message.action]);
@@ -266,7 +305,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 </head>
 <body>
 <header><img src="${mascot}" alt="BATATS mascot"><div><h1>BATATS Security</h1><small>Local-first Python security overview</small></div></header>
-<div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="saveSecurityBaseline">Save Baseline</button><button class="secondary" data-action="compareSecurityBaseline">Compare Baseline</button><button class="secondary" data-action="saveHistoricalReport">Save Report History</button><button class="secondary" data-action="openReportHistory">Open Report History</button><button class="secondary" data-action="exportReport">Export Report</button></div>
+<div class="toolbar"><button data-action="scanCurrentFile">Python Quick Scan</button><button data-action="scanWorkspace">Python Workspace Scan</button><button data-action="scanSecurityPacks">Scan Enabled Packs</button><button class="secondary" data-action="scanFolder">Scan Folder</button><button class="secondary" data-action="rescanChangedFiles">Re-scan Changed</button><button class="secondary" data-action="scanDependencies">Check Dependencies (OSV)</button><button class="secondary" data-action="reviewSupplyChainRisks">Risk Intelligence</button><button class="secondary" data-action="planDependencyRemediation">Safe Fix Plan</button><button class="secondary" data-action="saveSecurityBaseline">Save Baseline</button><button class="secondary" data-action="compareSecurityBaseline">Compare Baseline</button><button class="secondary" data-action="saveHistoricalReport">Save Report History</button><button class="secondary" data-action="openReportHistory">Open Report History</button><button class="secondary" data-action="exportReport">Export Report</button></div>
 <div id="overview"><div class="muted">Loading security overview…</div></div>
 <div class="section-title">Findings Explorer</div>
 <div class="filters"><input id="search" placeholder="Search rule, message, file or CWE…" aria-label="Search findings"><select id="severity"><option value="">All severities</option><option>ERROR</option><option>WARNING</option><option>INFO</option></select><select id="groupBy"><option value="severity">Group: Severity</option><option value="category">Group: Category</option><option value="file">Group: File</option><option value="cwe">Group: CWE</option></select><select id="category"><option value="">All categories</option></select><select id="analysisMode"><option value="">All analysis modes</option><option value="taint">Dataflow / taint</option><option value="pattern">Pattern match</option></select><select id="confidence"><option value="">All confidence levels</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select><label class="check"><input id="showSuppressed" type="checkbox"> Show suppressed findings</label></div>
@@ -297,6 +336,11 @@ document.addEventListener('click', (event) => {
     + (finding.dataflow ? '<p><strong>Observed dataflow:</strong> ' + (finding.dataflow.sourceLine ? 'source line ' + finding.dataflow.sourceLine : 'source location unavailable') + ' → ' + (finding.dataflow.sinkLine ? 'sink line ' + finding.dataflow.sinkLine : 'sink location unavailable') + (finding.dataflow.intermediateLines.length ? '<br><strong>Intermediate lines:</strong> ' + esc(finding.dataflow.intermediateLines.join(', ')) : '') + '</p>' : '')
     + '<p><strong>Fingerprint:</strong> ' + esc(finding.fingerprint) + '</p>'
     + '<p>' + esc(finding.message) + '</p>'
+    + (finding.dependency ? '<p><strong>Dependency:</strong> ' + esc(finding.dependency.name + '@' + finding.dependency.version) + ' · ' + esc(finding.dependency.ecosystem) + ' · ' + esc(finding.dependency.directness) + (finding.dependency.scope ? ' · ' + esc(finding.dependency.scope) : '') + '</p>' : '')
+    + (finding.dependency?.dependencyPath ? '<p><strong>Observed dependency path:</strong> ' + esc(finding.dependency.dependencyPath.join(' → ')) + '</p>' : '')
+    + (finding.vulnerabilityId ? '<p><strong>Vulnerability:</strong> ' + esc(finding.vulnerabilityId) + '</p>' : '')
+    + (finding.fixedVersion ? '<p><strong>OSV fixed version:</strong> ' + esc(finding.fixedVersion) + '</p>' : '')
+    + (finding.vulnerabilityCvssVectors?.length ? '<p><strong>Upstream CVSS vectors:</strong> ' + esc(finding.vulnerabilityCvssVectors.join(' · ')) + '</p>' : '')
     + (finding.suppressed ? '<p><strong>Suppression reason:</strong> ' + esc(finding.suppressionReason) + '</p>' : '');
    panel.scrollIntoView({behavior:'smooth',block:'nearest'});
   }
@@ -337,6 +381,17 @@ function renderOverview() {
   + '<div class="score"><div><strong>Enabled-pack signal · heuristic</strong><p>Available only after a complete unified scan with no pending file changes. Not a probability or security certification.</p></div><strong>' + score + '</strong></div>'
   + '<div class="section-title">Last scan</div><div class="scan-info">' + scanDetails + '</div>'
   + '<div class="section-title">Recent scans</div><div class="scan-info">' + recentHtml + '</div>'
+  + '<div class="section-title">Supply-chain posture · OSV findings</div>'
+  + '<div class="metrics">'
+  + '<div class="metric"><strong>' + snapshot.supplyChain.vulnerableDependencyCount + '</strong><span>Vulnerable packages</span></div>'
+  + '<div class="metric"><strong>' + snapshot.supplyChain.findingCount + '</strong><span>OSV findings</span></div>'
+  + '<div class="metric"><strong>' + snapshot.supplyChain.directCount + '</strong><span>Direct</span></div>'
+  + '<div class="metric"><strong>' + snapshot.supplyChain.transitiveCount + '</strong><span>Transitive</span></div>'
+  + '<div class="metric"><strong>' + snapshot.supplyChain.unknownCount + '</strong><span>Unknown relationship</span></div>'
+  + '<div class="metric"><strong>' + (snapshot.supplyChain.severityCounts.ERROR + snapshot.supplyChain.severityCounts.WARNING + snapshot.supplyChain.severityCounts.INFO) + '</strong><span>Classified findings</span></div>'
+  + '</div>'
+  + '<div class="chips" style="margin-top:7px">' + (snapshot.supplyChain.ecosystems.length ? snapshot.supplyChain.ecosystems.map((item) => '<span class="chip">' + esc(item) + '</span>').join('') : '<span class="muted">No structured OSV findings yet</span>') + '</div>'
+  + '<p class="muted" style="font-size:10px">Counts cover vulnerable dependencies in the current OSV finding set, not the full dependency inventory. Unknown relationships stay unknown; graph paths do not prove runtime reachability.</p>'
   + '<div class="section-title">Findings by category</div><div class="chips">' + categoryHtml + '</div>';
 }
 function renderFindings() {
