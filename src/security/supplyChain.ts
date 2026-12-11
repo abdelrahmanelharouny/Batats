@@ -406,7 +406,7 @@ function parsePnpmLock(content: string, manifestPath: string): SupplyChainGraph 
 			continue;
 		}
 
-		if (topSection === 'importers') {
+		if ((topSection as string) === 'importers') {
 			if (indent === 2 && line.endsWith(':')) {
 				currentImporterPackage = undefined;
 				importerSection = 'none';
@@ -434,7 +434,7 @@ function parsePnpmLock(content: string, manifestPath: string): SupplyChainGraph 
 			continue;
 		}
 
-		if (topSection === 'packages' || topSection === 'snapshots') {
+		if ((topSection as string) === 'packages' || (topSection as string) === 'snapshots') {
 			const header = indent === 2 ? packageHeader(line) : undefined;
 			if (header) {
 				currentPackage = { key: header, version: packageKeyParts(header).version, dependencies: [] };
