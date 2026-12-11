@@ -6,6 +6,7 @@ export type SignalState = 'yes' | 'no' | 'unknown';
 
 export interface DependencyRiskInput {
   severity: 'ERROR' | 'WARNING' | 'INFO';
+  cveIds?: readonly string[];
   kev: SignalState;
   epss?: number;
   epssDate?: string;
