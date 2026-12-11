@@ -395,6 +395,7 @@ suite('BATATS Automated Test Suite', () => {
 			store.clearScanHistory();
 			assert.strictEqual(store.recentScans.length, 0);
 			assert.strictEqual(store.lastScan, undefined);
+			assert.deepStrictEqual(store.lastDelta, { added: 0, resolved: 0 });
 			assert.strictEqual(store.rawAll().length, 1);
 		} finally {
 			store.dispose();
