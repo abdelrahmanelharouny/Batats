@@ -30,6 +30,9 @@ import { scanSecrets } from './security/secretsScanner';
 import { isInfrastructureFile, scanInfrastructure } from './security/infrastructureScanner';
 import { DependencyRecord, queryOsv } from './security/scaScanner';
 import { auditLicenses, buildCycloneDxSbom, createLicenseReport, parseSupplyChainManifest, SupplyChainGraph, validateCycloneDxSbom } from './security/supplyChain';
+import { enrichSupplyChainIntelligence, extractCveIds } from './security/supplyChainIntelligence';
+import { assessDependencyRisk, buildSupplyChainRiskReport, RiskReportItem } from './security/riskEngine';
+import { buildSafeRemediationPlan, createRemediationPlanReport } from './security/remediationPlanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -73,7 +76,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		return securityRelevantExtensions.has(path.extname(uri.fsPath).toLowerCase())
 			|| fileName.startsWith('.env')
 			|| fileName.startsWith('dockerfile')
-			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'gradle.lockfile', 'libs.versions.toml', 'go.mod', 'cargo.lock'].includes(fileName);
+			|| ['requirements.txt', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'gradle.lockfile', 'libs.versions.toml', 'go.mod', 'cargo.lock', 'packages.lock.json', 'composer.lock'].includes(fileName);
 	};
 
 	const ensureSavedSecurityDocuments = async (): Promise<boolean> => {
@@ -379,14 +382,18 @@ export function activate(context: vscode.ExtensionContext): void {
 			|| fileName === 'gradle.lockfile'
 			|| fileName === 'libs.versions.toml'
 			|| fileName === 'go.mod'
-			|| fileName === 'cargo.lock';
+			|| fileName === 'cargo.lock'
+			|| fileName === 'pnpm-lock.yaml'
+			|| fileName === 'yarn.lock'
+			|| fileName === 'packages.lock.json'
+			|| fileName === 'composer.lock';
 	};
 
 	const dependencyManifestPatterns = [
 		'**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json',
 		'**/Pipfile.lock', '**/poetry.lock', '**/uv.lock', '**/pom.xml', '**/build.gradle',
 		'**/build.gradle.kts', '**/*.gradle', '**/gradle.lockfile', '**/gradle/libs.versions.toml',
-		'**/go.mod', '**/Cargo.lock',
+		'**/go.mod', '**/Cargo.lock', '**/pnpm-lock.yaml', '**/yarn.lock', '**/packages.lock.json', '**/composer.lock',
 	];
 	const collectSupplyChainGraphs = async (): Promise<SupplyChainGraph[]> => {
 		const files = await findPackFiles(dependencyManifestPatterns);
@@ -412,7 +419,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			return;
 		}
 		if (!(await ensureSavedSecurityDocuments())) { return; }
-		const files = await findPackFiles(['**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/Pipfile.lock', '**/poetry.lock', '**/uv.lock', '**/pom.xml', '**/build.gradle', '**/build.gradle.kts', '**/*.gradle', '**/gradle.lockfile', '**/gradle/libs.versions.toml', '**/go.mod', '**/Cargo.lock']);
+		const files = await findPackFiles(dependencyManifestPatterns);
 		const manifestRevisions = new Map<string, number | undefined>();
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
 		for (const uri of files) {
@@ -496,6 +503,106 @@ export function activate(context: vscode.ExtensionContext): void {
 			void vscode.window.showErrorMessage('BATATS SCA: ' + message(error));
 		}
 	};
+
+	const reviewSupplyChainRisks = async (): Promise<void> => {
+		const workspace = vscode.workspace.workspaceFolders?.[0];
+		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before reviewing supply-chain risk intelligence.'); return; }
+		const findings = store.rawAll().filter((finding) => finding.packId === 'sca' && finding.supplyChainDependency);
+		if (findings.length === 0) {
+			void vscode.window.showInformationMessage('BATATS: No current SCA findings with structured dependency evidence. Run Scan Dependency Vulnerabilities (OSV) first.');
+			return;
+		}
+		const identifiers = findings.flatMap((finding) => [
+			finding.vulnerabilityId ?? '',
+			...(finding.vulnerabilityAliases ?? []),
+			...(finding.references ?? []),
+		]);
+		const cveIds = extractCveIds(identifiers);
+		if (cveIds.length === 0) {
+			void vscode.window.showWarningMessage('BATATS: Current OSV findings contain no CVE identifiers to enrich with CISA KEV or FIRST EPSS. Existing OSV findings were not changed.');
+			return;
+		}
+		const accepted = await vscode.window.showWarningMessage(
+			'BATATS will send only ' + cveIds.length + ' CVE identifier(s) to CISA KEV and FIRST EPSS for risk enrichment. No source code, package coordinates, manifest contents, API keys or workspace paths are sent. Continue?',
+			{ modal: true },
+			'Enrich CVE Intelligence',
+		);
+		if (accepted !== 'Enrich CVE Intelligence') { return; }
+		let intelligence;
+		await vscode.window.withProgress(
+			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Enriching supply-chain risk intelligence…', cancellable: true },
+			async (progress, token) => {
+				const controller = new AbortController();
+				const cancellation = token.onCancellationRequested(() => controller.abort());
+				try {
+					const configuration = vscode.workspace.getConfiguration('batats.securityPacks.sca');
+					const timeoutMs = configuration.get<number>('intelligenceRequestTimeoutMs', 12000);
+					const maxCves = configuration.get<number>('intelligenceMaxCves', 500);
+					progress.report({ message: 'Querying CISA KEV and FIRST EPSS using CVE identifiers only.' });
+					intelligence = await enrichSupplyChainIntelligence(cveIds, { signal: controller.signal, requestTimeoutMs: timeoutMs, maxCves });
+				} finally {
+					cancellation.dispose();
+				}
+			},
+		);
+		if (!intelligence) { return; }
+		const reportItems: RiskReportItem[] = findings.map((finding) => {
+			const dependency = finding.supplyChainDependency!;
+			const cveId = extractCveIds([finding.vulnerabilityId ?? '', ...(finding.vulnerabilityAliases ?? []), ...(finding.references ?? [])])[0];
+			const kevEntry = cveId ? intelligence.kev[cveId] : undefined;
+			const kev = !cveId || intelligence.kevStatus !== 'available' ? 'unknown'
+				: kevEntry ? 'yes' : 'no';
+			const epss = cveId ? intelligence.epss[cveId] : undefined;
+			const assessment = assessDependencyRisk({
+				severity: finding.severity,
+				cveIds: cveId ? [cveId] : [],
+				kev,
+				...(epss ? { epss: epss.epss, epssDate: epss.date } : {}),
+				directness: dependency.directness,
+				scope: dependency.scope,
+				fixedVersion: finding.fixedVersion,
+			});
+			return {
+				name: dependency.name,
+				version: dependency.version,
+				ecosystem: dependency.ecosystem,
+				vulnerabilityId: finding.vulnerabilityId ?? 'OSV vulnerability',
+				severity: finding.severity,
+				file: vscode.workspace.asRelativePath(finding.uri, false),
+				assessment,
+				...(finding.fixedVersion ? { fixedVersion: finding.fixedVersion } : {}),
+				...(dependency.dependencyPath ? { dependencyPath: dependency.dependencyPath } : {}),
+				references: finding.references ?? [],
+			};
+		});
+		const report = buildSupplyChainRiskReport(reportItems, intelligence, workspace.name);
+		const document = await vscode.workspace.openTextDocument({ content: report, language: 'markdown' });
+		await vscode.window.showTextDocument(document, { preview: true });
+	};
+
+	const planDependencyRemediation = async (): Promise<void> => {
+		const workspace = vscode.workspace.workspaceFolders?.[0];
+		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before planning dependency remediation.'); return; }
+		const findings = store.rawAll().filter((finding) => finding.packId === 'sca' && finding.supplyChainDependency);
+		const candidates = findings.flatMap((finding) => {
+			const dependency = finding.supplyChainDependency!;
+			const base = {
+				name: dependency.name, version: dependency.version, ecosystem: dependency.ecosystem,
+				vulnerabilityId: finding.vulnerabilityId ?? 'OSV vulnerability',
+				manifestPath: dependency.manifestPath, directness: dependency.directness,
+				dependencyPath: dependency.dependencyPath, references: finding.references ?? [],
+			};
+			const versions = finding.fixedVersions ?? (finding.fixedVersion ? [finding.fixedVersion] : []);
+			return versions.length > 0
+				? versions.map((fixedVersion) => ({ ...base, fixedVersion }))
+				: [base];
+		});
+		const plan = buildSafeRemediationPlan(candidates);
+		const report = createRemediationPlanReport(plan, workspace.name);
+		const document = await vscode.workspace.openTextDocument({ content: report, language: 'markdown' });
+		await vscode.window.showTextDocument(document, { preview: true });
+	};
+
 	const scanChangedFile = async (
 		uri: vscode.Uri,
 		signal: AbortSignal,
@@ -1329,6 +1436,8 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 		vscode.commands.registerCommand('batats.scanJava', () => scanJavaPack()),
 		vscode.commands.registerCommand('batats.scanGo', () => scanGoPack()),
 		vscode.commands.registerCommand('batats.scanDependencies', () => scanDependencyPack()),
+		vscode.commands.registerCommand('batats.reviewSupplyChainRisks', () => reviewSupplyChainRisks()),
+		vscode.commands.registerCommand('batats.planDependencyRemediation', () => planDependencyRemediation()),
 		vscode.commands.registerCommand('batats.exportSbom', async () => {
 			const workspace = vscode.workspace.workspaceFolders?.[0];
 			if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before exporting an SBOM.'); return; }
@@ -1345,7 +1454,7 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				});
 				if (!target) { return; }
 				await vscode.workspace.fs.writeFile(target, Buffer.from(JSON.stringify(sbom, null, 2), 'utf8'));
-				void vscode.window.showInformationMessage('BATATS: Exported CycloneDX 1.5 SBOM with ' + sbom.components.length + ' component(s). No network request was made.');
+				void vscode.window.showInformationMessage('BATATS: Exported CycloneDX 1.7 SBOM with ' + sbom.components.length + ' component(s). Completeness metadata is included; no network request was made.');
 			} catch (error) { void vscode.window.showErrorMessage('BATATS SBOM: ' + message(error)); }
 		}),
 		vscode.commands.registerCommand('batats.auditLicenses', async () => {
