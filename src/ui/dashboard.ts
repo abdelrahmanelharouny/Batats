@@ -101,7 +101,7 @@ interface DashboardSnapshot {
 export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
 	private view?: vscode.WebviewView;
 	private riskIntelligence?: SupplyChainRiskDashboardSummary;
-	private readonly globalState: vscode.Memento;
+	private readonly workspaceState: vscode.Memento;
 	private readonly subscriptions: vscode.Disposable[] = [];
 	private readonly suppressions: FindingSuppressionStore;
 
@@ -110,8 +110,8 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		private readonly store: FindingsStore,
 		context: vscode.ExtensionContext,
 	) {
-		this.globalState = context.globalState;
-		this.riskIntelligence = this.readRiskIntelligence(context.globalState.get<unknown>('batats.sca.lastRiskDashboard'));
+		this.workspaceState = context.workspaceState;
+		this.riskIntelligence = this.readRiskIntelligence(context.workspaceState.get<unknown>('batats.sca.lastRiskDashboard'));
 		this.suppressions = new FindingSuppressionStore(context.workspaceState);
 		this.subscriptions.push(
 			store.onDidChange(() => this.refresh()),
@@ -160,9 +160,13 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 	}
 
 	async updateSupplyChainRiskIntelligence(summary: SupplyChainRiskDashboardSummary): Promise<void> {
-		await this.globalState.update('batats.sca.lastRiskDashboard', summary);
 		this.riskIntelligence = summary;
 		this.refresh();
+		try {
+			await this.workspaceState.update('batats.sca.lastRiskDashboard', summary);
+		} catch {
+			void vscode.window.showWarningMessage('BATATS: Risk intelligence was reviewed, but its dashboard summary could not be persisted for this workspace.');
+		}
 	}
 
 	private snapshot(): DashboardSnapshot {
