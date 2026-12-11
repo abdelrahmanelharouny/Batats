@@ -170,9 +170,10 @@ assert.ok(versionWorkflow.includes('https://batats-site.vercel.app'), 'Productio
 for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
   assert.ok(workflow.includes('VERSION_NUMBER="${VERSION#v}"'), name + ' must derive the website version from the release tag.');
   assert.ok(workflow.includes('version: \\"${VERSION_NUMBER}\\"'), name + ' must verify website version dynamically.');
-  assert.ok(workflow.includes('tag: \\"${VERSION}\\"'), name + ' must verify website tag dynamically.');
   assert.doesNotMatch(workflow, /V2\\.0\\.0|version: \\"2\\.0\\.0\\"|tag: \\"v2\\.0\\.0\\"/, name + ' must not pin website verification to V2.0.0.');
 }
+assert.ok(releaseWorkflow.includes('tag: \\"${VERSION}\\"'), 'Tag release must verify the exact tag.');
+assert.ok(versionWorkflow.includes('tag: \\"v${VERSION_NUMBER}\\"'), 'Version-triggered release must verify the generated v-prefixed tag.');
 const ignore = await read('.vscodeignore');
 for (const pattern of ['src/**','scripts/**','examples/**','schemas/**','*.vsix']) {
   assert.ok(ignore.includes(pattern), '.vscodeignore must exclude ' + pattern + '.');
