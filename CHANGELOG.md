@@ -6,6 +6,14 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Supply-Chain Assurance Closure (Phase 16.6)
+- Validate generated CycloneDX 1.7 SBOMs against the vendored official Draft-07 JSON Schema with format checks in CI, Security Gate, tag-release and version-publication workflows.
+- Declare BOM graph completeness through standard CycloneDX compositions and preserve `complete`, `incomplete` or `unknown` inventory semantics.
+- Retain NuGet package target-framework scopes, exclude Composer local path packages from public registry lookup, and validate malformed cached KEV/EPSS records before reuse.
+- Keep positive KEV evidence positive when the requested CVE batch is partial; persist the last risk summary per workspace and show independent source coverage and P0–P3 totals in the Dashboard.
+- Prevent package-wide remediation targets when any current vulnerability for the same dependency has no exact package-matched fixed version or when findings disagree.
+- Expand regression tests for official SBOM schema rejection, parser edge cases, corrupted caches, KEV partial results, dashboard summaries and remediation coverage.
+
 ### Risk-Based Supply Chain Intelligence & Safe Remediation (Phase 16)
 - Preserve structured OSV vulnerability IDs, aliases, CVSS vectors, package-matched fixed versions, dependency identity, source manifest, scope, observed directness and dependency paths.
 - Expand exact-version local inventory to pnpm, Yarn, NuGet and Packagist formats while keeping ambiguous root/relationship information explicitly unknown.
