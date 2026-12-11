@@ -214,6 +214,9 @@ export function mapOsvVulnerability(dependency: DependencyRecord, vulnerability:
 	const fixedVersions = fixedVersionsFor(dependency, vulnerability);
 	const fixed = fixedVersions.length === 1 ? fixedVersions[0] : undefined;
 	const aliases = Array.isArray(vulnerability.aliases) ? vulnerability.aliases.filter((value): value is string => typeof value === 'string').slice(0, 30) : [];
+	const cvssVectors = (vulnerability.severity ?? [])
+		.filter((entry) => typeof entry.type === 'string' && /^CVSS_/i.test(entry.type) && typeof entry.score === 'string' && /^CVSS:/i.test(entry.score))
+		.map((entry) => entry.score as string).slice(0, 5);
 	const references = (vulnerability.references ?? [])
 		.map((item) => item.url)
 		.filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
@@ -233,6 +236,7 @@ export function mapOsvVulnerability(dependency: DependencyRecord, vulnerability:
 		technology: dependency.ecosystem,
 		references,
 		vulnerabilityId: id,
+		...(cvssVectors.length ? { vulnerabilityCvssVectors: cvssVectors } : {}),
 		...(aliases.length ? { vulnerabilityAliases: aliases } : {}),
 		...(fixed ? { fixedVersion: fixed } : {}),
 		...(fixedVersions.length ? { fixedVersions } : {}),
