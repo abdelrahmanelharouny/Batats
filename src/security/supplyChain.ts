@@ -624,7 +624,7 @@ function parseComposerLock(content: string, manifestPath: string): SupplyChainGr
 			const name = typeof item.name === 'string' ? item.name : '';
 			const version = typeof item.version === 'string' ? item.version.replace(/^v/, '') : '';
 			if (!name || !version || !exactVersion(version)) { continue; }
-			if (item.source && typeof item.source === 'object' && !item.dist) {
+			if (item.source && typeof item.source === 'object') {
 				const source = item.source as Record<string, unknown>;
 				if (source.type === 'git') { continue; }
 			}
@@ -736,7 +736,7 @@ export function buildCycloneDxSbom(graphs: readonly SupplyChainGraph[], projectN
 	return {
 		bomFormat: 'CycloneDX', specVersion: '1.7', serialNumber: 'urn:uuid:' + randomUUID(), version: 1,
 		metadata: { timestamp: new Date().toISOString(), component: { type: 'application', name: projectName || 'workspace', 'bom-ref': rootRef }, lifecycles: [{ phase: 'pre-build' }], properties: [
-			{ name: 'batats:inventory-completeness', value: graphs.some((graph) => graph.completeness === 'partial') ? 'partial' : 'complete' },
+			{ name: 'batats:inventory-completeness', value: graphs.length === 0 ? 'unknown' : graphs.some((graph) => graph.completeness !== 'complete') ? 'partial' : 'complete' },
 			{ name: 'batats:source-manifests', value: String(graphs.length) },
 			{ name: 'batats:unresolved-limitations', value: String(graphs.reduce((sum, graph) => sum + (graph.limitations?.length ?? 0), 0)) },
 		] },
@@ -805,5 +805,7 @@ export function validateCycloneDxSbom(value: unknown): value is CycloneDxSbom {
 		if (!allRefs.has(entry.ref) || dependencyRefs.has(entry.ref) || entry.dependsOn.some((ref) => !allRefs.has(ref))) { return false; }
 		dependencyRefs.add(entry.ref);
 	}
-	return dependencyRefs.has(root['bom-ref'] as string) && refs.size === (item.components as unknown[]).length;
+	return dependencyRefs.has(root['bom-ref'] as string)
+		&& dependencyRefs.size === allRefs.size
+		&& refs.size === (item.components as unknown[]).length;
 }
