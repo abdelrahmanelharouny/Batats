@@ -135,6 +135,17 @@ Phase 13 hardens workspace coverage, scan completeness, pack freshness, AI fix v
 
 The V2.0.0 release combines four-language SAST, Secret Detection, opt-in exact-version SCA, infrastructure checks, Copilot Agent tools, the multi-language AI fix lifecycle, local reporting and the GitHub Security Gate. Read [the V2.0.0 release notes](docs/RELEASE_V2.0.0.md) and [V2 acceptance boundaries](docs/V2_ACCEPTANCE.md). Install the published VSIX from [GitHub Releases](https://github.com/abdelrahmanelharouny/Batats/releases/latest).
 
+
+## Phase 16 — Risk-based supply-chain intelligence
+
+BATATS now carries dependency evidence from local manifest parsing through OSV findings and risk reports. Exact-version inventory covers Python, npm, pnpm, Yarn, Maven, Gradle, Go, registry-sourced Cargo, NuGet and Packagist inputs. Relationship confidence is explicit: direct/transitive status is inferred only from observed graph evidence, and ambiguous lockfiles remain marked unknown or partial.
+
+**Review Supply-Chain Risk Intelligence** requires a separate confirmation and sends only CVE identifiers to CISA KEV and FIRST EPSS. Source availability, catalog/score dates, cache state and truncation are reported independently. The explainable P0/P1/P2/P3 score is a triage aid, not an exploitability probability or proof that vulnerable code is reachable.
+
+**Plan Safe Dependency Remediation** creates an offline, source-backed review plan. It does not change manifests or lockfiles, execute package managers or run project scripts; conflicting or missing fixed-version evidence never produces an invented target.
+
+SBOM export uses CycloneDX 1.7 and records inventory completeness and observed relationships. The local validator checks structural/reference integrity but does not replace the external CycloneDX JSON Schema validator. See [Phase 16 acceptance and limitations](docs/PHASE_16_ACCEPTANCE.md) and [Security Packs](docs/SECURITY_PACKS.md).
+
 ## Detection benchmarking
 
 BATATS validates its local detection rules against a versioned, labelled regression corpus. After installing dependencies and the tested Semgrep version, run:
