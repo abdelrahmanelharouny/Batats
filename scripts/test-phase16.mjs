@@ -361,6 +361,7 @@ const dashboardRisk = buildSupplyChainRiskDashboardSummary([{
 assert.deepEqual(dashboardRisk.priorityCounts, { P0: 1, P1: 0, P2: 0, P3: 0 });
 assert.equal(dashboardRisk.kevStatus, 'available');
 assert.equal(dashboardRisk.epssStatus, 'available');
+assert.equal(dashboardRisk.epssLatestDate, '2026-12-10');
 assert.equal(dashboardRisk.findings[0].priority, 'P0');
 assert.equal(dashboardRisk.findings[0].fixedVersion, '2.4.0');
 assert.ok(!JSON.stringify(dashboardRisk).includes('/repo/'), 'Dashboard risk snapshot must not persist local workspace paths.');
@@ -372,6 +373,8 @@ const remediationPlan = buildSafeRemediationPlan([
   { name: 'conflict-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-two', manifestPath: 'package-lock.json', fixedVersion: '3.0.0' },
   { name: 'partially-fixed-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-fixed', manifestPath: 'package-lock.json', fixedVersion: '2.5.0' },
   { name: 'partially-fixed-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-no-fix', manifestPath: 'package-lock.json' },
+  { name: 'duplicate-vulnerability', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-duplicate', manifestPath: 'package-lock-a.json', fixedVersion: '2.0.0' },
+  { name: 'duplicate-vulnerability', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-duplicate', manifestPath: 'package-lock-b.json' },
 ]);
 assert.equal(remediationPlan.find((item) => item.name === 'demo-package')?.status, 'ready-for-review');
 assert.equal(remediationPlan.find((item) => item.name === 'demo-package')?.targetVersion, '2.4.0');
@@ -380,6 +383,8 @@ assert.equal(remediationPlan.find((item) => item.name === 'conflict-package')?.s
 assert.equal(remediationPlan.find((item) => item.name === 'conflict-package')?.targetVersion, undefined);
 assert.equal(remediationPlan.find((item) => item.name === 'partially-fixed-package')?.status, 'no-source-fix', 'A single fixed vulnerability must not hide another vulnerability without a fix.');
 assert.equal(remediationPlan.find((item) => item.name === 'partially-fixed-package')?.targetVersion, undefined);
+assert.equal(remediationPlan.find((item) => item.name === 'duplicate-vulnerability')?.status, 'no-source-fix', 'A duplicate finding without a fixed version must invalidate an otherwise fixed advisory.');
+assert.equal(remediationPlan.find((item) => item.name === 'duplicate-vulnerability')?.targetVersion, undefined);
 const remediationReport = createRemediationPlanReport(remediationPlan, 'phase16-workspace');
 assert.match(remediationReport, /Review plan only/);
 assert.match(remediationReport, /does not edit dependency files, run package managers, execute project scripts or apply updates/i);
