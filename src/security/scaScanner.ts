@@ -50,7 +50,7 @@ function normalizePythonName(name: string): string {
 }
 
 function isExactVersion(version: string): boolean {
-	return /^[0-9][A-Za-z0-9.+!_-]*$/.test(version) && !version.includes('*');
+	return /^(?:v)?[0-9][A-Za-z0-9.+!_-]*$/.test(version) && !version.includes('*');
 }
 
 /** Parses only exact-pinned requirements; version ranges are deliberately not guessed. */
