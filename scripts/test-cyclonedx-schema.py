@@ -11,7 +11,7 @@ try:
     from jsonschema import Draft7Validator, FormatChecker
 except ImportError as exc:
     print(
-        "Missing test dependency: install jsonschema==4.26.0 before running "
+        "Missing test dependency: install "jsonschema[format]==4.26.0" before running "
         "the CycloneDX schema acceptance test.",
         file=sys.stderr,
     )
