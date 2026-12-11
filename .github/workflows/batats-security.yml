@@ -61,7 +61,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install official CycloneDX schema validator
-        run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
+        run: python -m pip install --disable-pip-version-check "jsonschema[format]==4.26.0"
 
       - name: Compile local security scanners
         run: npm run compile
