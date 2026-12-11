@@ -6,6 +6,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-12
+
 ### Pre-Release Deep Review & Usability Improvements
 - Bind KEV/EPSS risk review and dependency remediation planning to a fingerprint of the exact dependency-manifest set used by the last successful OSV scan; block stale results and request a fresh, consented OSV query after manifest changes.
 - Align changed-file SCA invalidation with supported manifest discovery, including arbitrary `.gradle` build scripts, and reject oversized or binary manifests before processing.
