@@ -374,7 +374,7 @@
         },
         "batats.fixValidationTimeoutMs": {
           "type": "integer",
-          "default": 10000,
+          "default": 20000,
           "minimum": 1000,
           "maximum": 30000,
           "description": "Maximum time in milliseconds allowed for language-specific AI fix syntax validation."
@@ -616,20 +616,28 @@
     "test:release": "node ./scripts/test-release-readiness.mjs",
     "test:website": "node scripts/test-website.mjs",
     "test:benchmark": "node ./scripts/benchmark-security-packs.mjs",
-    "test:supply-chain": "node ./scripts/test-supply-chain.mjs"
+    "test:supply-chain": "node ./scripts/test-supply-chain.mjs",
+    "audit:dependencies": "npm audit --audit-level=high"
   },
   "devDependencies": {
     "@types/vscode": "^1.146.0",
     "@types/mocha": "^10.0.10",
-    "@types/node": "24.x",
-    "typescript-eslint": "^8.61.1",
-    "eslint": "^10.5.0",
+    "@types/node": "26.x",
+    "typescript-eslint": "^8.75.0",
+    "eslint": "^10.16.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0"
   },
   "overrides": {
     "diff": "^8.0.4",
-    "serialize-javascript": "^7.0.6"
+    "serialize-javascript": "^7.1.5",
+    "cross-spawn": "7.1.2",
+    "mocha": {
+      ".": "12.0.3",
+      "diff": "^9.0.0"
+    },
+    "glob": "14.0.9",
+    "minimatch": "11.0.12"
   },
   "dependencies": {
     "typescript": "^6.0.3"

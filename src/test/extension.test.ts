@@ -976,7 +976,8 @@ suite('BATATS Automated Test Suite', () => {
 			assert.ok(untitledError);
 		});
 
-		test('builds diff preview, enforces version/approval, applies patch only to target file', async () => {
+		test('builds diff preview, enforces version/approval, applies patch only to target file', async function (this: Mocha.Context) {
+			this.timeout(15_000);
 			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-fix-test-'));
 			const targetPath = path.join(tempDir, 'target.py');
 			const unrelatedPath = path.join(tempDir, 'unrelated.py');
@@ -1055,7 +1056,8 @@ suite('BATATS Automated Test Suite', () => {
 		});
 
 		test('validates Java source with parse-only JDK validation', async function () {
-			this.timeout(30_000);
+			// Cold Windows JDK startup can exceed the previous 10-second process budget.
+			this.timeout(45_000);
 			const valid = await validateFixSource('java', 'Safe.java', 'class Safe { int value() { return 1; } }');
 			assert.strictEqual(valid.valid, true, valid.message);
 			const invalid = await validateFixSource('java', 'Broken.java', 'class Broken { void run( { }');

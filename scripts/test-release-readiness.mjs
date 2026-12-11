@@ -19,6 +19,7 @@ const sourceVersion = /BATATS_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(versionSource
 assert.equal(sourceVersion, manifest.version, 'JSON/SARIF report version must match package.json.');
 assert.ok(manifest.icon && await read(manifest.icon), 'Marketplace icon must exist.');
 assert.equal(manifest.scripts?.['vscode:prepublish'], 'npm run compile');
+assert.equal(manifest.contributes.configuration.properties['batats.fixValidationTimeoutMs']?.default, 20000, 'Language-specific syntax validation must allow the tested 20-second default process budget.');
 const releaseRef = process.env.GITHUB_REF_NAME ?? process.env.GITHUB_REF?.split('/').pop();
 if (releaseRef && /^v\d+\.\d+\.\d+/.test(releaseRef)) {
   assert.equal(releaseRef.slice(1), manifest.version, 'Release tag must match package.json version exactly.');
@@ -73,7 +74,7 @@ for (const [rulePath, expectedCount] of [
   }
 }
 for (const required of [
-  'README.md','CHANGELOG.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
+  'README.md','CHANGELOG.md','docs/PHASE_15_1_ACCEPTANCE.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
   'docs/ADVANCED_SECURITY_INTELLIGENCE.md','docs/SECURITY_PACKS.md','docs/REPORTING_AND_CI.md',
   'docs/V2_ACCEPTANCE.md','docs/RELEASE_V2.0.0.md','website/index.html','website/styles.css',
   'website/script.js','website/site-config.js','scripts/test-website.mjs','scripts/test-vsix-install.mjs',
@@ -95,6 +96,13 @@ for (const required of [
   'examples/security-benchmarks/infrastructure/secure/.github/workflows/pinned.yml',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
+const dependencyLock = JSON.parse(await read('package-lock.json'));
+assert.equal(dependencyLock.packages[''].version, manifest.version, 'package.json and package-lock root versions must match.');
+assert.equal(dependencyLock.packages['node_modules/cross-spawn']?.version, '7.1.2', 'Cross-spawn must remain on the patched 7.1.2 release.');
+assert.equal(dependencyLock.packages['node_modules/mocha']?.version, '12.0.3', 'The VS Code test runner must remain on the patched Mocha 12 line.');
+assert.equal(dependencyLock.packages['node_modules/glob']?.version, '14.0.9', 'The glob toolchain must remain on the patched 14.0.9 release.');
+assert.equal(dependencyLock.packages['node_modules/minimatch']?.version, '11.0.12', 'The minimatch toolchain must remain on the patched 11.0.12 release.');
+assert.match(manifest.devDependencies['@types/node'] ?? '', /^26\./, 'Node type definitions must stay on the tested 26.x line.');
 const benchmarkManifest = JSON.parse(await read('benchmarks/manifest.json'));
 assert.equal(benchmarkManifest.schemaVersion, 1, 'Unsupported benchmark manifest schema.');
 assert.equal(benchmarkManifest.packs.length, 6, 'Benchmark must cover all six shipped local detection packs.');
@@ -117,19 +125,21 @@ const ciWorkflow = await read('.github/workflows/ci.yml');
 const releaseWorkflow = await read('.github/workflows/release.yml');
 const versionWorkflow = await read('.github/workflows/publish-version.yml');
 const securityGateWorkflow = await read('.github/workflows/batats-security.yml');
-for (const command of ['npm run compile','npm run lint','npm test','npm run test:rules','npm run test:security-packs','npm run test:benchmark','npm run test:supply-chain','npm run test:policy','npm run test:release','npm run test:website']) {
+for (const command of ['npm run compile','npm run lint','npm run audit:dependencies','npm test','npm run test:rules','npm run test:security-packs','npm run test:benchmark','npm run test:supply-chain','npm run test:policy','npm run test:release','npm run test:website']) {
   assert.ok(ciWorkflow.includes(command), 'CI workflow missing ' + command + '.');
   assert.ok(releaseWorkflow.includes(command), 'VSIX release workflow missing ' + command + '.');
   assert.ok(versionWorkflow.includes(command), 'Version-triggered publication workflow missing ' + command + '.');
 }
+assert.ok(ciWorkflow.includes('npm run audit:dependencies'), 'CI must audit direct and transitive dependencies.');
 assert.ok(ciWorkflow.includes('node scripts/test-vsix-install.mjs'), 'CI must install the packaged VSIX into a clean profile before merge.');
 assert.ok(ciWorkflow.includes('@vscode/vsce@3 package --out BATATS.vsix'), 'CI must package the VSIX before the clean-profile install test.');
 assert.ok(releaseWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Tag release must install the packaged VSIX into a clean profile.');
 for (const [name, workflow] of [['tag release', releaseWorkflow], ['version-triggered release', versionWorkflow]]) {
-  assert.ok(workflow.includes('actions/setup-java@v4'), name + ' must provision the JDK required by Java syntax validation.');
-  assert.ok(workflow.includes('actions/setup-go@v5'), name + ' must provision Go/gofmt required by Go syntax validation.');
+  assert.ok(workflow.includes('actions/setup-java@v6'), name + ' must provision the JDK required by Java syntax validation.');
+  assert.ok(workflow.includes('actions/setup-go@v7'), name + ' must provision Go/gofmt required by Go syntax validation.');
 }
 assert.ok(versionWorkflow.includes('node scripts/test-vsix-install.mjs'), 'Version-triggered release must install the packaged VSIX into a clean profile.');
+assert.ok(securityGateWorkflow.includes('npm run audit:dependencies'), 'Security Gate must block high and critical dependency advisories.');
 assert.ok(securityGateWorkflow.includes('npm run test:benchmark'), 'Security Gate must run the detection benchmark.');
 assert.ok(securityGateWorkflow.includes('npm run test:supply-chain'), 'Security Gate must run supply-chain tests.');
 assert.ok(securityGateWorkflow.includes('artifacts/security-benchmark/'), 'Security Gate must archive benchmark reports.');
