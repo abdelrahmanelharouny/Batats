@@ -110,9 +110,15 @@ assert.equal(benchmarkManifest.packs.filter(pack => pack.engine === 'semgrep').r
 assert.equal(benchmarkManifest.packs.find(pack => pack.id === 'secrets')?.ruleInventory.length, 18, 'Benchmark must exercise all 18 secret detector identifiers.');
 assert.equal(benchmarkManifest.packs.find(pack => pack.id === 'infrastructure')?.ruleInventory.length, 19, 'Benchmark must exercise all 19 infrastructure checks.');
 assert.equal(manifest.scripts?.['test:benchmark'], 'node ./scripts/benchmark-security-packs.mjs');
-assert.equal(manifest.scripts?.['test:supply-chain'], 'node ./scripts/test-supply-chain.mjs');
+assert.equal(manifest.scripts?.['test:supply-chain'], 'node ./scripts/test-supply-chain.mjs && node ./scripts/test-phase16.mjs');
+assert.ok(await read('scripts/test-phase16.mjs'), 'Phase 16 risk-intelligence and remediation acceptance suite must ship.');
 assert.ok(commandIds.includes('batats.exportSbom'), 'CycloneDX export command must ship.');
 assert.ok(commandIds.includes('batats.auditLicenses'), 'Dependency license review command must ship.');
+assert.ok(commandIds.includes('batats.reviewSupplyChainRisks'), 'Risk-based supply-chain intelligence command must ship.');
+assert.ok(commandIds.includes('batats.planDependencyRemediation'), 'Safe dependency remediation planning command must ship.');
+assert.equal(manifest.contributes.configuration.properties['batats.securityPacks.sca.maxDependencies']?.default, 5000, 'SCA must use a bounded 5,000-dependency default limit.');
+assert.equal(manifest.contributes.configuration.properties['batats.securityPacks.sca.intelligenceMaxCves']?.default, 500, 'CVE enrichment must use a bounded default limit.');
+assert.ok(modelTools.length >= 5, 'Copilot security tools must remain present after Phase 16.');
 for (const pack of benchmarkManifest.packs) {
   assert.ok(pack.fixtures.some(fixture => fixture.label === 'positive'), pack.id + ' needs positive fixtures.');
   assert.ok(pack.fixtures.some(fixture => fixture.label === 'negative'), pack.id + ' needs negative fixtures.');
