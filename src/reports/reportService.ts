@@ -17,6 +17,15 @@ interface ReportFinding {
 	message: string;
 	maskedValue?: string;
 	references: string[];
+	vulnerabilityId?: string;
+	vulnerabilityAliases?: string[];
+	vulnerabilityCvssVectors?: string[];
+	fixedVersion?: string;
+	fixedVersions?: string[];
+	supplyChainDependency?: {
+		name: string; version: string; ecosystem: string; manifestPath: string;
+		directness: 'direct' | 'transitive' | 'unknown'; dependencyPath?: string[]; scope?: string;
+	};
 	analysisMode?: string;
 	dataflowTraceStatus?: string;
 	sourceType?: string;
@@ -38,6 +47,15 @@ function reportFindings(store: FindingsStore): ReportFinding[] {
 		message: finding.message,
 		maskedValue: finding.maskedValue,
 		references: finding.references ?? [],
+		vulnerabilityId: finding.vulnerabilityId,
+		vulnerabilityAliases: finding.vulnerabilityAliases,
+		vulnerabilityCvssVectors: finding.vulnerabilityCvssVectors,
+		fixedVersion: finding.fixedVersion,
+		fixedVersions: finding.fixedVersions,
+		...(finding.supplyChainDependency ? { supplyChainDependency: {
+			...finding.supplyChainDependency,
+			manifestPath: vscode.workspace.asRelativePath(vscode.Uri.file(finding.supplyChainDependency.manifestPath), false),
+		} } : {}),
 		analysisMode: finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern'),
 		dataflowTraceStatus: finding.dataflowTraceStatus ?? (finding.dataflow ? 'available' : (finding.analysisMode === 'taint' ? 'not-emitted' : 'not-applicable')),
 		sourceType: finding.sourceType,
@@ -112,6 +130,10 @@ export function createReport(
 			+ ' — analysis: ' + (finding.analysisMode ?? 'pattern')
 			+ (finding.analysisMode === 'taint' ? ' — modeled source: ' + (finding.sourceType ?? 'source not specified') + ' → modeled sink: ' + (finding.sinkType ?? 'sink not specified') + ' — line-level trace: ' + (finding.dataflowTraceStatus === 'available' ? 'available' : 'not emitted by active engine') : '')
 			+ (finding.dataflow?.source && finding.dataflow?.sink ? ' — dataflow: source ' + finding.dataflow.source.line + ' → sink ' + finding.dataflow.sink.line + ' (' + finding.dataflow.intermediate.length + ' intermediate step(s))' : '')
+			+ (finding.vulnerabilityId ? ' — vulnerability: ' + finding.vulnerabilityId : '')
+			+ (finding.fixedVersion ? ' — OSV fixed version: ' + finding.fixedVersion : '')
+			+ (finding.supplyChainDependency ? ' — dependency: ' + finding.supplyChainDependency.name + '@' + finding.supplyChainDependency.version + ' (' + finding.supplyChainDependency.directness + ')' : '')
+			+ (finding.supplyChainDependency?.dependencyPath ? ' — dependency path: ' + finding.supplyChainDependency.dependencyPath.join(' → ') : '')
 			+ (finding.maskedValue ? ' — masked value: ' + finding.maskedValue : ''))
 		: ['No findings are currently recorded.'];
 	const markdown = [
@@ -167,6 +189,15 @@ export function createHtmlReport(
 			? '<p class="muted"><strong>Observed dataflow:</strong> source ' + finding.dataflow.source.line + ':' + finding.dataflow.source.column + ' → sink ' + finding.dataflow.sink.line + ':' + finding.dataflow.sink.column + ' · ' + finding.dataflow.intermediate.length + ' intermediate step(s)</p>'
 			: '<p class="muted"><strong>Analysis:</strong> ' + htmlEscape(finding.analysisMode ?? 'pattern') + '</p>';
 		const traceStatusHtml = traceStatus;
+		const dependencyDetails = finding.supplyChainDependency
+			? '<p class="muted"><strong>Dependency:</strong> ' + htmlEscape(finding.supplyChainDependency.name + '@' + finding.supplyChainDependency.version)
+				+ ' · ' + htmlEscape(finding.supplyChainDependency.ecosystem) + ' · ' + htmlEscape(finding.supplyChainDependency.directness)
+				+ (finding.supplyChainDependency.scope ? ' · scope ' + htmlEscape(finding.supplyChainDependency.scope) : '')
+				+ (finding.supplyChainDependency.dependencyPath ? '<br><strong>Observed path:</strong> ' + htmlEscape(finding.supplyChainDependency.dependencyPath.join(' → ')) : '')
+				+ (finding.fixedVersion ? '<br><strong>OSV fixed version:</strong> ' + htmlEscape(finding.fixedVersion) : '')
+				+ (finding.vulnerabilityId ? '<br><strong>Vulnerability:</strong> ' + htmlEscape(finding.vulnerabilityId) : '')
+				+ (finding.vulnerabilityCvssVectors?.length ? '<br><strong>CVSS vectors:</strong> ' + htmlEscape(finding.vulnerabilityCvssVectors.join(' · ')) : '')
+				+ '</p>' : '';
 		const references = finding.references.map((url) => {
 			if (!/^https?:\/\//i.test(url)) { return ''; }
 			return '<a href="' + htmlEscape(url) + '" rel="noopener noreferrer">' + htmlEscape(url) + '</a>';
@@ -174,7 +205,7 @@ export function createHtmlReport(
 		return '<tr><td><span class="severity ' + severityClass + '">' + htmlEscape(finding.severity) + '</span></td>'
 			+ '<td><strong>' + htmlEscape(finding.ruleId) + '</strong><p class="muted">' + htmlEscape(finding.packId) + ' · ' + htmlEscape(finding.technology ?? 'Technology not mapped') + '</p></td>'
 			+ '<td>' + htmlEscape(finding.file) + ':' + finding.line + '<p class="muted">' + htmlEscape(finding.cwe ?? 'CWE not mapped') + ' · confidence ' + htmlEscape(finding.confidence ?? 'Unknown') + '</p></td>'
-			+ '<td><p>' + htmlEscape(finding.message) + '</p>' + model + flow + traceStatusHtml + masked + (references ? '<p class="references">' + references + '</p>' : '') + '</td></tr>';
+			+ '<td><p>' + htmlEscape(finding.message) + '</p>' + dependencyDetails + model + flow + traceStatusHtml + masked + (references ? '<p class="references">' + references + '</p>' : '') + '</td></tr>';
 	}).join('');
 	const scan = store.lastScan;
 	const scanHtml = scan

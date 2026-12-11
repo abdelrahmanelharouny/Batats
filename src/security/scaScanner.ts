@@ -1,17 +1,21 @@
 import * as path from 'path';
 import { SemgrepFinding } from '../scanner/semgrepScanner';
 
-export type PackageEcosystem = 'PyPI' | 'npm' | 'Maven' | 'Go' | 'crates.io';
+export type PackageEcosystem = 'PyPI' | 'npm' | 'Maven' | 'Go' | 'crates.io' | 'NuGet' | 'Packagist';
 
 export interface DependencyRecord {
 	name: string;
 	version: string;
 	ecosystem: PackageEcosystem;
 	manifestPath: string;
+	directness?: 'direct' | 'transitive' | 'unknown';
+	dependencyPath?: string[];
+	scope?: string;
 }
 
 interface OsvVulnerability {
 	id?: unknown;
+	aliases?: unknown;
 	summary?: unknown;
 	details?: unknown;
 	database_specific?: { severity?: unknown; cwe_ids?: unknown };
@@ -38,7 +42,7 @@ interface OsvQueryResponse {
 	results?: OsvQueryResult[];
 }
 
-const MAX_DEPENDENCIES = 500;
+const MAX_DEPENDENCIES = 5000;
 const MAX_BATCH = 100;
 
 function normalizePythonName(name: string): string {
@@ -46,7 +50,7 @@ function normalizePythonName(name: string): string {
 }
 
 function isExactVersion(version: string): boolean {
-	return /^[0-9][A-Za-z0-9.+!_-]*$/.test(version) && !version.includes('*');
+	return /^(?:v)?[0-9][A-Za-z0-9.+!_-]*$/.test(version) && !version.includes('*');
 }
 
 /** Parses only exact-pinned requirements; version ranges are deliberately not guessed. */
@@ -164,6 +168,7 @@ export function parseDependencyManifest(filePath: string, content: string): Depe
 	if (base === 'package-lock.json' || base === 'npm-shrinkwrap.json') { return parsePackageLock(content, filePath); }
 	if (base === 'pipfile.lock') { return parsePipfileLock(content, filePath); }
 	if (base === 'poetry.lock' || base === 'uv.lock') { return parseTomlLock(content, filePath); }
+	if (base === 'composer.lock' || base === 'packages.lock.json' || base === 'pnpm-lock.yaml' || base === 'yarn.lock') { return []; }
 	return [];
 }
 
@@ -186,15 +191,19 @@ function cweFor(vulnerability: OsvVulnerability): string | undefined {
 	return typeof first === 'string' ? first : undefined;
 }
 
-function fixedVersion(vulnerability: OsvVulnerability): string | undefined {
-	for (const affected of vulnerability.affected ?? []) {
+function fixedVersionsFor(dependency: DependencyRecord, vulnerability: OsvVulnerability): string[] {
+	const expectedEcosystem = dependency.ecosystem === 'Packagist' ? 'Packagist' : dependency.ecosystem;
+	const matching = (vulnerability.affected ?? []).filter((affected) =>
+		affected.package?.name === dependency.name && affected.package?.ecosystem === expectedEcosystem);
+	const versions = new Set<string>();
+	for (const affected of matching) {
 		for (const range of affected.ranges ?? []) {
 			for (const event of range.events ?? []) {
-				if (typeof event.fixed === 'string') { return event.fixed; }
+				if (typeof event.fixed === 'string' && isExactVersion(event.fixed)) { versions.add(event.fixed); }
 			}
 		}
 	}
-	return undefined;
+	return [...versions].sort();
 }
 
 export function mapOsvVulnerability(dependency: DependencyRecord, vulnerability: OsvVulnerability): SemgrepFinding {
@@ -202,7 +211,12 @@ export function mapOsvVulnerability(dependency: DependencyRecord, vulnerability:
 	const summary = typeof vulnerability.summary === 'string' && vulnerability.summary.trim()
 		? vulnerability.summary.trim()
 		: 'Known vulnerability reported by OSV.';
-	const fixed = fixedVersion(vulnerability);
+	const fixedVersions = fixedVersionsFor(dependency, vulnerability);
+	const fixed = fixedVersions.length === 1 ? fixedVersions[0] : undefined;
+	const aliases = Array.isArray(vulnerability.aliases) ? vulnerability.aliases.filter((value): value is string => typeof value === 'string').slice(0, 30) : [];
+	const cvssVectors = (vulnerability.severity ?? [])
+		.filter((entry) => typeof entry.type === 'string' && /^CVSS_/i.test(entry.type) && typeof entry.score === 'string' && /^CVSS:/i.test(entry.score))
+		.map((entry) => entry.score as string).slice(0, 5);
 	const references = (vulnerability.references ?? [])
 		.map((item) => item.url)
 		.filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url))
@@ -210,7 +224,7 @@ export function mapOsvVulnerability(dependency: DependencyRecord, vulnerability:
 	return {
 		ruleId: 'batats.sca.osv',
 		message: dependency.name + '@' + dependency.version + ' is affected by ' + id + ': ' + summary
-			+ (fixed ? ' Fixed in ' + fixed + '.' : ' OSV did not supply a fixed version for this record.'),
+			+ (fixed ? ' Fixed in ' + fixed + '.' : fixedVersions.length > 1 ? ' OSV supplied multiple fixed-version candidates: ' + fixedVersions.join(', ') + '.' : ' No package-matched fixed version was supplied by OSV.'),
 		severity: osvSeverity(vulnerability),
 		start: { line: 1, column: 1 },
 		end: { line: 1, column: 2 },
@@ -221,6 +235,17 @@ export function mapOsvVulnerability(dependency: DependencyRecord, vulnerability:
 		packId: 'sca',
 		technology: dependency.ecosystem,
 		references,
+		vulnerabilityId: id,
+		...(cvssVectors.length ? { vulnerabilityCvssVectors: cvssVectors } : {}),
+		...(aliases.length ? { vulnerabilityAliases: aliases } : {}),
+		...(fixed ? { fixedVersion: fixed } : {}),
+		...(fixedVersions.length ? { fixedVersions } : {}),
+		supplyChainDependency: {
+			name: dependency.name, version: dependency.version, ecosystem: dependency.ecosystem,
+			manifestPath: dependency.manifestPath, directness: dependency.directness ?? 'unknown',
+			...(dependency.dependencyPath ? { dependencyPath: dependency.dependencyPath } : {}),
+			...(dependency.scope ? { scope: dependency.scope } : {}),
+		},
 	};
 }
 

@@ -6,6 +6,15 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Risk-Based Supply Chain Intelligence & Safe Remediation (Phase 16)
+- Preserve structured OSV vulnerability IDs, aliases, CVSS vectors, package-matched fixed versions, dependency identity, source manifest, scope, observed directness and dependency paths.
+- Expand exact-version local inventory to pnpm, Yarn, NuGet and Packagist formats while keeping ambiguous root/relationship information explicitly unknown.
+- Add consent-gated CISA KEV and FIRST EPSS enrichment with independent source status, data dates, local TTL caching, response limits and CVE-only transmission.
+- Add explainable P0/P1/P2/P3 dependency risk reports and inventory-completeness summaries; scores are triage aids, not probabilities or reachability proofs.
+- Export CycloneDX 1.7 SBOMs with observed graph metadata and bounded structural reference validation.
+- Add offline safe-remediation plans that reject missing/conflicting source fixes and never modify manifests or execute package-manager scripts.
+- Add mocked acceptance coverage for privacy, cache behavior, source failures, lockfile parsers, OSV chunking, risk scoring, SBOM integrity and remediation conflicts.
+
 ### Final Security & Release Hardening (Phase 15.1)
 - Increase the bounded default AI-fix syntax validation process timeout to 20 seconds after a cold Windows JDK startup exceeded the former 10-second budget.
 - Patch vulnerable npm transitive dependencies, refresh the lockfile, and enforce a clean npm audit gate (zero advisories in the final hardening lockfile).

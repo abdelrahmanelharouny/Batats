@@ -65,7 +65,7 @@ jobs:
       - name: Compile
         run: npm run compile
 
-      - name: Test supply-chain parsers, CycloneDX SBOM and license review
+      - name: Test Phase 15/16 supply-chain parsers, intelligence, CycloneDX SBOM and remediation
         run: npm run test:supply-chain
 
       - name: Lint

@@ -4,10 +4,10 @@ import { DependencyRecord, PackageEcosystem, parseDependencyManifest } from './s
 
 export type DependencyDirectness = 'direct' | 'transitive' | 'unknown';
 export interface SupplyChainComponent extends DependencyRecord {
-	bomRef: string; purl: string; directness: DependencyDirectness; source: string; scope?: string; license?: string;
+	bomRef: string; purl: string; directness: DependencyDirectness; source: string; scope?: string; license?: string; dependencyPath?: string[];
 }
 export interface SupplyChainEdge { from: string; to: string; }
-export interface SupplyChainGraph { manifestPath: string; rootRef: string; components: SupplyChainComponent[]; edges: SupplyChainEdge[]; }
+export interface SupplyChainGraph { manifestPath: string; rootRef: string; components: SupplyChainComponent[]; edges: SupplyChainEdge[]; completeness?: 'complete' | 'partial'; limitations?: string[]; }
 export interface LicenseAuditItem {
 	purl: string; name: string; version: string; license: string | null;
 	status: 'identified' | 'review' | 'unknown'; manifest: string; reason: string;
@@ -18,8 +18,8 @@ export interface CycloneDxComponent {
 	properties: Array<{ name: string; value: string }>;
 }
 export interface CycloneDxSbom {
-	bomFormat: 'CycloneDX'; specVersion: '1.5'; serialNumber: string; version: number;
-	metadata: { timestamp: string; component: { type: 'application'; name: string; 'bom-ref': string } };
+	bomFormat: 'CycloneDX'; specVersion: '1.7'; serialNumber: string; version: number;
+	metadata: { timestamp: string; component: { type: 'application'; name: string; 'bom-ref': string }; lifecycles: Array<{ phase: 'pre-build' }>; properties: Array<{ name: string; value: string }> };
 	components: CycloneDxComponent[]; dependencies: Array<{ ref: string; dependsOn: string[] }>;
 }
 const REGISTRY_SOURCE = /^(?:registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|registry\+https:\/\/index\.crates\.io)/i;
@@ -41,6 +41,8 @@ export function packageUrl(ecosystem: PackageEcosystem, name: string, version: s
 		}
 		case 'Go': return 'pkg:golang/' + encodeSegment(name) + '@' + encodeSegment(version);
 		case 'crates.io': return 'pkg:cargo/' + encodeSegment(name) + '@' + encodeSegment(version);
+		case 'NuGet': return 'pkg:nuget/' + encodeSegment(name) + '@' + encodeSegment(version);
+		case 'Packagist': return 'pkg:composer/' + encodeSegment(name) + '@' + encodeSegment(version);
 	}
 }
 function rootReference(manifestPath: string): string {
@@ -330,18 +332,378 @@ function graphFromFlatDependencies(dependencies: DependencyRecord[], manifestPat
 }
 
 /** Parses exact versions locally. No package manager, build script or source code is executed. */
+
+function packageKeyParts(value: string): { name: string; version?: string } {
+	const key = value.trim().replace(/^['"]|['"]$/g, '').replace(/^\//, '').replace(/\([^)]*\)$/, '');
+	const separator = key.lastIndexOf('@');
+	if (separator > 0) { return { name: key.slice(0, separator), version: key.slice(separator + 1) }; }
+	return { name: key };
+}
+
+function resolvePackageEdges(
+	rootRef: string,
+	components: SupplyChainComponent[],
+	pending: Array<{ owner?: string; name: string; version?: string }>,
+	directNames: Set<string> = new Set(),
+): SupplyChainGraph {
+	const byName = new Map<string, SupplyChainComponent[]>();
+	for (const item of components) {
+		const values = byName.get(item.name) ?? [];
+		values.push(item);
+		byName.set(item.name, values);
+	}
+	const edges: SupplyChainEdge[] = [];
+	for (const item of components) {
+		if (directNames.has(item.name)) { item.directness = 'direct'; edges.push({ from: rootRef, to: item.bomRef }); }
+	}
+	for (const entry of pending) {
+		const choices = byName.get(entry.name) ?? [];
+		const matched = entry.version ? choices.filter((item) => item.version === entry.version) : choices;
+		if (matched.length === 1 && entry.owner && matched[0].bomRef !== entry.owner) {
+			edges.push({ from: entry.owner, to: matched[0].bomRef });
+		}
+	}
+	return {
+		manifestPath: components[0]?.manifestPath ?? '',
+		rootRef,
+		components: dedupeComponents(components),
+		edges: edges.filter((edge, index) => edges.findIndex((item) => item.from === edge.from && item.to === edge.to) === index),
+	};
+}
+
+/** Parses common pnpm lockfile layouts without executing pnpm or evaluating YAML. */
+function parsePnpmLock(content: string, manifestPath: string): SupplyChainGraph {
+	const rootRef = rootReference(manifestPath);
+	type PackageBlock = { key: string; version?: string; dependencies: Array<{ name: string; version?: string }> };
+	const packages: PackageBlock[] = [];
+	const snapshots: PackageBlock[] = [];
+	const rootDependencies: Array<{ name: string; version?: string; scope: string }> = [];
+	let topSection: 'none' | 'importers' | 'packages' | 'snapshots' = 'none';
+	let importerSection: 'none' | 'dependencies' | 'devDependencies' | 'optionalDependencies' = 'none';
+	let packageSection: 'none' | 'dependencies' | 'optionalDependencies' = 'none';
+	let currentImporterPackage: { name: string; scope: string; version?: string } | undefined;
+	let currentPackage: PackageBlock | undefined;
+	let sectionIndent = -1;
+
+	const packageHeader = (value: string): string | undefined => {
+		const match = /^(['"]?)(\/?@?[^:\s][^:]*@[^:]+)\1:$/.exec(value.trim());
+		return match?.[2];
+	};
+	const exactResolved = (value: string): string | undefined => {
+		const normalized = packageKeyParts(value).version ?? value.replace(/^[^0-9]*/, '');
+		return exactVersion(normalized) ? normalized : undefined;
+	};
+
+	for (const raw of content.split(/\r?\n/)) {
+		const indent = raw.length - raw.trimStart().length;
+		const line = raw.trim();
+		if (!line || line.startsWith('#')) { continue; }
+
+		if (indent === 0 && /^(importers|packages|snapshots):\s*$/.test(line)) {
+			topSection = line.slice(0, line.indexOf(':')) as typeof topSection;
+			importerSection = 'none'; packageSection = 'none'; sectionIndent = -1;
+			currentImporterPackage = undefined; currentPackage = undefined;
+			continue;
+		}
+
+		if ((topSection as string) === 'importers') {
+			if (indent === 2 && line.endsWith(':')) {
+				currentImporterPackage = undefined;
+				importerSection = 'none';
+				continue;
+			}
+			if (indent === 4 && /^(dependencies|devDependencies|optionalDependencies):\s*$/.test(line)) {
+				importerSection = line.slice(0, line.indexOf(':')) as typeof importerSection;
+				currentImporterPackage = undefined;
+				continue;
+			}
+			if (importerSection !== 'none' && indent === 6 && line.endsWith(':')) {
+				const name = line.slice(0, -1).replace(/^['"]|['"]$/g, '');
+				const scope = importerSection === 'devDependencies' ? 'development' : importerSection === 'optionalDependencies' ? 'optional' : 'production';
+				currentImporterPackage = { name, scope };
+				continue;
+			}
+			if (currentImporterPackage && indent >= 8) {
+				const version = /^version:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(line);
+				if (version) {
+					const resolved = exactResolved(version[1]);
+					currentImporterPackage.version = resolved;
+					if (resolved) { rootDependencies.push({ ...currentImporterPackage, version: resolved }); }
+				}
+			}
+			continue;
+		}
+
+		if ((topSection as string) === 'packages' || (topSection as string) === 'snapshots') {
+			const header = indent === 2 ? packageHeader(line) : undefined;
+			if (header) {
+				currentPackage = { key: header, version: packageKeyParts(header).version, dependencies: [] };
+				((topSection as string) === 'packages' ? packages : snapshots).push(currentPackage);
+				packageSection = 'none'; sectionIndent = -1;
+				continue;
+			}
+			if (!currentPackage) { continue; }
+			const versionMatch = /^version:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(line);
+			if (versionMatch && !currentPackage.version) { currentPackage.version = versionMatch[1]; }
+			if (/^(dependencies|optionalDependencies):\s*$/.test(line)) {
+				packageSection = line.startsWith('optional') ? 'optionalDependencies' : 'dependencies';
+				sectionIndent = indent;
+				continue;
+			}
+			if (packageSection !== 'none' && indent <= sectionIndent) {
+				packageSection = 'none'; sectionIndent = -1;
+			}
+			if (packageSection !== 'none') {
+				const dependency = /^['"]?([^:'"]+)['"]?:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(line);
+				if (dependency) {
+					currentPackage.dependencies.push({ name: dependency[1], version: exactResolved(dependency[2]) });
+				}
+			}
+		}
+	}
+
+	const byIdentity = new Map<string, SupplyChainComponent>();
+	for (const item of packages) {
+		const parts = packageKeyParts(item.key);
+		const version = item.version ?? parts.version;
+		if (!parts.name || !version || !exactVersion(version)) { continue; }
+		const value = component({ name: parts.name, version, ecosystem: 'npm', manifestPath }, 'unknown', 'pnpm-lock.yaml');
+		byIdentity.set(value.bomRef, value);
+	}
+	const components = [...byIdentity.values()];
+	const directRefs = new Set<string>();
+	const edges: SupplyChainEdge[] = [];
+	for (const root of rootDependencies) {
+		const matches = components.filter((item) => item.name === root.name && item.version === root.version);
+		if (matches.length === 1) {
+			matches[0].directness = 'direct';
+			matches[0].scope = root.scope;
+			directRefs.add(matches[0].bomRef);
+			edges.push({ from: rootRef, to: matches[0].bomRef });
+		}
+	}
+	const snapshotByNameVersion = new Map<string, SupplyChainComponent>();
+	for (const item of components) { snapshotByNameVersion.set(item.name + '@' + item.version, item); }
+	for (const snapshot of snapshots) {
+		const parts = packageKeyParts(snapshot.key);
+		const version = snapshot.version ?? parts.version;
+		if (!parts.name || !version) { continue; }
+		const owner = snapshotByNameVersion.get(parts.name + '@' + version);
+		if (!owner) { continue; }
+		for (const dependency of snapshot.dependencies) {
+			if (!dependency.version) { continue; }
+			const target = snapshotByNameVersion.get(dependency.name + '@' + dependency.version);
+			if (target && target.bomRef !== owner.bomRef) { edges.push({ from: owner.bomRef, to: target.bomRef }); }
+		}
+	}
+	const uniqueEdges = edges.filter((edge, index) =>
+		edges.findIndex((candidate) => candidate.from === edge.from && candidate.to === edge.to) === index);
+	return {
+		manifestPath, rootRef, components,
+		edges: uniqueEdges,
+		limitations: [
+			'pnpm importers with non-exact, link, workspace or unresolved selectors remain outside the registry SBOM.',
+			'Dependency edges are emitted only when snapshot package names and exact versions resolve to one installed component.',
+		],
+	};
+}
+
+/** Parses Yarn classic/Berry lock records; unresolved selectors stay unlinked and unranked. */
+function parseYarnLock(content: string, manifestPath: string): SupplyChainGraph {
+	const rootRef = rootReference(manifestPath);
+	const blocks: Array<{ selectors: string[]; version?: string; dependencies: Array<{ name: string; version?: string }> }> = [];
+	const pending: Array<{ owner?: string; name: string; version?: string }> = [];
+	let current: typeof blocks[number] | undefined;
+	let section: 'none' | 'dependencies' | 'optionalDependencies' = 'none';
+	let sectionIndent = -1;
+	for (const line of content.split(/\r?\n/)) {
+		const indent = line.length - line.trimStart().length;
+		const trimmed = line.trim();
+		if (!trimmed || trimmed.startsWith('#')) { continue; }
+		if (indent === 0 && trimmed.endsWith(':') && !/^__metadata:/.test(trimmed)) {
+			const header = trimmed.slice(0, -1);
+			current = { selectors: header.split(/,\s*(?=(?:"|')?@?[^,]+@)/).map((item) => item.trim().replace(/^['"]|['"]$/g, '')), dependencies: [] };
+			blocks.push(current);
+			section = 'none'; sectionIndent = -1;
+			continue;
+		}
+		if (!current) { continue; }
+		const version = /^(?:version\s+|version:\s*)['"]?([^'"\s]+)['"]?$/.exec(trimmed);
+		if (version) { current.version = version[1].replace(/^npm:/, ''); continue; }
+		if (/^(?:dependencies|optionalDependencies):\s*$/.test(trimmed)) {
+			section = trimmed.startsWith('optional') ? 'optionalDependencies' : 'dependencies';
+			sectionIndent = indent;
+			continue;
+		}
+		if (section !== 'none' && indent <= sectionIndent) { section = 'none'; sectionIndent = -1; }
+		if (section !== 'none') {
+			const dependency = /^['"]?([^:'"]+)['"]?:\s*['"]?([^'"\s]+)['"]?$/.exec(trimmed);
+			if (dependency) {
+				const exact = exactVersion(dependency[2]) ? dependency[2] : undefined;
+				current.dependencies.push({ name: dependency[1], version: exact });
+			}
+		}
+	}
+	const components: SupplyChainComponent[] = [];
+	for (const block of blocks) {
+		if (!block.version || !exactVersion(block.version)) { continue; }
+		const name = block.selectors.map((selector) => packageKeyParts(selector)).find((item) => item.name)?.name;
+		if (!name) { continue; }
+		const value = component({ name, version: block.version, ecosystem: 'npm', manifestPath }, 'unknown', 'yarn.lock');
+		components.push(value);
+	}
+	// Resolve package-to-package edges only when one installed version is unambiguous.
+	for (const block of blocks) {
+		if (!block.version || !exactVersion(block.version)) { continue; }
+		const name = block.selectors.map((selector) => packageKeyParts(selector)).find((item) => item.name)?.name;
+		const owner = components.find((item) => item.name === name && item.version === block.version)?.bomRef;
+		for (const dependency of block.dependencies) {
+			pending.push({ owner, name: dependency.name, version: dependency.version });
+		}
+	}
+	const graph = resolvePackageEdges(rootRef, components, pending);
+	graph.manifestPath = manifestPath;
+	graph.limitations = ['Yarn selectors, peer contexts and root declarations require package.json resolution; directness and dependency edges are conservative and may remain unknown.'];
+	return graph;
+}
+
+function parseNugetLock(content: string, manifestPath: string): SupplyChainGraph {
+	const parsed = JSON.parse(content) as Record<string, unknown>;
+	const rootRef = rootReference(manifestPath);
+	const byIdentity = new Map<string, SupplyChainComponent>();
+	const direct = new Set<string>();
+	const pending: Array<{ owner?: string; name: string; version?: string }> = [];
+	const rawTargets = parsed.dependencies;
+	if (!rawTargets || typeof rawTargets !== 'object' || Array.isArray(rawTargets)) {
+		return { manifestPath, rootRef, components: [], edges: [], limitations: ['NuGet lockfile has no dependencies object.'] };
+	}
+	for (const [framework, rawPackages] of Object.entries(rawTargets as Record<string, unknown>)) {
+		if (!rawPackages || typeof rawPackages !== 'object' || Array.isArray(rawPackages)) { continue; }
+		for (const [name, rawValue] of Object.entries(rawPackages as Record<string, unknown>)) {
+			if (!rawValue || typeof rawValue !== 'object' || Array.isArray(rawValue)) { continue; }
+			const item = rawValue as Record<string, unknown>;
+			const version = typeof item.resolved === 'string' ? item.resolved : '';
+			if (!version || !exactVersion(version)) { continue; }
+			const type = typeof item.type === 'string' ? item.type.toLowerCase() : 'unknown';
+			const directness: DependencyDirectness = type === 'direct' ? 'direct' : type === 'transitive' ? 'transitive' : 'unknown';
+			const dep: DependencyRecord = { name, version, ecosystem: 'NuGet', manifestPath, directness, scope: framework };
+			const value = component(dep, directness, 'packages.lock.json', { scope: framework });
+			byIdentity.set(value.bomRef, value);
+			if (type === 'direct') { direct.add(value.bomRef); }
+			const dependencies = item.dependencies;
+			if (dependencies && typeof dependencies === 'object' && !Array.isArray(dependencies)) {
+				for (const [dependencyName, dependencyVersion] of Object.entries(dependencies as Record<string, unknown>)) {
+					const resolved = typeof dependencyVersion === 'string' ? dependencyVersion.replace(/^[[(\s]+/, '').split(/[,\])\s]/)[0] : undefined;
+					pending.push({ owner: value.bomRef, name: dependencyName, ...(resolved ? { version: resolved } : {}) });
+				}
+			}
+		}
+	}
+	const components = [...byIdentity.values()];
+	const edges: SupplyChainEdge[] = [];
+	for (const item of components) { if (direct.has(item.bomRef)) { edges.push({ from: rootRef, to: item.bomRef }); } }
+	for (const entry of pending) {
+		const targets = components.filter((item) => item.name === entry.name && (!entry.version || item.version === entry.version));
+		if (targets.length === 1 && entry.owner) { edges.push({ from: entry.owner, to: targets[0].bomRef }); }
+	}
+	return { manifestPath, rootRef, components, edges, limitations: ['NuGet relationships are linked only when a target name/version identifies one component across inspected target frameworks.'] };
+}
+
+function parseComposerLock(content: string, manifestPath: string): SupplyChainGraph {
+	const parsed = JSON.parse(content) as Record<string, unknown>;
+	const rootRef = rootReference(manifestPath);
+	const components: SupplyChainComponent[] = [];
+	const byName = new Map<string, SupplyChainComponent[]>();
+	const pending: Array<{ owner?: string; name: string; version?: string }> = [];
+	for (const [section, scope] of [['packages', 'production'], ['packages-dev', 'development']] as const) {
+		const rawPackages = parsed[section];
+		if (!Array.isArray(rawPackages)) { continue; }
+		for (const rawValue of rawPackages) {
+			if (!rawValue || typeof rawValue !== 'object' || Array.isArray(rawValue)) { continue; }
+			const item = rawValue as Record<string, unknown>;
+			const name = typeof item.name === 'string' ? item.name : '';
+			const version = typeof item.version === 'string' ? item.version.replace(/^v/, '') : '';
+			if (!name || !version || !exactVersion(version)) { continue; }
+			if (item.source && typeof item.source === 'object') {
+				const source = item.source as Record<string, unknown>;
+				if (source.type === 'git') { continue; }
+			}
+			const dep: DependencyRecord = { name, version, ecosystem: 'Packagist', manifestPath, scope };
+			const value = component(dep, 'unknown', 'composer.lock', { scope });
+			components.push(value);
+			const values = byName.get(name) ?? [];
+			values.push(value);
+			byName.set(name, values);
+			const requires = item.require;
+			if (requires && typeof requires === 'object' && !Array.isArray(requires)) {
+				for (const dependencyName of Object.keys(requires as Record<string, unknown>)) { pending.push({ owner: value.bomRef, name: dependencyName }); }
+			}
+		}
+	}
+	const edges: SupplyChainEdge[] = [];
+	for (const entry of pending) {
+		const targets = byName.get(entry.name) ?? [];
+		if (targets.length === 1 && entry.owner) { edges.push({ from: entry.owner, to: targets[0].bomRef }); }
+	}
+	return { manifestPath, rootRef, components: dedupeComponents(components), edges, limitations: ['Composer lockfiles do not identify root directness; package edges are retained only when the target is unambiguous.'] };
+}
+
+function finalizeGraph(graph: SupplyChainGraph): SupplyChainGraph {
+	const names = new Map(graph.components.map((item) => [item.bomRef, item.name]));
+	const paths = new Map<string, string[]>();
+	const queue: Array<{ ref: string; path: string[] }> = [{ ref: graph.rootRef, path: [] }];
+	const visited = new Set<string>([graph.rootRef]);
+	const adjacency = new Map<string, string[]>();
+	for (const edge of graph.edges) {
+		const children = adjacency.get(edge.from) ?? [];
+		children.push(edge.to);
+		adjacency.set(edge.from, children);
+	}
+	while (queue.length) {
+		const current = queue.shift()!;
+		for (const child of adjacency.get(current.ref) ?? []) {
+			if (visited.has(child) || !names.has(child)) { continue; }
+			visited.add(child);
+			const childPath = [...current.path, names.get(child)!];
+			paths.set(child, childPath);
+			queue.push({ ref: child, path: childPath });
+		}
+	}
+	const directRefs = new Set(graph.edges.filter((edge) => edge.from === graph.rootRef).map((edge) => edge.to));
+	const components = graph.components.map((item) => ({
+		...item,
+		directness: directRefs.has(item.bomRef) ? 'direct' as const
+			: paths.has(item.bomRef) && item.directness === 'unknown' ? 'transitive' as const : item.directness,
+		...(paths.has(item.bomRef) ? { dependencyPath: paths.get(item.bomRef) } : {}),
+	}));
+	const unknown = components.some((item) => item.directness === 'unknown') || components.some((item) => !paths.has(item.bomRef));
+	const limitations = [...new Set(graph.limitations ?? [])];
+	if (components.some((item) => item.directness === 'unknown') && !limitations.some((item) => item.includes('directness'))) {
+		limitations.push('Some package sources do not expose root directness; those components remain unknown.');
+	}
+	if (components.some((item) => !paths.has(item.bomRef)) && !limitations.some((item) => item.includes('relationship') || item.includes('edge') || item.includes('graph'))) {
+		limitations.push('One or more components could not be connected to the manifest root using observed dependency edges.');
+	}
+	return { ...graph, components, completeness: unknown || limitations.length > 0 ? 'partial' : 'complete', limitations };
+}
+
+
 export function parseSupplyChainManifest(filePath: string, content: string): SupplyChainGraph {
 	const base = path.basename(filePath).toLowerCase();
-	if (base === 'package-lock.json' || base === 'npm-shrinkwrap.json') { return parseNpmLock(content, filePath); }
-	if (base === 'pom.xml') { return parseMavenPom(content, filePath); }
-	if (base === 'build.gradle' || base === 'build.gradle.kts' || base.endsWith('.gradle')) { return parseGradleScript(content, filePath); }
-	if (base === 'gradle.lockfile') { return parseGradleLock(content, filePath); }
-	if (base === 'libs.versions.toml') { return parseGradleVersionCatalog(content, filePath); }
-	if (base === 'go.mod') { return parseGoMod(content, filePath); }
-	if (base === 'cargo.lock') { return parseCargoLock(content, filePath); }
+	if (base === 'package-lock.json' || base === 'npm-shrinkwrap.json') { return finalizeGraph(parseNpmLock(content, filePath)); }
+	if (base === 'pnpm-lock.yaml') { return finalizeGraph(parsePnpmLock(content, filePath)); }
+	if (base === 'yarn.lock') { return finalizeGraph(parseYarnLock(content, filePath)); }
+	if (base === 'packages.lock.json') { return finalizeGraph(parseNugetLock(content, filePath)); }
+	if (base === 'composer.lock') { return finalizeGraph(parseComposerLock(content, filePath)); }
+	if (base === 'pom.xml') { return finalizeGraph(parseMavenPom(content, filePath)); }
+	if (base === 'build.gradle' || base === 'build.gradle.kts' || base.endsWith('.gradle')) { return finalizeGraph(parseGradleScript(content, filePath)); }
+	if (base === 'gradle.lockfile') { return finalizeGraph(parseGradleLock(content, filePath)); }
+	if (base === 'libs.versions.toml') { return finalizeGraph(parseGradleVersionCatalog(content, filePath)); }
+	if (base === 'go.mod') { return finalizeGraph(parseGoMod(content, filePath)); }
+	if (base === 'cargo.lock') { return finalizeGraph(parseCargoLock(content, filePath)); }
 	const dependencies = parseDependencyManifest(filePath, content);
 	const directness: DependencyDirectness = base === 'requirements.txt' || base.endsWith('.requirements.txt') ? 'direct' : 'unknown';
-	return graphFromFlatDependencies(dependencies, filePath, directness);
+	return finalizeGraph(graphFromFlatDependencies(dependencies, filePath, directness));
 }
 
 export function buildCycloneDxSbom(graphs: readonly SupplyChainGraph[], projectName: string): CycloneDxSbom {
@@ -356,6 +718,7 @@ export function buildCycloneDxSbom(graphs: readonly SupplyChainGraph[], projectN
 				{ name: 'batats:ecosystem', value: item.ecosystem },
 				{ name: 'batats:directness', value: item.directness },
 				{ name: 'batats:source-manifest', value: path.basename(graph.manifestPath) },
+				...(item.dependencyPath ? [{ name: 'batats:dependency-path', value: item.dependencyPath.join(' -> ') }] : []),
 			];
 			const licenses = item.license ? [{ license: { name: item.license } }] : undefined;
 			componentsByRef.set(item.bomRef, {
@@ -374,8 +737,12 @@ export function buildCycloneDxSbom(graphs: readonly SupplyChainGraph[], projectN
 		...components.map((item) => ({ ref: item['bom-ref'], dependsOn: [...(dependencyMap.get(item['bom-ref']) ?? [])].filter((ref) => refs.has(ref)).sort() })),
 	];
 	return {
-		bomFormat: 'CycloneDX', specVersion: '1.5', serialNumber: 'urn:uuid:' + randomUUID(), version: 1,
-		metadata: { timestamp: new Date().toISOString(), component: { type: 'application', name: projectName || 'workspace', 'bom-ref': rootRef } },
+		bomFormat: 'CycloneDX', specVersion: '1.7', serialNumber: 'urn:uuid:' + randomUUID(), version: 1,
+		metadata: { timestamp: new Date().toISOString(), component: { type: 'application', name: projectName || 'workspace', 'bom-ref': rootRef }, lifecycles: [{ phase: 'pre-build' }], properties: [
+			{ name: 'batats:inventory-completeness', value: graphs.length === 0 ? 'unknown' : graphs.some((graph) => graph.completeness !== 'complete') ? 'partial' : 'complete' },
+			{ name: 'batats:source-manifests', value: String(graphs.length) },
+			{ name: 'batats:unresolved-limitations', value: String(graphs.reduce((sum, graph) => sum + (graph.limitations?.length ?? 0), 0)) },
+		] },
 		components, dependencies,
 	};
 }
@@ -420,17 +787,28 @@ export function createLicenseReport(items: readonly LicenseAuditItem[], projectN
 export function validateCycloneDxSbom(value: unknown): value is CycloneDxSbom {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) { return false; }
 	const item = value as Record<string, unknown>;
-	if (item.bomFormat !== 'CycloneDX' || item.specVersion !== '1.5' || item.version !== 1) { return false; }
+	if (item.bomFormat !== 'CycloneDX' || item.specVersion !== '1.7' || item.version !== 1) { return false; }
 	if (typeof item.serialNumber !== 'string' || !item.serialNumber.startsWith('urn:uuid:')) { return false; }
 	if (!item.metadata || typeof item.metadata !== 'object' || !Array.isArray(item.components) || !Array.isArray(item.dependencies)) { return false; }
+	const metadata = item.metadata as Record<string, unknown>;
+	if (typeof metadata.timestamp !== 'string' || !metadata.component || typeof metadata.component !== 'object' || !Array.isArray(metadata.lifecycles)) { return false; }
+	const root = metadata.component as Record<string, unknown>;
+	if (typeof root['bom-ref'] !== 'string' || root.type !== 'application' || typeof root.name !== 'string') { return false; }
 	const refs = new Set<string>();
 	for (const entry of item.components as Array<Record<string, unknown>>) {
 		if (!entry || entry.type !== 'library' || typeof entry.name !== 'string' || typeof entry.version !== 'string'
 			|| typeof entry.purl !== 'string' || typeof entry['bom-ref'] !== 'string' || refs.has(entry['bom-ref'] as string)) { return false; }
+		if (!String(entry.purl).startsWith('pkg:') || !Array.isArray(entry.properties)) { return false; }
 		refs.add(entry['bom-ref'] as string);
 	}
+	const allRefs = new Set([root['bom-ref'] as string, ...refs]);
+	const dependencyRefs = new Set<string>();
 	for (const entry of item.dependencies as Array<Record<string, unknown>>) {
 		if (!entry || typeof entry.ref !== 'string' || !Array.isArray(entry.dependsOn) || entry.dependsOn.some((ref) => typeof ref !== 'string')) { return false; }
+		if (!allRefs.has(entry.ref) || dependencyRefs.has(entry.ref) || entry.dependsOn.some((ref) => !allRefs.has(ref))) { return false; }
+		dependencyRefs.add(entry.ref);
 	}
-	return true;
+	return dependencyRefs.has(root['bom-ref'] as string)
+		&& dependencyRefs.size === allRefs.size
+		&& refs.size === (item.components as unknown[]).length;
 }
