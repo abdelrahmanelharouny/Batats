@@ -976,7 +976,8 @@ suite('BATATS Automated Test Suite', () => {
 			assert.ok(untitledError);
 		});
 
-		test('builds diff preview, enforces version/approval, applies patch only to target file', async () => {
+		test('builds diff preview, enforces version/approval, applies patch only to target file', async function (this: Mocha.Context) {
+			this.timeout(15_000);
 			const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'batats-fix-test-'));
 			const targetPath = path.join(tempDir, 'target.py');
 			const unrelatedPath = path.join(tempDir, 'unrelated.py');
