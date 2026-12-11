@@ -556,7 +556,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		if (!intelligence) { return; }
 		const reportItems: RiskReportItem[] = findings.map((finding) => {
 			const dependency = finding.supplyChainDependency!;
-			const cveId = extractCveIds([finding.vulnerabilityId ?? '', ...(finding.vulnerabilityAliases ?? []), ...(finding.references ?? [])])[0];
+			const cveIds = extractCveIds([finding.vulnerabilityId ?? '', ...(finding.vulnerabilityAliases ?? []), ...(finding.references ?? [])]);
+			const cveId = cveIds[0];
 			const kevEntry = cveId ? intelligence.kev[cveId] : undefined;
 			const kev = !cveId || intelligence.kevStatus !== 'available' ? 'unknown'
 				: kevEntry ? 'yes' : 'no';
@@ -581,6 +582,12 @@ export function activate(context: vscode.ExtensionContext): void {
 				...(finding.fixedVersion ? { fixedVersion: finding.fixedVersion } : {}),
 				...(dependency.dependencyPath ? { dependencyPath: dependency.dependencyPath } : {}),
 				references: finding.references ?? [],
+				cveIds,
+				cvssVectors: finding.vulnerabilityCvssVectors ?? [],
+				...(kevEntry?.dateAdded ? { kevDateAdded: kevEntry.dateAdded } : {}),
+				...(kevEntry?.vendorProject ? { kevVendorProject: kevEntry.vendorProject } : {}),
+				...(kevEntry?.product ? { kevProduct: kevEntry.product } : {}),
+				...(kevEntry?.knownRansomwareCampaignUse ? { knownRansomwareCampaignUse: kevEntry.knownRansomwareCampaignUse } : {}),
 			};
 		});
 		const graphs = await collectSupplyChainGraphs();
