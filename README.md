@@ -6,13 +6,15 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 
 [Visit the BATATS V2 website](https://batats-site.vercel.app)
 
+[Read the complete BATATS User Guide](docs/USER_GUIDE.md)
+
 [![CI](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml/badge.svg)](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml)
 
 ## Features
 
 - Scan Python (20 rules), JavaScript/TypeScript (6 rules), Java (7 rules) and Go (7 rules) with separate Semgrep rule packs and vulnerable/secure regression corpora.
 - Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
-- Inspect exact-pinned dependencies from Python, npm, Maven/Gradle, Go and Cargo manifests against OSV after explicit consent; export CycloneDX 1.5 SBOMs and review locally available license metadata offline.
+- Inspect exact-pinned dependencies from Python, npm, Maven/Gradle, Go and Cargo manifests against OSV after explicit consent; export CycloneDX 1.7 SBOMs and review locally available license metadata offline.
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
 - Enable or disable Python, Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
@@ -58,7 +60,7 @@ SCA accepts exact-pinned versions only. Network checks send package name, ecosys
 
 ## Software supply-chain inventory
 
-Use **BATATS: Export CycloneDX SBOM** to create a local CycloneDX 1.5 JSON inventory with package URLs, component metadata and dependency relationships where the manifest exposes them. Use **BATATS: Review Dependency Licenses** to review license expressions present in local metadata. Neither command performs a network request. Missing license metadata is reported as unknown, not as unlicensed; the default copyleft list is a manual-review signal, not a legal compatibility decision. The SBOM is an inventory, not proof that every dependency was resolved or that an application is free of vulnerabilities.
+Use **BATATS: Export CycloneDX SBOM** to create a local CycloneDX 1.7 JSON inventory with package URLs, component metadata and dependency relationships where the manifest exposes them. Use **BATATS: Review Dependency Licenses** to review license expressions present in local metadata. Neither command performs a network request. Missing license metadata is reported as unknown, not as unlicensed; the default copyleft list is a manual-review signal, not a legal compatibility decision. The SBOM is an inventory, not proof that every dependency was resolved or that an application is free of vulnerabilities.
 
 ## Reporting, Baselines and DevSecOps
 
