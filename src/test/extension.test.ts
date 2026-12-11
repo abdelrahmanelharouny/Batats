@@ -1233,7 +1233,7 @@ suite('BATATS Automated Test Suite', () => {
 					limitations: string;
 				};
 				assert.strictEqual(parsed.batatsVersion, BATATS_VERSION);
-				assert.match(BATATS_VERSION, /^\\d+\\.\\d+\\.\\d+$/);
+				assert.match(BATATS_VERSION, /^\d+\.\d+\.\d+$/);
 				assert.strictEqual(parsed.scope, 'batats-workspace');
 				assert.strictEqual(parsed.counts.ERROR, 1);
 				assert.strictEqual(parsed.findings.length, 1);
