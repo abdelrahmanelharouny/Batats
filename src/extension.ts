@@ -34,7 +34,7 @@ import { enrichSupplyChainIntelligence, extractCveIds, SupplyChainIntelligence }
 import { assessDependencyRisk, buildSupplyChainRiskDashboardSummary, buildSupplyChainRiskReport, resolveKevMatchState, RiskReportItem } from './security/riskEngine';
 import { buildSafeRemediationPlan, createRemediationPlanReport } from './security/remediationPlanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
-import { fingerprintDependencyManifestSnapshot, isDependencyManifestSnapshotCurrent } from './security/manifestSnapshot';
+import { fingerprintDependencyManifestSnapshot, isDependencyManifestPath, isDependencyManifestSnapshotCurrent } from './security/manifestSnapshot';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -368,28 +368,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		'go', 'Go', '**/*.go', 'go-security.yml', ['.go'],
 	);
 
-	const isDependencyManifestFile = (uri: vscode.Uri): boolean => {
-		const fileName = path.basename(uri.fsPath).toLowerCase();
-		return fileName === 'requirements.txt'
-			|| fileName.endsWith('.requirements.txt')
-			|| fileName === 'package-lock.json'
-			|| fileName === 'npm-shrinkwrap.json'
-			|| fileName === 'pipfile.lock'
-			|| fileName === 'poetry.lock'
-			|| fileName === 'uv.lock'
-			|| fileName === 'pom.xml'
-			|| fileName === 'build.gradle'
-			|| fileName === 'build.gradle.kts'
-			|| fileName === 'gradle.lockfile'
-			|| fileName === 'libs.versions.toml'
-			|| fileName === 'go.mod'
-			|| fileName === 'cargo.lock'
-			|| fileName === 'pnpm-lock.yaml'
-			|| fileName === 'yarn.lock'
-			|| fileName === 'packages.lock.json'
-			|| fileName === 'composer.lock'
-			|| fileName.endsWith('.gradle');
-	};
+	const isDependencyManifestFile = (uri: vscode.Uri): boolean => isDependencyManifestPath(uri.fsPath);
 
 	const dependencyManifestPatterns = [
 		'**/requirements.txt', '**/*.requirements.txt', '**/package-lock.json', '**/npm-shrinkwrap.json',
