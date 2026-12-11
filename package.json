@@ -515,15 +515,15 @@
       "view/item/context": [
         {
           "command": "batats.openFinding",
-          "when": "view == batats.findings && viewItem == batatsFinding"
+          "when": "view == batats.findings && (viewItem == batatsFinding || viewItem == batatsFindingFixable)"
         },
         {
           "command": "batats.explainFinding",
-          "when": "view == batats.findings && viewItem == batatsFinding"
+          "when": "view == batats.findings && (viewItem == batatsFinding || viewItem == batatsFindingFixable)"
         },
         {
           "command": "batats.generateSecureFix",
-          "when": "view == batats.findings && viewItem == batatsFinding"
+          "when": "view == batats.findings && viewItem == batatsFindingFixable"
         }
       ]
     },
