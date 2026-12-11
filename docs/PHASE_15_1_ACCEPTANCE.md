@@ -15,6 +15,7 @@ Close the Phase 15 supply-chain release boundary without publishing a new VSIX. 
 - Updated GitHub Actions used by CI/release workflows: checkout v7, setup-node v7, setup-python v7, setup-java v6, setup-go v7, upload-artifact v7 and softprops/action-gh-release v3.
 - Added `npm run audit:dependencies` to CI, Security Gate, tag release and version-triggered release. The command blocks high and critical npm advisories.
 - Increased the timeout only for the slow secure-fix extension-host test from Mocha's 2-second default to 15 seconds, addressing observed macOS runner timeouts without relaxing the rest of the suite.
+- Raised the bounded default language-specific syntax-validation process budget from 10 to 20 seconds (still configurable and capped at 30 seconds). A cold Windows JDK first-launch exceeded 10 seconds during the Java parse-only acceptance test; the Java test itself retains an independent 45-second Mocha ceiling for the two validation processes.
 - Extended release-readiness assertions to verify dependency-audit gates, modern Java/Go validators, and the pinned critical transitive dependency versions.
 
 ## Dependency audit result
