@@ -6,6 +6,12 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Final Security & Release Hardening (Phase 15.1)
+- Refresh vulnerable npm transitive dependencies and enforce an `npm audit` CI gate for high and critical advisories.
+- Keep TypeScript on the supported 6.x line; update Node.js type definitions and compatible ESLint tooling without adopting unsupported TypeScript 7.
+- Upgrade GitHub Actions to supported Node 24 action generations and stabilize the slow cross-platform secure-fix host test.
+- Add explicit release-readiness checks for dependency auditing and current Java/Go validator setup; defer the next VSIX package and tag until development is complete.
+
 ### Supply Chain Security & Dependency Intelligence
 - Extend exact-version OSV SCA parsing to Maven, Gradle, Go and Cargo alongside existing Python/npm formats without executing package managers.
 - Preserve npm and Cargo dependency edges and Go direct/indirect markers; keep Gradle lockfile relationship status explicitly unknown.
