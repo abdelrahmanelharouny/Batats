@@ -8,12 +8,12 @@ Close the assurance gaps found when auditing the five original Phase 16 workstre
 
 ### 1. CycloneDX 1.7 conformance
 
-- Vendor the official CycloneDX 1.7 JSON Schema at \`schemas/cyclonedx/bom-1.7.schema.json\` from the official \`CycloneDX/specification\` repository, tag \`1.7\`, blob \`08d6a3c884614630075dbb841c74397fbd5fc5d2\`.
-- Export the standard \`compositions\` array with an aggregate of \`complete\`, \`incomplete\` or \`unknown\`. The application BOM reference is explicitly the assembly described by the inventory.
+- Vendor the official CycloneDX 1.7 JSON Schema at `schemas/cyclonedx/bom-1.7.schema.json` from the official `CycloneDX/specification` repository, tag `1.7`, blob `08d6a3c884614630075dbb841c74397fbd5fc5d2`.
+- Export the standard `compositions` array with an aggregate of `complete`, `incomplete` or `unknown`. The application BOM reference is explicitly the assembly described by the inventory.
 - Keep the extension-side structural preflight for immediate error handling.
 - Add a separate validator that uses the official Draft-07 schema, validates the schema itself, checks JSON Schema formats, reports bounded actionable errors, and proves rejection of an invalid aggregate.
 - Run the official schema validator in the Linux/Windows/macOS CI matrix, BATATS Security Gate, tag-release workflow and version-triggered publication workflow.
-- Pin the test-only Python validator to \`jsonschema[format]==4.26.0\`; it is not a runtime extension dependency and is not added to \`package.json\` or \`package-lock.json\`.
+- Pin the test-only Python validator to `jsonschema[format]==4.26.0`; it is not a runtime extension dependency and is not added to `package.json` or `package-lock.json`.
 - Exclude the schema from the packaged VSIX because the extension uses the structural preflight at runtime and the vendored schema is a test/acceptance asset.
 
 Schema conformance verifies the document structure. It does not prove that every package manager, dynamic dependency or relationship in a workspace was discovered. BATATS continues to declare graph completeness explicitly.
@@ -55,14 +55,14 @@ A package-wide target version is proposed only when every current vulnerability 
 
 ## Acceptance tests
 
-\`\`\`bash
+```bash
 npm ci
 python -m pip install --disable-pip-version-check "jsonschema[format]==4.26.0"
 npm run compile
 npm run test:supply-chain
 npm run lint
 npm run test:release
-\`\`\`
+```
 
 The mocked Phase 16.6 suite verifies:
 
