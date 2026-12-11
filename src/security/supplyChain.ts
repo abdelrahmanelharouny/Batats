@@ -438,7 +438,7 @@ function parsePnpmLock(content: string, manifestPath: string): SupplyChainGraph 
 			const header = indent === 2 ? packageHeader(line) : undefined;
 			if (header) {
 				currentPackage = { key: header, version: packageKeyParts(header).version, dependencies: [] };
-				(topSection === 'packages' ? packages : snapshots).push(currentPackage);
+				((topSection as string) === 'packages' ? packages : snapshots).push(currentPackage);
 				packageSection = 'none'; sectionIndent = -1;
 				continue;
 			}
