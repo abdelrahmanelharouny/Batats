@@ -31,7 +31,7 @@ import { isInfrastructureFile, scanInfrastructure } from './security/infrastruct
 import { DependencyRecord, queryOsv } from './security/scaScanner';
 import { auditLicenses, buildCycloneDxSbom, createLicenseReport, parseSupplyChainManifest, SupplyChainGraph, validateCycloneDxSbom } from './security/supplyChain';
 import { enrichSupplyChainIntelligence, extractCveIds, SupplyChainIntelligence } from './security/supplyChainIntelligence';
-import { assessDependencyRisk, buildSupplyChainRiskDashboardSummary, buildSupplyChainRiskReport, resolveKevMatchState, RiskReportItem, SupplyChainRiskDashboardSummary } from './security/riskEngine';
+import { assessDependencyRisk, buildSupplyChainRiskDashboardSummary, buildSupplyChainRiskReport, resolveKevMatchState, RiskReportItem } from './security/riskEngine';
 import { buildSafeRemediationPlan, createRemediationPlanReport } from './security/remediationPlanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
 
