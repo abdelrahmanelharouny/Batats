@@ -258,12 +258,14 @@ export async function enrichSupplyChainIntelligence(
       const url = baseUrl + separator + 'cve=' + encodeURIComponent(missing.join(','));
       try {
         const scores = parseEpssResponse(await fetchJson(fetcher, url, options.signal, timeoutMs));
-        for (const score of scores) {
+        const requested = new Set(missing);
+        const acceptedScores = scores.filter((score) => requested.has(score.cve));
+        for (const score of acceptedScores) {
           result.epss[score.cve] = score;
           await writeCache(options.cache, 'batats.sca.intelligence.epss.' + score.cve, score, now);
         }
-        // Count only identifiers for which FIRST returned a validated score.
-        successful += new Set(scores.map((score) => score.cve)).size;
+        // Count only unique requested identifiers for which FIRST returned a validated score.
+        successful += new Set(acceptedScores.map((score) => score.cve)).size;
       } catch (error) {
         result.errors.push('FIRST EPSS batch ' + (Math.floor(offset / MAX_EPSS_BATCH) + 1) + ': ' + (error instanceof Error ? error.message : String(error)));
       }
