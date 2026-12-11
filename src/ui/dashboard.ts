@@ -138,17 +138,21 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 		const item = value as Record<string, unknown>;
 		const statuses = ['available', 'partial', 'unavailable'];
 		if (typeof item.generatedAt !== 'string' || !statuses.includes(String(item.kevStatus))
-			|| !statuses.includes(String(item.epssStatus)) || !Number.isInteger(item.requestedCves)
-			|| !Number.isInteger(item.enrichedCves) || !Number.isInteger(item.truncatedCves)
-			|| !Number.isInteger(item.findingCount) || !item.priorityCounts || typeof item.priorityCounts !== 'object'
+			|| !statuses.includes(String(item.epssStatus))
+			|| typeof item.requestedCves !== 'number' || !Number.isInteger(item.requestedCves) || item.requestedCves < 0
+			|| typeof item.enrichedCves !== 'number' || !Number.isInteger(item.enrichedCves) || item.enrichedCves < 0
+			|| typeof item.truncatedCves !== 'number' || !Number.isInteger(item.truncatedCves) || item.truncatedCves < 0
+			|| typeof item.findingCount !== 'number' || !Number.isInteger(item.findingCount) || item.findingCount < 0
+			|| !item.priorityCounts || typeof item.priorityCounts !== 'object' || Array.isArray(item.priorityCounts)
 			|| !Array.isArray(item.findings)) { return undefined; }
 		const counts = item.priorityCounts as Record<string, unknown>;
-		if (!['P0', 'P1', 'P2', 'P3'].every((priority) => Number.isInteger(counts[priority]) && Number(counts[priority]) >= 0)) { return undefined; }
+		if (!['P0', 'P1', 'P2', 'P3'].every((priority) => typeof counts[priority] === 'number' && Number.isInteger(counts[priority]) && Number(counts[priority]) >= 0)) { return undefined; }
 		const findings = item.findings.filter((finding): finding is Record<string, unknown> => Boolean(finding && typeof finding === 'object' && !Array.isArray(finding)));
 		if (findings.length !== item.findings.length || findings.some((finding) =>
 			typeof finding.name !== 'string' || typeof finding.version !== 'string' || typeof finding.ecosystem !== 'string'
 			|| typeof finding.vulnerabilityId !== 'string' || !['P0', 'P1', 'P2', 'P3'].includes(String(finding.priority))
-			|| typeof finding.score !== 'number' || !Number.isFinite(finding.score)
+			|| typeof finding.score !== 'number' || !Number.isFinite(finding.score) || finding.score < 0 || finding.score > 100
+			|| (finding.epss !== undefined && (typeof finding.epss !== 'number' || !Number.isFinite(finding.epss) || finding.epss < 0 || finding.epss > 1))
 			|| !['yes', 'no', 'unknown'].includes(String(finding.kev))
 			|| !['direct', 'transitive', 'unknown'].includes(String(finding.directness))
 			|| typeof finding.scope !== 'string')) { return undefined; }
