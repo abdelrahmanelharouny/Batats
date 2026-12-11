@@ -320,6 +320,7 @@ export class DashboardViewProvider implements vscode.WebviewViewProvider, vscode
 			} else if (message.action === 'explainFinding') {
 				await vscode.commands.executeCommand('batats.explainFinding', finding);
 			} else if (message.action === 'generateSecureFix') {
+				if (!canGenerateSecureFix('', finding.uri.fsPath, finding.packId, finding.sensitive)) { return; }
 				await vscode.commands.executeCommand('batats.generateSecureFix', finding);
 			} else if (message.action === 'suppressFinding') {
 				const reason = await vscode.window.showInputBox({
