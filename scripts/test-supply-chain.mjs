@@ -85,7 +85,7 @@ assert.equal(packageUrl('crates.io', 'serde', '1.0.193'), 'pkg:cargo/serde@1.0.1
 
 const sbom = buildCycloneDxSbom([npm, pom, go, cargo, gradle], 'demo-workspace');
 assert.equal(sbom.bomFormat, 'CycloneDX');
-assert.equal(sbom.specVersion, '1.5');
+assert.equal(sbom.specVersion, '1.7');
 assert.equal(validateCycloneDxSbom(sbom), true);
 assert.equal(new Set(sbom.components.map((item) => item['bom-ref'])).size, sbom.components.length);
 assert.ok(sbom.dependencies.some((item) => item.ref === sbom.metadata.component['bom-ref'] && item.dependsOn.length > 0));
@@ -99,6 +99,9 @@ const reviewed = parseSupplyChainManifest('/repo/package-lock.json', JSON.string
 }));
 assert.equal(auditLicenses([reviewed])[0].status, 'review');
 assert.equal(validateCycloneDxSbom({ ...sbom, specVersion: '9.9' }), false);
+const danglingSbom = structuredClone(sbom);
+danglingSbom.dependencies[0].dependsOn.push('pkg:npm/missing@1.0.0');
+assert.equal(validateCycloneDxSbom(danglingSbom), false, 'CycloneDX validation must reject unknown dependency references.');
 console.log('BATATS Phase 15 supply-chain checks passed.');
 
 const osvBodies = [];
