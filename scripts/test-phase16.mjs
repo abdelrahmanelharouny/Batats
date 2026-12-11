@@ -282,6 +282,7 @@ assert.ok(unknownSource.reasons.some((item) => item.includes('probability was in
 const report = buildSupplyChainRiskReport([{
   name: 'demo-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-demo',
   severity: 'ERROR', file: 'package-lock.json', assessment: priority, cveIds: [cveA],
+  dependencyPath: ['application', 'parent-package', 'demo-package'],
 }], enriched, 'phase16-workspace', [graph]);
 assert.match(report, /CISA KEV/);
 assert.match(report, /FIRST EPSS/);
