@@ -669,8 +669,11 @@ function finalizeGraph(graph: SupplyChainGraph): SupplyChainGraph {
 			queue.push({ ref: child, path: childPath });
 		}
 	}
+	const directRefs = new Set(graph.edges.filter((edge) => edge.from === graph.rootRef).map((edge) => edge.to));
 	const components = graph.components.map((item) => ({
 		...item,
+		directness: directRefs.has(item.bomRef) ? 'direct' as const
+			: paths.has(item.bomRef) && item.directness === 'unknown' ? 'transitive' as const : item.directness,
 		...(paths.has(item.bomRef) ? { dependencyPath: paths.get(item.bomRef) } : {}),
 	}));
 	const unknown = components.some((item) => item.directness === 'unknown') || components.some((item) => !paths.has(item.bomRef));
