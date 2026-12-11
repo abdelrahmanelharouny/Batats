@@ -17,7 +17,7 @@ import {
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from './fixes/fixService';
-import { resolveFixLanguage } from './fixes/languageAdapters';
+import { canGenerateSecureFix, resolveFixLanguage } from './fixes/languageAdapters';
 import { createReport, createHtmlReport, exportReport } from './reports/reportService';
 import { createSarifLog } from './reports/sarifService';
 import { SecurityBaselineStore } from './reports/baselineService';
