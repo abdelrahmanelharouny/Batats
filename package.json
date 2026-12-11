@@ -374,7 +374,7 @@
         },
         "batats.fixValidationTimeoutMs": {
           "type": "integer",
-          "default": 10000,
+          "default": 20000,
           "minimum": 1000,
           "maximum": 30000,
           "description": "Maximum time in milliseconds allowed for language-specific AI fix syntax validation."
