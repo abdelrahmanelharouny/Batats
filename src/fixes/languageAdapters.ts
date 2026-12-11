@@ -35,7 +35,7 @@ export interface PythonSyntaxResult {
 	message?: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT_CHARACTERS = 8_000;
 const MAX_VALIDATION_SOURCE_BYTES = 2 * 1024 * 1024;
 
