@@ -30,6 +30,14 @@ export interface SemgrepFinding {
 	maskedValue?: string;
 	technology?: string;
 	references?: string[];
+	vulnerabilityId?: string;
+	vulnerabilityAliases?: string[];
+	fixedVersion?: string;
+	fixedVersions?: string[];
+	supplyChainDependency?: {
+		name: string; version: string; ecosystem: string; manifestPath: string;
+		directness: 'direct' | 'transitive' | 'unknown'; dependencyPath?: string[]; scope?: string;
+	};
 	analysisMode?: 'pattern' | 'taint';
 	dataflowTraceStatus?: 'available' | 'not-emitted';
 	sourceType?: string;
