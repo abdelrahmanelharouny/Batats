@@ -45,7 +45,7 @@ export function buildSafeRemediationPlan(candidates: readonly RemediationCandida
     const fixedVersions = [...new Set(rawFixes.filter(isExactVersion))].sort();
     const invalidFixes = rawFixes.some((value) => !isExactVersion(value));
     const vulnerabilityIds = [...new Set(values.map((item) => item.vulnerabilityId))];
-    const missingFixes = vulnerabilityIds.some((id) => !values.some((item) => item.vulnerabilityId === id && item.fixedVersion));
+    const missingFixes = vulnerabilityIds.some((id) => values.filter((item) => item.vulnerabilityId === id).some((item) => !item.fixedVersion));
     const perVulnerabilityConflicts = vulnerabilityIds.some((id) => {
       const candidates = values.filter((item) => item.vulnerabilityId === id).map((item) => item.fixedVersion).filter((value): value is string => Boolean(value));
       return new Set(candidates.filter(isExactVersion)).size > 1 || candidates.some((value) => !isExactVersion(value));
