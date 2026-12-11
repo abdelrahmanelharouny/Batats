@@ -304,7 +304,7 @@ assert.equal(remediationPlan.find((item) => item.name === 'conflict-package')?.s
 assert.equal(remediationPlan.find((item) => item.name === 'conflict-package')?.targetVersion, undefined);
 const remediationReport = createRemediationPlanReport(remediationPlan, 'phase16-workspace');
 assert.match(remediationReport, /Review plan only/);
-assert.match(remediationReport, /No package manager or project script is executed/);
+assert.match(remediationReport, /does not edit dependency files, run package managers, execute project scripts or apply updates/i);
 assert.match(remediationReport, /No single verified target version/);
 
 const licenseItems = auditLicenses([graph]);
