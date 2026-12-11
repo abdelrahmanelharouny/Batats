@@ -133,9 +133,9 @@ CI validates all 40 shipped Semgrep rules and their severity, CWE, confidence, r
 
 Phase 13 hardens workspace coverage, scan completeness, pack freshness, AI fix validation, infrastructure rule accuracy, OSV request reliability and report version metadata. See [Phase 13 acceptance](docs/PHASE_13_ACCEPTANCE.md) and [Security Policy](SECURITY.md).
 
-## BATATS V2.0.0 release
+## BATATS V2.1.0 release
 
-The V2.0.0 release combines four-language SAST, Secret Detection, opt-in exact-version SCA, infrastructure checks, Copilot Agent tools, the multi-language AI fix lifecycle, local reporting and the GitHub Security Gate. Read [the V2.0.0 release notes](docs/RELEASE_V2.0.0.md) and [V2 acceptance boundaries](docs/V2_ACCEPTANCE.md). Install the published VSIX from [GitHub Releases](https://github.com/abdelrahmanelharouny/Batats/releases/latest).
+BATATS V2.1.0 builds on the V2.0.0 multi-language security workbench with stricter supply-chain evidence freshness, safer secure-fix eligibility, a more coherent VS Code Dashboard, corrected scan-history handling, and a complete extension user guide. It retains the four-language SAST packs, Secret Detection, Infrastructure Security, OSV-based SCA, Copilot Agent tools, the AI fix lifecycle, CycloneDX 1.7, local reporting and the GitHub Security Gate. Read [the V2.1.0 release notes](docs/RELEASE_V2.1.0.md), [the V2.0.0 release notes](docs/RELEASE_V2.0.0.md), and [V2 acceptance boundaries](docs/V2_ACCEPTANCE.md). Install the published VSIX from [GitHub Releases](https://github.com/abdelrahmanelharouny/Batats/releases/latest).
 
 
 ## Phase 16 — Risk-based supply-chain intelligence
