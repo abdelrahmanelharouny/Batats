@@ -1368,6 +1368,10 @@ const scanEnabledSecurityPacks = async (): Promise<void> => {
 				return;
 			}
 			const document = await vscode.workspace.openTextDocument(finding.uri);
+			if (!canGenerateSecureFix(document.languageId, document.fileName, finding.packId, finding.sensitive)) {
+				void vscode.window.showErrorMessage('BATATS: Secure fixes are available only for non-sensitive findings from a matching supported source-language pack.');
+				return;
+			}
 			const language = resolveFixLanguage(document.languageId, document.fileName);
 			if (!language) {
 				void vscode.window.showErrorMessage('BATATS: No language-specific AI fix validator is registered for this file type.');
