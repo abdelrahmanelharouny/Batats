@@ -30,7 +30,7 @@ import { scanSecrets } from './security/secretsScanner';
 import { isInfrastructureFile, scanInfrastructure } from './security/infrastructureScanner';
 import { DependencyRecord, queryOsv } from './security/scaScanner';
 import { auditLicenses, buildCycloneDxSbom, createLicenseReport, parseSupplyChainManifest, SupplyChainGraph, validateCycloneDxSbom } from './security/supplyChain';
-import { enrichSupplyChainIntelligence, extractCveIds } from './security/supplyChainIntelligence';
+import { enrichSupplyChainIntelligence, extractCveIds, SupplyChainIntelligence } from './security/supplyChainIntelligence';
 import { assessDependencyRisk, buildSupplyChainRiskReport, RiskReportItem } from './security/riskEngine';
 import { buildSafeRemediationPlan, createRemediationPlanReport } from './security/remediationPlanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
@@ -430,8 +430,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			manifests.set(uri.toString(), { uri, dependencies: parseSupplyChainManifest(uri.fsPath, source).components });
 		}
 		const dependencies = [...manifests.values()].flatMap((item) => item.dependencies);
-		if (dependencies.length > 500) {
-			void vscode.window.showErrorMessage('BATATS: SCA found more than 500 exact-pinned dependencies. Split the workspace or narrow the manifests.');
+		const maxDependencies = vscode.workspace.getConfiguration('batats.securityPacks.sca').get<number>('maxDependencies', 5000);
+		if (dependencies.length > maxDependencies) {
+			void vscode.window.showErrorMessage('BATATS: SCA found ' + dependencies.length + ' exact-pinned dependencies, above the configured limit of ' + maxDependencies + '. Increase the bounded SCA limit or split the workspace.');
 			return;
 		}
 		if (dependencies.length === 0) {
@@ -528,7 +529,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			'Enrich CVE Intelligence',
 		);
 		if (accepted !== 'Enrich CVE Intelligence') { return; }
-		let intelligence;
+		let intelligence: SupplyChainIntelligence | undefined;
 		await vscode.window.withProgress(
 			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Enriching supply-chain risk intelligence…', cancellable: true },
 			async (progress, token) => {
@@ -538,8 +539,15 @@ export function activate(context: vscode.ExtensionContext): void {
 					const configuration = vscode.workspace.getConfiguration('batats.securityPacks.sca');
 					const timeoutMs = configuration.get<number>('intelligenceRequestTimeoutMs', 12000);
 					const maxCves = configuration.get<number>('intelligenceMaxCves', 500);
+					const cacheTtlMs = configuration.get<number>('intelligenceCacheTtlMs', 43200000);
 					progress.report({ message: 'Querying CISA KEV and FIRST EPSS using CVE identifiers only.' });
-					intelligence = await enrichSupplyChainIntelligence(cveIds, { signal: controller.signal, requestTimeoutMs: timeoutMs, maxCves });
+					intelligence = await enrichSupplyChainIntelligence(cveIds, {
+						signal: controller.signal, requestTimeoutMs: timeoutMs, maxCves, cacheTtlMs,
+						cache: {
+							get: async (key) => context.globalState.get(key),
+							set: async (key, value) => { await context.globalState.update(key, value); },
+						},
+					});
 				} finally {
 					cancellation.dispose();
 				}
@@ -575,7 +583,8 @@ export function activate(context: vscode.ExtensionContext): void {
 				references: finding.references ?? [],
 			};
 		});
-		const report = buildSupplyChainRiskReport(reportItems, intelligence, workspace.name);
+		const graphs = await collectSupplyChainGraphs();
+		const report = buildSupplyChainRiskReport(reportItems, intelligence, workspace.name, graphs);
 		const document = await vscode.workspace.openTextDocument({ content: report, language: 'markdown' });
 		await vscode.window.showTextDocument(document, { preview: true });
 	};
