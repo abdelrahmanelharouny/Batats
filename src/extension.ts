@@ -387,7 +387,8 @@ export function activate(context: vscode.ExtensionContext): void {
 			|| fileName === 'pnpm-lock.yaml'
 			|| fileName === 'yarn.lock'
 			|| fileName === 'packages.lock.json'
-			|| fileName === 'composer.lock';
+			|| fileName === 'composer.lock'
+			|| fileName.endsWith('.gradle');
 	};
 
 	const dependencyManifestPatterns = [
