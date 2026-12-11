@@ -12,6 +12,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Show secure-fix actions only for non-sensitive findings from supported source-language packs; align the Dashboard, Quick Fix, CodeLens and Findings tree context menu.
 - Refresh the Dashboard with language-neutral scan labels, grouped supply-chain and reporting actions, plus direct SBOM export and license review.
 - Reject whitespace-only AI model identifiers and API keys, and remove retired AI settings that were exposed but never used by the provider implementation.
+- Fix Clear Security History so it clears the Findings Store's actual recent-scan timeline and last-scan summary without deleting findings.
 - Add a complete extension user guide covering installation, every scanner pack, consent and data flows, AI/Copilot, supply-chain intelligence, SBOM, reports, settings and troubleshooting.
 - Correct README and VS Code experience documentation, including the current CycloneDX 1.7 output and the distinction between CISA KEV catalog download and FIRST EPSS CVE queries.
 
