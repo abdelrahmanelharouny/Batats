@@ -34,6 +34,7 @@ import { enrichSupplyChainIntelligence, extractCveIds, SupplyChainIntelligence }
 import { assessDependencyRisk, buildSupplyChainRiskDashboardSummary, buildSupplyChainRiskReport, resolveKevMatchState, RiskReportItem } from './security/riskEngine';
 import { buildSafeRemediationPlan, createRemediationPlanReport } from './security/remediationPlanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
+import { fingerprintDependencyManifestSnapshot, isDependencyManifestSnapshotCurrent } from './security/manifestSnapshot';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const diagnostics = vscode.languages.createDiagnosticCollection('batats');
@@ -395,6 +396,48 @@ export function activate(context: vscode.ExtensionContext): void {
 		'**/build.gradle.kts', '**/*.gradle', '**/gradle.lockfile', '**/gradle/libs.versions.toml',
 		'**/go.mod', '**/Cargo.lock', '**/pnpm-lock.yaml', '**/yarn.lock', '**/packages.lock.json', '**/composer.lock',
 	];
+
+	// In-memory evidence binding: risk reports and remediation plans must match the exact manifests last queried.
+	let lastSuccessfulScaManifestFingerprint: string | undefined;
+
+	const currentDependencyManifestFingerprint = async (): Promise<string> => {
+		const files = await findPackFiles(dependencyManifestPatterns);
+		const snapshots: Array<{ path: string; content: Uint8Array }> = [];
+		for (const uri of files) {
+			const stat = await vscode.workspace.fs.stat(uri);
+			if (stat.size > 2 * 1024 * 1024) {
+				throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false));
+			}
+			const bytes = await vscode.workspace.fs.readFile(uri);
+			if (bytes.length > 2 * 1024 * 1024) {
+				throw new Error('SCA manifest changed while it was being read: ' + vscode.workspace.asRelativePath(uri, false));
+			}
+			if (bytes.includes(0)) {
+				throw new Error('Binary dependency manifest refused: ' + vscode.workspace.asRelativePath(uri, false));
+			}
+			snapshots.push({ path: uri.fsPath, content: bytes });
+		}
+		return fingerprintDependencyManifestSnapshot(snapshots);
+	};
+
+	const ensureScaEvidenceIsCurrent = async (): Promise<boolean> => {
+		if (!(await ensureSavedSecurityDocuments())) { return false; }
+		if (!lastSuccessfulScaManifestFingerprint) {
+			void vscode.window.showWarningMessage('BATATS: No successful OSV scan is bound to the current manifest set. Run Scan Dependency Vulnerabilities (OSV) first.');
+			return false;
+		}
+		try {
+			const current = await currentDependencyManifestFingerprint();
+			if (!isDependencyManifestSnapshotCurrent(lastSuccessfulScaManifestFingerprint, current)) {
+				void vscode.window.showWarningMessage('BATATS: Dependency manifests differ from the last successful OSV scan. Re-run Scan Dependency Vulnerabilities (OSV) and approve a fresh OSV query before reviewing risk or planning fixes.');
+				return false;
+			}
+			return true;
+		} catch (error) {
+			void vscode.window.showErrorMessage('BATATS: Could not verify the dependency-manifest snapshot. ' + message(error));
+			return false;
+		}
+	};
 	const collectSupplyChainGraphs = async (): Promise<SupplyChainGraph[]> => {
 		const files = await findPackFiles(dependencyManifestPatterns);
 		const graphs: SupplyChainGraph[] = [];
@@ -422,13 +465,19 @@ export function activate(context: vscode.ExtensionContext): void {
 		const files = await findPackFiles(dependencyManifestPatterns);
 		const manifestRevisions = new Map<string, number | undefined>();
 		const manifests = new Map<string, { uri: vscode.Uri; dependencies: DependencyRecord[] }>();
+		const manifestSnapshots: Array<{ path: string; content: Uint8Array }> = [];
 		for (const uri of files) {
 			manifestRevisions.set(uri.toString(), store.changeRevision(uri));
+			const stat = await vscode.workspace.fs.stat(uri);
+			if (stat.size > 2 * 1024 * 1024) { throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false)); }
 			const bytes = await vscode.workspace.fs.readFile(uri);
-			if (bytes.length > 2 * 1024 * 1024) { throw new Error('SCA manifest exceeds 2 MB: ' + vscode.workspace.asRelativePath(uri, false)); }
+			if (bytes.length > 2 * 1024 * 1024) { throw new Error('SCA manifest changed while it was being read: ' + vscode.workspace.asRelativePath(uri, false)); }
+			if (bytes.includes(0)) { throw new Error('Binary dependency manifest refused: ' + vscode.workspace.asRelativePath(uri, false)); }
+			manifestSnapshots.push({ path: uri.fsPath, content: bytes });
 			const source = Buffer.from(bytes).toString('utf8');
 			manifests.set(uri.toString(), { uri, dependencies: parseSupplyChainManifest(uri.fsPath, source).components });
 		}
+		const manifestFingerprint = fingerprintDependencyManifestSnapshot(manifestSnapshots);
 		const dependencies = [...manifests.values()].flatMap((item) => item.dependencies);
 		const maxDependencies = vscode.workspace.getConfiguration('batats.securityPacks.sca').get<number>('maxDependencies', 5000);
 		if (dependencies.length > maxDependencies) {
@@ -439,8 +488,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			const token = store.beginScan('workspace', files.length, 'sca');
 			const entries = new Map<string, { uri: vscode.Uri; findings: SemgrepFinding[] }>();
 			for (const uri of files) { entries.set(uri.toString(), { uri, findings: [] }); }
-			store.replacePackResults('sca', entries, token);
+			if (!store.replacePackResults('sca', entries, token)) { return; }
 			store.completeScan(token);
+			lastSuccessfulScaManifestFingerprint = manifestFingerprint;
 			for (const uri of files) {
 				const revision = manifestRevisions.get(uri.toString());
 				if (revision !== undefined) { store.clearChanged(uri, revision); }
@@ -479,6 +529,7 @@ export function activate(context: vscode.ExtensionContext): void {
 						entries.set(manifest.uri.toString(), { uri: manifest.uri, findings: byManifest.get(manifest.uri.toString()) ?? [] });
 					}
 					if (!store.replacePackResults('sca', entries, token)) { return; }
+					lastSuccessfulScaManifestFingerprint = manifestFingerprint;
 					await refreshPackDiagnostics([...previousUris, ...files]);
 					for (const uri of files) {
 						const revision = manifestRevisions.get(uri.toString());
@@ -508,6 +559,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const reviewSupplyChainRisks = async (): Promise<void> => {
 		const workspace = vscode.workspace.workspaceFolders?.[0];
 		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before reviewing supply-chain risk intelligence.'); return; }
+		if (!(await ensureScaEvidenceIsCurrent())) { return; }
 		const findings = store.rawAll().filter((finding) => finding.packId === 'sca' && finding.supplyChainDependency);
 		if (findings.length === 0) {
 			void vscode.window.showInformationMessage('BATATS: No current SCA findings with structured dependency evidence. Run Scan Dependency Vulnerabilities (OSV) first.');
@@ -529,6 +581,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			'Enrich CVE Intelligence',
 		);
 		if (accepted !== 'Enrich CVE Intelligence') { return; }
+		if (!(await ensureScaEvidenceIsCurrent())) { return; }
 		let intelligence: SupplyChainIntelligence | undefined;
 		await vscode.window.withProgress(
 			{ location: vscode.ProgressLocation.Notification, title: 'BATATS: Enriching supply-chain risk intelligence…', cancellable: true },
@@ -602,6 +655,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const planDependencyRemediation = async (): Promise<void> => {
 		const workspace = vscode.workspace.workspaceFolders?.[0];
 		if (!workspace) { void vscode.window.showWarningMessage('BATATS: Open a workspace before planning dependency remediation.'); return; }
+		if (!(await ensureScaEvidenceIsCurrent())) { return; }
 		const findings = store.rawAll().filter((finding) => finding.packId === 'sca' && finding.supplyChainDependency);
 		const candidates = findings.flatMap((finding) => {
 			const dependency = finding.supplyChainDependency!;
