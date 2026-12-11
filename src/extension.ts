@@ -31,7 +31,7 @@ import { isInfrastructureFile, scanInfrastructure } from './security/infrastruct
 import { DependencyRecord, queryOsv } from './security/scaScanner';
 import { auditLicenses, buildCycloneDxSbom, createLicenseReport, parseSupplyChainManifest, SupplyChainGraph, validateCycloneDxSbom } from './security/supplyChain';
 import { enrichSupplyChainIntelligence, extractCveIds, SupplyChainIntelligence } from './security/supplyChainIntelligence';
-import { assessDependencyRisk, buildSupplyChainRiskReport, RiskReportItem } from './security/riskEngine';
+import { assessDependencyRisk, buildSupplyChainRiskDashboardSummary, buildSupplyChainRiskReport, resolveKevMatchState, RiskReportItem, SupplyChainRiskDashboardSummary } from './security/riskEngine';
 import { buildSafeRemediationPlan, createRemediationPlanReport } from './security/remediationPlanner';
 import { assertCompleteFileEnumeration, searchLimitWithSentinel } from './scanner/fileEnumeration';
 
@@ -560,8 +560,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			const cveIds = extractCveIds([finding.vulnerabilityId ?? '', ...(finding.vulnerabilityAliases ?? []), ...(finding.references ?? [])]);
 			const kevMatches = cveIds.map((id) => enrichedIntelligence.kev[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
 			const kevEntry = kevMatches.sort((a, b) => (a.dateAdded ?? '').localeCompare(b.dateAdded ?? ''))[0];
-			const kev = cveIds.length === 0 || enrichedIntelligence.kevStatus !== 'available' ? 'unknown'
-				: kevEntry ? 'yes' : 'no';
+			const kev = resolveKevMatchState(cveIds, enrichedIntelligence);
 			const epss = cveIds.map((id) => enrichedIntelligence.epss[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
 				.sort((a, b) => b.epss - a.epss)[0];
 			const assessment = assessDependencyRisk({
@@ -593,6 +592,8 @@ export function activate(context: vscode.ExtensionContext): void {
 			};
 		});
 		const graphs = await collectSupplyChainGraphs();
+		const dashboardSummary = buildSupplyChainRiskDashboardSummary(reportItems, enrichedIntelligence);
+		await dashboard.updateSupplyChainRiskIntelligence(dashboardSummary);
 		const report = buildSupplyChainRiskReport(reportItems, enrichedIntelligence, workspace.name, graphs);
 		const document = await vscode.workspace.openTextDocument({ content: report, language: 'markdown' });
 		await vscode.window.showTextDocument(document, { preview: true });
