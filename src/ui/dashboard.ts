@@ -444,7 +444,7 @@ function renderOverview() {
       + ' · ' + esc(item.directness) + (item.fixedVersion ? ' · fix ' + esc(item.fixedVersion) : '') + '</div>').join('');
     return '<div class="scan-info">Last reviewed: ' + esc(new Date(risk.generatedAt).toLocaleString())
       + '<br>CISA KEV: ' + esc(risk.kevStatus) + (risk.kevDateReleased ? ' · catalog ' + esc(risk.kevDateReleased) : '')
-      + '<br>FIRST EPSS: ' + esc(risk.epssStatus)
+      + '<br>FIRST EPSS: ' + esc(risk.epssStatus) + (risk.epssLatestDate ? ' · latest score ' + esc(risk.epssLatestDate) : '')
       + '<br>CVE identifiers: ' + risk.requestedCves + ' requested · ' + risk.enrichedCves + ' enriched · ' + risk.truncatedCves + ' truncated'
       + '</div><div class="metrics" style="margin-top:7px">'
       + '<div class="metric"><strong>' + risk.priorityCounts.P0 + '</strong><span>P0 · Critical</span></div>'
