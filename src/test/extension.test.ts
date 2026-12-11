@@ -375,6 +375,32 @@ suite('BATATS Automated Test Suite', () => {
 		}
 	});
 
+	test('clears recent scan history without deleting security findings', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-history-clear', 'app.py'));
+		try {
+			const token = store.beginScan('file', 1);
+			store.replaceFile(uri, [{
+				ruleId: 'batats.python.sql-injection',
+				message: 'A retained finding.',
+				severity: 'ERROR',
+				start: { line: 3, column: 1 },
+				end: { line: 3, column: 20 },
+				cwe: 'CWE-89',
+			}], token);
+			store.completeScan(token);
+			assert.strictEqual(store.recentScans.length, 1);
+			assert.ok(store.lastScan);
+			assert.strictEqual(store.rawAll().length, 1);
+			store.clearScanHistory();
+			assert.strictEqual(store.recentScans.length, 0);
+			assert.strictEqual(store.lastScan, undefined);
+			assert.strictEqual(store.rawAll().length, 1);
+		} finally {
+			store.dispose();
+		}
+	});
+
 	test('updates only the selected folder and preserves findings from other workspace roots', () => {
 		const store = new FindingsStore();
 		const rootA = vscode.Uri.file(path.join(os.tmpdir(), 'batats-scope-a'));
