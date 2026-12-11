@@ -217,12 +217,12 @@ BATATS does not send source files or manifest contents to OSV. If the scan is ca
 
 After a successful OSV scan, run **BATATS: Review Supply-Chain Risk Intelligence**.
 
-The confirmation dialog explains that BATATS sends only CVE identifiers to:
+The confirmation dialog explains the two distinct requests:
 
-- CISA Known Exploited Vulnerabilities (KEV) catalog
-- FIRST Exploit Prediction Scoring System (EPSS)
+- BATATS downloads the public CISA Known Exploited Vulnerabilities (KEV) catalog and matches the project's CVE identifiers locally. No project-specific CVE identifiers are sent to CISA.
+- BATATS queries the FIRST Exploit Prediction Scoring System (EPSS) API using the CVE identifiers found in the current OSV findings.
 
-No source code, package coordinates, manifest contents, workspace paths or API keys are included in those enrichment requests.
+No source code, package coordinates, manifest contents, workspace paths or API keys are included in either request.
 
 The review adds source status, dates, EPSS scores, KEV matches and a deterministic BATATS priority (P0–P3) to a risk report and the Dashboard. A missing result from a partial/unavailable source remains **unknown**, not a confirmed negative.
 
@@ -468,7 +468,8 @@ Invalid or excessive limits are clamped or rejected by the scanner where applica
 | Infrastructure Security | Local | No network request from the BATATS scanner |
 | SBOM export and license review | Local | No network request |
 | SCA | OSV API, only after confirmation | Package name, ecosystem and exact version |
-| KEV / EPSS enrichment | CISA and FIRST, only after confirmation | CVE identifiers only |
+| CISA KEV | Downloads the public catalog after confirmation | No project-specific identifiers are sent |
+| FIRST EPSS | Queries the service after confirmation | CVE identifiers only |
 | In-extension AI explanation / fix | Selected Groq or OpenRouter provider, only after confirmation | Finding metadata and bounded source context after local secret checks and best-effort redaction |
 | Copilot source-context tool | Copilot model after explicit tool confirmation | Bounded, revalidated and redacted source excerpt |
 | Baseline / historical reports | Local workspace state or files | No automatic upload by BATATS |
