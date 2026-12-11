@@ -52,6 +52,7 @@ export class FindingsStore implements vscode.Disposable {
 	clearScanHistory(): void {
 		this._lastScan = undefined;
 		this._recentScans = [];
+		this._lastDelta = { added: 0, resolved: 0 };
 		this.emitter.fire();
 	}
 
