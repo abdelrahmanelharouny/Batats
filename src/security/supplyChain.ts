@@ -460,7 +460,7 @@ function parseYarnLock(content: string, manifestPath: string): SupplyChainGraph 
 			const dependency = /^['"]?([^:'"]+)['"]?:\s*['"]?([^'"\s]+)['"]?$/.exec(trimmed);
 			if (dependency) {
 				const exact = exactVersion(dependency[2]) ? dependency[2] : undefined;
-				pending.push({ name: dependency[1], version: exact });
+				current.dependencies.push({ name: dependency[1], version: exact });
 			}
 		}
 	}
@@ -473,17 +473,15 @@ function parseYarnLock(content: string, manifestPath: string): SupplyChainGraph 
 		components.push(value);
 	}
 	// Resolve package-to-package edges only when one installed version is unambiguous.
-	const resolvedPending: Array<{ owner?: string; name: string; version?: string }> = [];
-	let pendingIndex = 0;
 	for (const block of blocks) {
 		if (!block.version || !exactVersion(block.version)) { continue; }
 		const name = block.selectors.map((selector) => packageKeyParts(selector)).find((item) => item.name)?.name;
 		const owner = components.find((item) => item.name === name && item.version === block.version)?.bomRef;
-		// The parser records dependency lines in order; links are accepted only to unique installed versions.
-		void owner;
+		for (const dependency of block.dependencies) {
+			pending.push({ owner, name: dependency.name, version: dependency.version });
+		}
 	}
-	// A missing owner is deliberately preferred over manufacturing edges from unscoped selector data.
-	const graph = resolvePackageEdges(rootRef, components, resolvedPending);
+	const graph = resolvePackageEdges(rootRef, components, pending);
 	graph.manifestPath = manifestPath;
 	graph.limitations = ['Yarn selectors, peer contexts and root declarations require package.json resolution; directness and dependency edges are conservative and may remain unknown.'];
 	return graph;
