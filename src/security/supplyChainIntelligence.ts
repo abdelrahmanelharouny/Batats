@@ -252,7 +252,7 @@ export async function enrichSupplyChainIntelligence(
       for (const entry of cached) { if (entry) { result.epss[entry.cve] = entry; } }
       successful += cached.filter(Boolean).length;
       const missing = batch.filter((cve, index) => !cached[index]);
-      if (missing.length === 0) { successful += batch.length; continue; }
+      if (missing.length === 0) { continue; }
       const baseUrl = options.epssUrl ?? DEFAULT_EPSS_URL;
       const separator = baseUrl.includes('?') ? '&' : '?';
       const url = baseUrl + separator + 'cve=' + encodeURIComponent(missing.join(','));
