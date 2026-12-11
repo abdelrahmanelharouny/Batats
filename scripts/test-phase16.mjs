@@ -251,7 +251,7 @@ const graph = parseSupplyChainManifest('/repo/package-lock.json', JSON.stringify
   packages: {
     '': { name: 'demo-app', dependencies: { express: '^4.18.2' } },
     'node_modules/express': { version: '4.18.2', license: 'MIT', dependencies: { 'body-parser': '1.20.2' } },
-    'node_modules/body-parser': { version: '1.20.2', license: 'MIT' },
+    'node_modules/body-parser': { version: '1.20.2' },
   },
 }));
 assert.equal(graph.components.find((item) => item.name === 'body-parser')?.directness, 'transitive');
