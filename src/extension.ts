@@ -554,14 +554,15 @@ export function activate(context: vscode.ExtensionContext): void {
 			},
 		);
 		if (!intelligence) { return; }
+		const enrichedIntelligence = intelligence;
 		const reportItems: RiskReportItem[] = findings.map((finding) => {
 			const dependency = finding.supplyChainDependency!;
 			const cveIds = extractCveIds([finding.vulnerabilityId ?? '', ...(finding.vulnerabilityAliases ?? []), ...(finding.references ?? [])]);
-			const kevMatches = cveIds.map((id) => intelligence.kev[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+			const kevMatches = cveIds.map((id) => enrichedIntelligence.kev[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
 			const kevEntry = kevMatches.sort((a, b) => (a.dateAdded ?? '').localeCompare(b.dateAdded ?? ''))[0];
-			const kev = cveIds.length === 0 || intelligence.kevStatus !== 'available' ? 'unknown'
+			const kev = cveIds.length === 0 || enrichedIntelligence.kevStatus !== 'available' ? 'unknown'
 				: kevEntry ? 'yes' : 'no';
-			const epss = cveIds.map((id) => intelligence.epss[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+			const epss = cveIds.map((id) => enrichedIntelligence.epss[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
 				.sort((a, b) => b.epss - a.epss)[0];
 			const assessment = assessDependencyRisk({
 				severity: finding.severity,
@@ -592,7 +593,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			};
 		});
 		const graphs = await collectSupplyChainGraphs();
-		const report = buildSupplyChainRiskReport(reportItems, intelligence, workspace.name, graphs);
+		const report = buildSupplyChainRiskReport(reportItems, enrichedIntelligence, workspace.name, graphs);
 		const document = await vscode.workspace.openTextDocument({ content: report, language: 'markdown' });
 		await vscode.window.showTextDocument(document, { preview: true });
 	};
