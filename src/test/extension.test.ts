@@ -1638,7 +1638,7 @@ suite('Phase 6 — Independent Security Packs', () => {
 				id: 'GHSA-1234-5678-90ab',
 				summary: 'A synthetic affected dependency version.',
 				database_specific: { severity: 'HIGH', cwe_ids: ['CWE-400'] },
-				affected: [{ ranges: [{ events: [{ introduced: '0' }, { fixed: '2.32.0' }] }] }],
+				affected: [{ package: { name: 'requests', ecosystem: 'PyPI' }, ranges: [{ events: [{ introduced: '0' }, { fixed: '2.32.0' }] }] }],
 				references: [{ url: 'https://osv.dev/vulnerability/GHSA-1234-5678-90ab' }],
 			});
 		};
