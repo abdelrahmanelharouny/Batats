@@ -29,7 +29,7 @@ import {
 	verifyPostFixFindings,
 } from '../fixes/fixService';
 import { canGenerateSecureFix, resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
-import { fingerprintDependencyManifestSnapshot, isDependencyManifestSnapshotCurrent } from '../security/manifestSnapshot';
+import { fingerprintDependencyManifestSnapshot, isDependencyManifestPath, isDependencyManifestSnapshotCurrent } from '../security/manifestSnapshot';
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
 import { getSemgrepVersion, isSemgrepVersionAtLeast, parseSemgrepJson, parseSemgrepVersion, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError, TESTED_SEMGREP_BASELINE } from '../scanner/semgrepScanner';
@@ -1859,6 +1859,14 @@ suite('Pre-release hardening — Fix eligibility and SCA freshness', () => {
 		assert.strictEqual(isDependencyManifestSnapshotCurrent(original, fingerprintDependencyManifestSnapshot([
 			{ ...first[0], path: '/repo/renamed-package-lock.json' }, first[1],
 		])), false);
+	});
+
+	test('recognizes every supported Gradle dependency script for changed-file SCA invalidation', () => {
+		assert.strictEqual(isDependencyManifestPath('/repo/build.gradle'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/services/api.gradle'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/build.gradle.kts'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/gradle/libs.versions.toml'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/src/app.ts'), false);
 	});
 });
 
