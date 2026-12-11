@@ -83,6 +83,14 @@ jobs:
       - name: Block high and critical dependency advisories
         run: npm run audit:dependencies
 
+      - name: Set up Python for CycloneDX schema validation and Semgrep
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install official CycloneDX schema validator
+        run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
+
       - name: Compile
         run: npm run compile
 
@@ -92,10 +100,6 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Set up Python for Semgrep
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
 
       - name: Set up Java JDK for parse-only Java validation
         uses: actions/setup-java@v6
