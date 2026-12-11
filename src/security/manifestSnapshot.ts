@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { createHash } from 'crypto';
 
 export interface DependencyManifestContent {
@@ -24,4 +25,19 @@ export function fingerprintDependencyManifestSnapshot(
 /** A missing baseline is never considered current, including an empty-manifest workspace. */
 export function isDependencyManifestSnapshotCurrent(expected: string | undefined, actual: string): boolean {
 	return typeof expected === 'string' && /^[a-f0-9]{64}$/.test(expected) && expected === actual;
+}
+
+const DEPENDENCY_MANIFEST_NAMES = new Set([
+	'requirements.txt', 'package-lock.json', 'npm-shrinkwrap.json', 'pipfile.lock',
+	'poetry.lock', 'uv.lock', 'pom.xml', 'build.gradle', 'build.gradle.kts',
+	'gradle.lockfile', 'libs.versions.toml', 'go.mod', 'cargo.lock',
+	'pnpm-lock.yaml', 'yarn.lock', 'packages.lock.json', 'composer.lock',
+]);
+
+/** Keeps changed-file SCA invalidation aligned with the manifest files BATATS actually parses. */
+export function isDependencyManifestPath(filePath: string): boolean {
+	const fileName = path.basename(filePath).toLowerCase();
+	return DEPENDENCY_MANIFEST_NAMES.has(fileName)
+		|| fileName.endsWith('.requirements.txt')
+		|| fileName.endsWith('.gradle');
 }
