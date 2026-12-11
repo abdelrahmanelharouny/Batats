@@ -374,58 +374,138 @@ function resolvePackageEdges(
 /** Parses common pnpm lockfile layouts without executing pnpm or evaluating YAML. */
 function parsePnpmLock(content: string, manifestPath: string): SupplyChainGraph {
 	const rootRef = rootReference(manifestPath);
-	const lines = content.split(/\r?\n/);
-	const rawPackages: Array<{ key: string; version?: string; dependencies: Array<{ name: string; version?: string }> }> = [];
-	const pending: Array<{ owner?: string; name: string; version?: string }> = [];
-	let current: typeof rawPackages[number] | undefined;
-	let section: 'none' | 'dependencies' | 'optionalDependencies' = 'none';
+	type PackageBlock = { key: string; version?: string; dependencies: Array<{ name: string; version?: string }> };
+	const packages: PackageBlock[] = [];
+	const snapshots: PackageBlock[] = [];
+	const rootDependencies: Array<{ name: string; version?: string; scope: string }> = [];
+	let topSection: 'none' | 'importers' | 'packages' | 'snapshots' = 'none';
+	let importerSection: 'none' | 'dependencies' | 'devDependencies' | 'optionalDependencies' = 'none';
+	let packageSection: 'none' | 'dependencies' | 'optionalDependencies' = 'none';
+	let currentImporterPackage: { name: string; scope: string; version?: string } | undefined;
+	let currentPackage: PackageBlock | undefined;
 	let sectionIndent = -1;
-	for (const line of lines) {
-		const indent = line.length - line.trimStart().length;
-		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith('#')) { continue; }
-		if (indent <= 2 && /^(?:importers|packages|snapshots):\s*$/.test(trimmed)) {
-			current = undefined; section = 'none'; sectionIndent = -1; continue;
-		}
-		if (indent >= 2 && indent <= 4 && /^(?:['"]?\/?@?[^:\s][^:]*@[^:]+['"]?):\s*$/.test(trimmed)) {
-			const key = trimmed.slice(0, -1).trim().replace(/^['"]|['"]$/g, '');
-			current = { key, version: packageKeyParts(key).version, dependencies: [] };
-			rawPackages.push(current);
-			section = 'none'; sectionIndent = -1;
+
+	const packageHeader = (value: string): string | undefined => {
+		const match = /^(['"]?)(\/?@?[^:\s][^:]*@[^:]+)\1:$/.exec(value.trim());
+		return match?.[2];
+	};
+	const exactResolved = (value: string): string | undefined => {
+		const normalized = packageKeyParts(value).version ?? value.replace(/^[^0-9]*/, '');
+		return exactVersion(normalized) ? normalized : undefined;
+	};
+
+	for (const raw of content.split(/\r?\n/)) {
+		const indent = raw.length - raw.trimStart().length;
+		const line = raw.trim();
+		if (!line || line.startsWith('#')) { continue; }
+
+		if (indent === 0 && /^(importers|packages|snapshots):\s*$/.test(line)) {
+			topSection = line.slice(0, line.indexOf(':')) as typeof topSection;
+			importerSection = 'none'; packageSection = 'none'; sectionIndent = -1;
+			currentImporterPackage = undefined; currentPackage = undefined;
 			continue;
 		}
-		if (!current) { continue; }
-		const versionMatch = /^version:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(trimmed);
-		if (versionMatch && !current.version) { current.version = versionMatch[1]; }
-		if (/^(?:dependencies|optionalDependencies):\s*$/.test(trimmed)) {
-			section = trimmed.startsWith('optional') ? 'optionalDependencies' : 'dependencies';
-			sectionIndent = indent;
+
+		if (topSection === 'importers') {
+			if (indent === 2 && line.endsWith(':')) {
+				currentImporterPackage = undefined;
+				importerSection = 'none';
+				continue;
+			}
+			if (indent === 4 && /^(dependencies|devDependencies|optionalDependencies):\s*$/.test(line)) {
+				importerSection = line.slice(0, line.indexOf(':')) as typeof importerSection;
+				currentImporterPackage = undefined;
+				continue;
+			}
+			if (importerSection !== 'none' && indent === 6 && line.endsWith(':')) {
+				const name = line.slice(0, -1).replace(/^['"]|['"]$/g, '');
+				const scope = importerSection === 'devDependencies' ? 'development' : importerSection === 'optionalDependencies' ? 'optional' : 'production';
+				currentImporterPackage = { name, scope };
+				continue;
+			}
+			if (currentImporterPackage && indent >= 8) {
+				const version = /^version:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(line);
+				if (version) {
+					const resolved = exactResolved(version[1]);
+					currentImporterPackage.version = resolved;
+					if (resolved) { rootDependencies.push({ ...currentImporterPackage, version: resolved }); }
+				}
+			}
 			continue;
 		}
-		if (section !== 'none' && indent <= sectionIndent) { section = 'none'; sectionIndent = -1; }
-		if (section !== 'none') {
-			const dependency = /^['"]?([^:'"]+)['"]?:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(trimmed);
-			if (dependency) {
-				const resolved = packageKeyParts(dependency[2]).version ?? dependency[2].replace(/^[^0-9]*/, '');
-				current.dependencies.push({ name: dependency[1], version: exactVersion(resolved) ? resolved : undefined });
+
+		if (topSection === 'packages' || topSection === 'snapshots') {
+			const header = indent === 2 ? packageHeader(line) : undefined;
+			if (header) {
+				currentPackage = { key: header, version: packageKeyParts(header).version, dependencies: [] };
+				(topSection === 'packages' ? packages : snapshots).push(currentPackage);
+				packageSection = 'none'; sectionIndent = -1;
+				continue;
+			}
+			if (!currentPackage) { continue; }
+			const versionMatch = /^version:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(line);
+			if (versionMatch && !currentPackage.version) { currentPackage.version = versionMatch[1]; }
+			if (/^(dependencies|optionalDependencies):\s*$/.test(line)) {
+				packageSection = line.startsWith('optional') ? 'optionalDependencies' : 'dependencies';
+				sectionIndent = indent;
+				continue;
+			}
+			if (packageSection !== 'none' && indent <= sectionIndent) {
+				packageSection = 'none'; sectionIndent = -1;
+			}
+			if (packageSection !== 'none') {
+				const dependency = /^['"]?([^:'"]+)['"]?:\s*['"]?([^'"\s,}]+)['"]?\s*$/.exec(line);
+				if (dependency) {
+					currentPackage.dependencies.push({ name: dependency[1], version: exactResolved(dependency[2]) });
+				}
 			}
 		}
 	}
-	const components: SupplyChainComponent[] = [];
+
 	const byIdentity = new Map<string, SupplyChainComponent>();
-	for (const item of rawPackages) {
+	for (const item of packages) {
 		const parts = packageKeyParts(item.key);
 		const version = item.version ?? parts.version;
 		if (!parts.name || !version || !exactVersion(version)) { continue; }
 		const value = component({ name: parts.name, version, ecosystem: 'npm', manifestPath }, 'unknown', 'pnpm-lock.yaml');
 		byIdentity.set(value.bomRef, value);
-		for (const dependency of item.dependencies) { pending.push({ owner: value.bomRef, ...dependency }); }
 	}
-	components.push(...byIdentity.values());
-	const graph = resolvePackageEdges(rootRef, components, pending);
-	graph.manifestPath = manifestPath;
-	graph.limitations = ['pnpm importer/root declarations are not used to infer directness; packages without unambiguous lockfile keys are omitted.'];
-	return graph;
+	const components = [...byIdentity.values()];
+	const directRefs = new Set<string>();
+	const edges: SupplyChainEdge[] = [];
+	for (const root of rootDependencies) {
+		const matches = components.filter((item) => item.name === root.name && item.version === root.version);
+		if (matches.length === 1) {
+			matches[0].directness = 'direct';
+			matches[0].scope = root.scope;
+			directRefs.add(matches[0].bomRef);
+			edges.push({ from: rootRef, to: matches[0].bomRef });
+		}
+	}
+	const snapshotByNameVersion = new Map<string, SupplyChainComponent>();
+	for (const item of components) { snapshotByNameVersion.set(item.name + '@' + item.version, item); }
+	for (const snapshot of snapshots) {
+		const parts = packageKeyParts(snapshot.key);
+		const version = snapshot.version ?? parts.version;
+		if (!parts.name || !version) { continue; }
+		const owner = snapshotByNameVersion.get(parts.name + '@' + version);
+		if (!owner) { continue; }
+		for (const dependency of snapshot.dependencies) {
+			if (!dependency.version) { continue; }
+			const target = snapshotByNameVersion.get(dependency.name + '@' + dependency.version);
+			if (target && target.bomRef !== owner.bomRef) { edges.push({ from: owner.bomRef, to: target.bomRef }); }
+		}
+	}
+	const uniqueEdges = edges.filter((edge, index) =>
+		edges.findIndex((candidate) => candidate.from === edge.from && candidate.to === edge.to) === index);
+	return {
+		manifestPath, rootRef, components,
+		edges: uniqueEdges,
+		limitations: [
+			'pnpm importers with non-exact, link, workspace or unresolved selectors remain outside the registry SBOM.',
+			'Dependency edges are emitted only when snapshot package names and exact versions resolve to one installed component.',
+		],
+	};
 }
 
 /** Parses Yarn classic/Berry lock records; unresolved selectors stay unlinked and unranked. */
