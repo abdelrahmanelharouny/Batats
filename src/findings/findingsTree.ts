@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { FindingsStore, StoredFinding } from './findingsStore';
+import { canGenerateSecureFix } from '../fixes/languageAdapters';
 
 type Node = GroupNode | FileNode | FindingNode;
 class GroupNode { constructor(readonly severity: 'ERROR' | 'WARNING' | 'INFO', readonly findings: StoredFinding[]) {} }
@@ -9,7 +10,8 @@ export class FindingNode extends vscode.TreeItem {
 	constructor(readonly finding: StoredFinding) {
 		super(`${finding.ruleId}${finding.cwe ? ` (${finding.cwe})` : ''}`, vscode.TreeItemCollapsibleState.None);
 		this.id = finding.id;
-		this.contextValue = 'batatsFinding';
+		this.contextValue = canGenerateSecureFix('', finding.uri.fsPath, finding.packId, finding.sensitive)
+			? 'batatsFindingFixable' : 'batatsFinding';
 		this.description = `${path.basename(finding.uri.fsPath)}:${finding.start.line} · ${(finding.analysisMode ?? (finding.dataflow ? 'taint' : 'pattern')).toUpperCase()} · ${finding.confidence ?? 'UNKNOWN'}`;
 		this.tooltip = `${finding.message}\nRule: ${finding.ruleId}${finding.cwe ? `\n${finding.cwe}` : ''}${finding.confidence ? `\nConfidence: ${finding.confidence}` : ''}${finding.dataflow?.source && finding.dataflow?.sink ? `\nDataflow: source line ${finding.dataflow.source.line} → sink line ${finding.dataflow.sink.line} (${finding.dataflow.intermediate.length} intermediate step(s))` : `\nAnalysis: ${finding.analysisMode ?? 'pattern'}`}`;
 		this.command = { command: 'batats.openFinding', title: 'Open Finding', arguments: [this] };

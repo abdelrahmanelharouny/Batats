@@ -47,6 +47,18 @@ export const FIX_LANGUAGE_PROFILES: readonly FixLanguageProfile[] = [
 	{ language: 'go', label: 'Go', languageIds: ['go'], extensions: ['.go'], packId: 'go', rulesFile: 'go-security.yml' },
 ];
 
+/** Returns true only when the selected finding belongs to a language pack with a local syntax validator. */
+export function canGenerateSecureFix(
+	languageId: string,
+	fileName: string,
+	packId?: string,
+	sensitive = false,
+): boolean {
+	if (sensitive) { return false; }
+	const profile = resolveFixLanguage(languageId, fileName);
+	return Boolean(profile && (!packId || packId === profile.packId));
+}
+
 export function resolveFixLanguage(languageId: string, fileName: string): FixLanguageProfile | undefined {
 	const normalizedLanguageId = languageId.toLowerCase();
 	const extension = path.extname(fileName).toLowerCase();

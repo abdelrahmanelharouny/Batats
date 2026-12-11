@@ -28,7 +28,8 @@ import {
 	validateWorkspaceFileUri,
 	verifyPostFixFindings,
 } from '../fixes/fixService';
-import { resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
+import { canGenerateSecureFix, resolveFixLanguage, validateFixSource } from '../fixes/languageAdapters';
+import { fingerprintDependencyManifestSnapshot, isDependencyManifestPath, isDependencyManifestSnapshotCurrent } from '../security/manifestSnapshot';
 import { createReport } from '../reports/reportService';
 import { createSarifLog } from '../reports/sarifService';
 import { getSemgrepVersion, isSemgrepVersionAtLeast, parseSemgrepJson, parseSemgrepVersion, resolveSemgrepFindingPath, scanWithSemgrep, SemgrepFinding, SemgrepScannerError, TESTED_SEMGREP_BASELINE } from '../scanner/semgrepScanner';
@@ -368,6 +369,33 @@ suite('BATATS Automated Test Suite', () => {
 
 			store.setFilter({ severity: 'INFO' });
 			assert.strictEqual(store.all().length, 0);
+			assert.strictEqual(store.rawAll().length, 1);
+		} finally {
+			store.dispose();
+		}
+	});
+
+	test('clears recent scan history without deleting security findings', () => {
+		const store = new FindingsStore();
+		const uri = vscode.Uri.file(path.join(os.tmpdir(), 'batats-history-clear', 'app.py'));
+		try {
+			const token = store.beginScan('file', 1);
+			store.replaceFile(uri, [{
+				ruleId: 'batats.python.sql-injection',
+				message: 'A retained finding.',
+				severity: 'ERROR',
+				start: { line: 3, column: 1 },
+				end: { line: 3, column: 20 },
+				cwe: 'CWE-89',
+			}], token);
+			store.completeScan(token);
+			assert.strictEqual(store.recentScans.length, 1);
+			assert.ok(store.lastScan);
+			assert.strictEqual(store.rawAll().length, 1);
+			store.clearScanHistory();
+			assert.strictEqual(store.recentScans.length, 0);
+			assert.strictEqual(store.lastScan, undefined);
+			assert.deepStrictEqual(store.lastDelta, { added: 0, resolved: 0 });
 			assert.strictEqual(store.rawAll().length, 1);
 		} finally {
 			store.dispose();
@@ -1828,3 +1856,44 @@ suite('Phase 6 — Secret Data Isolation', () => {
 		assert.ok(!sensitiveContext.includes(secret));
 	});
 });
+
+suite('Pre-release hardening — Fix eligibility and SCA freshness', () => {
+	test('offers secure-fix actions only for supported, matching, non-sensitive source findings', () => {
+		assert.strictEqual(canGenerateSecureFix('python', '/workspace/app.py', 'python-sast'), true);
+		assert.strictEqual(canGenerateSecureFix('typescript', '/workspace/app.ts', 'javascript'), true);
+		assert.strictEqual(canGenerateSecureFix('java', '/workspace/App.java', 'java'), true);
+		assert.strictEqual(canGenerateSecureFix('go', '/workspace/main.go', 'go'), true);
+		assert.strictEqual(canGenerateSecureFix('python', '/workspace/app.py', 'secrets', true), false);
+		assert.strictEqual(canGenerateSecureFix('python', '/workspace/app.py', 'infrastructure'), false);
+		assert.strictEqual(canGenerateSecureFix('python', '/workspace/app.py', 'sca'), false);
+		assert.strictEqual(canGenerateSecureFix('python', '/workspace/app.py', 'javascript'), false);
+		assert.strictEqual(canGenerateSecureFix('python', '/workspace/app.py', 'python-sast', true), false);
+		assert.strictEqual(canGenerateSecureFix('yaml', '/workspace/deploy.yaml', 'infrastructure'), false);
+	});
+
+	test('fingerprints the exact dependency manifest set deterministically and detects content or path changes', () => {
+		const first = [
+			{ path: '/repo/package-lock.json', content: Buffer.from('{"lockfileVersion":3}') },
+			{ path: '/repo/requirements.txt', content: Buffer.from('requests==2.31.0') },
+		];
+		const original = fingerprintDependencyManifestSnapshot(first);
+		assert.strictEqual(original, fingerprintDependencyManifestSnapshot([...first].reverse()));
+		assert.strictEqual(isDependencyManifestSnapshotCurrent(original, fingerprintDependencyManifestSnapshot(first)), true);
+		assert.strictEqual(isDependencyManifestSnapshotCurrent(undefined, original), false);
+		assert.strictEqual(isDependencyManifestSnapshotCurrent(original, fingerprintDependencyManifestSnapshot([
+			{ ...first[0], content: Buffer.from('{"lockfileVersion":2}') }, first[1],
+		])), false);
+		assert.strictEqual(isDependencyManifestSnapshotCurrent(original, fingerprintDependencyManifestSnapshot([
+			{ ...first[0], path: '/repo/renamed-package-lock.json' }, first[1],
+		])), false);
+	});
+
+	test('recognizes every supported Gradle dependency script for changed-file SCA invalidation', () => {
+		assert.strictEqual(isDependencyManifestPath('/repo/build.gradle'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/services/api.gradle'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/build.gradle.kts'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/gradle/libs.versions.toml'), true);
+		assert.strictEqual(isDependencyManifestPath('/repo/src/app.ts'), false);
+	});
+});
+

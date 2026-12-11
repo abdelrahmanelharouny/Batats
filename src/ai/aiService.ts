@@ -280,16 +280,16 @@ export class AiService {
 			prompt: `${providerId} model`,
 			value: currentModel || meta.defaultModel,
 		});
-		if (!model) {
-			throw new Error('AI configuration was cancelled.');
+		if (!model?.trim()) {
+			throw new Error('AI model must contain at least one non-whitespace character.');
 		}
 		const key = await vscode.window.showInputBox({
 			prompt: `${providerId} API key (stored securely by VS Code)`,
 			password: true,
 			ignoreFocusOut: true,
 		});
-		if (!key) {
-			throw new Error('AI configuration was cancelled.');
+		if (!key?.trim()) {
+			throw new Error('API key must contain at least one non-whitespace character.');
 		}
 		await config.update('ai.provider', providerId, vscode.ConfigurationTarget.Global);
 		await config.update(`ai.${providerId}.model`, model.trim(), vscode.ConfigurationTarget.Global);

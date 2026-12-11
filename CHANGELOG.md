@@ -6,6 +6,17 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+### Pre-Release Deep Review & Usability Improvements
+- Bind KEV/EPSS risk review and dependency remediation planning to a fingerprint of the exact dependency-manifest set used by the last successful OSV scan; block stale results and request a fresh, consented OSV query after manifest changes.
+- Align changed-file SCA invalidation with supported manifest discovery, including arbitrary `.gradle` build scripts, and reject oversized or binary manifests before processing.
+- Show secure-fix actions only for non-sensitive findings from supported source-language packs; align the Dashboard, Quick Fix, CodeLens and Findings tree context menu.
+- Refresh the Dashboard with language-neutral scan labels, grouped supply-chain and reporting actions, plus direct SBOM export and license review.
+- Reject whitespace-only AI model identifiers and API keys, and remove retired AI settings that were exposed but never used by the provider implementation.
+- Fix Clear Security History so it clears the Findings Store's recent-scan timeline, last-scan summary and stale new/resolved delta without deleting findings.
+- Add a complete extension user guide covering installation, every scanner pack, consent and data flows, AI/Copilot, supply-chain intelligence, SBOM, reports, settings and troubleshooting.
+- Correct README and VS Code experience documentation, including the current CycloneDX 1.7 output and the distinction between CISA KEV catalog download and FIRST EPSS CVE queries.
+
+
 ### Supply-Chain Assurance Closure (Phase 16.6)
 - Validate generated CycloneDX 1.7 SBOMs against the vendored official Draft-07 JSON Schema with format checks in CI, Security Gate, tag-release and version-publication workflows.
 - Declare BOM graph completeness through standard CycloneDX compositions and preserve `complete`, `incomplete` or `unknown` inventory semantics.
@@ -17,7 +28,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ### Risk-Based Supply Chain Intelligence & Safe Remediation (Phase 16)
 - Preserve structured OSV vulnerability IDs, aliases, CVSS vectors, package-matched fixed versions, dependency identity, source manifest, scope, observed directness and dependency paths.
 - Expand exact-version local inventory to pnpm, Yarn, NuGet and Packagist formats while keeping ambiguous root/relationship information explicitly unknown.
-- Add consent-gated CISA KEV and FIRST EPSS enrichment with independent source status, data dates, local TTL caching, response limits and CVE-only transmission.
+- Add consent-gated CISA KEV public-catalog download and FIRST EPSS lookups using CVE identifiers, with independent source status, data dates, local TTL caching and response limits.
 - Add explainable P0/P1/P2/P3 dependency risk reports and inventory-completeness summaries; scores are triage aids, not probabilities or reachability proofs.
 - Export CycloneDX 1.7 SBOMs with observed graph metadata and bounded structural reference validation.
 - Add offline safe-remediation plans that reject missing/conflicting source fixes and never modify manifests or execute package-manager scripts.

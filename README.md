@@ -6,13 +6,15 @@ BATATS is a local-first VS Code security assistant with independent Python, Java
 
 [Visit the BATATS V2 website](https://batats-site.vercel.app)
 
+[Read the complete BATATS User Guide](docs/USER_GUIDE.md)
+
 [![CI](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml/badge.svg)](https://github.com/abdelrahmanelharouny/Batats/actions/workflows/ci.yml)
 
 ## Features
 
 - Scan Python (20 rules), JavaScript/TypeScript (6 rules), Java (7 rules) and Go (7 rules) with separate Semgrep rule packs and vulnerable/secure regression corpora.
 - Detect common API keys, tokens, credential assignments and private-key blocks locally; findings contain masked previews only.
-- Inspect exact-pinned dependencies from Python, npm, Maven/Gradle, Go and Cargo manifests against OSV after explicit consent; export CycloneDX 1.5 SBOMs and review locally available license metadata offline.
+- Inspect exact-pinned dependencies from Python, npm, Maven/Gradle, Go and Cargo manifests against OSV after explicit consent; export CycloneDX 1.7 SBOMs and review locally available license metadata offline.
 - Scan Dockerfiles, Terraform, Kubernetes YAML and GitHub Actions workflow configuration with local infrastructure rules.
 - Enable or disable Python, Secret Detection, SCA, Infrastructure Security, JavaScript/TypeScript, Java and Go packs independently.
 - Use the native BATATS Security Dashboard for ERROR / WARNING / INFO metrics, scan progress/history, pack breakdowns, recent baseline deltas, and a clearly labelled heuristic score.
@@ -58,7 +60,7 @@ SCA accepts exact-pinned versions only. Network checks send package name, ecosys
 
 ## Software supply-chain inventory
 
-Use **BATATS: Export CycloneDX SBOM** to create a local CycloneDX 1.5 JSON inventory with package URLs, component metadata and dependency relationships where the manifest exposes them. Use **BATATS: Review Dependency Licenses** to review license expressions present in local metadata. Neither command performs a network request. Missing license metadata is reported as unknown, not as unlicensed; the default copyleft list is a manual-review signal, not a legal compatibility decision. The SBOM is an inventory, not proof that every dependency was resolved or that an application is free of vulnerabilities.
+Use **BATATS: Export CycloneDX SBOM** to create a local CycloneDX 1.7 JSON inventory with package URLs, component metadata and dependency relationships where the manifest exposes them. Use **BATATS: Review Dependency Licenses** to review license expressions present in local metadata. Neither command performs a network request. Missing license metadata is reported as unknown, not as unlicensed; the default copyleft list is a manual-review signal, not a legal compatibility decision. The SBOM is an inventory, not proof that every dependency was resolved or that an application is free of vulnerabilities.
 
 ## Reporting, Baselines and DevSecOps
 
@@ -140,7 +142,7 @@ The V2.0.0 release combines four-language SAST, Secret Detection, opt-in exact-v
 
 BATATS now carries dependency evidence from local manifest parsing through OSV findings and risk reports. Exact-version inventory covers Python, npm, pnpm, Yarn, Maven, Gradle, Go, registry-sourced Cargo, NuGet and Packagist inputs. Relationship confidence is explicit: direct/transitive status is inferred only from observed graph evidence, and ambiguous lockfiles remain marked unknown or partial.
 
-**Review Supply-Chain Risk Intelligence** requires a separate confirmation and sends only CVE identifiers to CISA KEV and FIRST EPSS. Source availability, catalog/score dates, cache state and truncation are reported independently. The explainable P0/P1/P2/P3 score is a triage aid, not an exploitability probability or proof that vulnerable code is reachable.
+**Review Supply-Chain Risk Intelligence** requires a separate confirmation: BATATS downloads the public CISA KEV catalog and queries FIRST EPSS using CVE identifiers from current OSV findings. No project-specific CVE identifiers are sent to CISA. Source availability, catalog/score dates, cache state and truncation are reported independently. The explainable P0/P1/P2/P3 score is a triage aid, not an exploitability probability or proof that vulnerable code is reachable.
 
 **Plan Safe Dependency Remediation** creates an offline, source-backed review plan. It does not change manifests or lockfiles, execute package managers or run project scripts; conflicting or missing fixed-version evidence never produces an invented target.
 

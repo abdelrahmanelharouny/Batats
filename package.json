@@ -233,16 +233,6 @@
           "default": "semgrep",
           "description": "Path to the Semgrep executable. Leave as semgrep when it is available on PATH."
         },
-        "batats.aiBaseUrl": {
-          "type": "string",
-          "default": "https://api.openai.com/v1",
-          "description": "OpenAI-compatible AI provider base URL. Source is sent only after explicit per-request consent."
-        },
-        "batats.aiModel": {
-          "type": "string",
-          "default": "",
-          "description": "Model name for the configured AI provider. Leave blank until you configure a supported model."
-        },
         "batats.ai.provider": {
           "type": "string",
           "enum": [
@@ -515,15 +505,15 @@
       "view/item/context": [
         {
           "command": "batats.openFinding",
-          "when": "view == batats.findings && viewItem == batatsFinding"
+          "when": "view == batats.findings && (viewItem == batatsFinding || viewItem == batatsFindingFixable)"
         },
         {
           "command": "batats.explainFinding",
-          "when": "view == batats.findings && viewItem == batatsFinding"
+          "when": "view == batats.findings && (viewItem == batatsFinding || viewItem == batatsFindingFixable)"
         },
         {
           "command": "batats.generateSecureFix",
-          "when": "view == batats.findings && viewItem == batatsFinding"
+          "when": "view == batats.findings && viewItem == batatsFindingFixable"
         }
       ]
     },

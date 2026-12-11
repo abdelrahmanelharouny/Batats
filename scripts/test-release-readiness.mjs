@@ -20,6 +20,8 @@ assert.equal(sourceVersion, manifest.version, 'JSON/SARIF report version must ma
 assert.ok(manifest.icon && await read(manifest.icon), 'Marketplace icon must exist.');
 assert.equal(manifest.scripts?.['vscode:prepublish'], 'npm run compile');
 assert.equal(manifest.contributes.configuration.properties['batats.fixValidationTimeoutMs']?.default, 20000, 'Language-specific syntax validation must allow the tested 20-second default process budget.');
+assert.ok(!('batats.aiBaseUrl' in manifest.contributes.configuration.properties), 'Obsolete AI base URL setting must not be exposed.');
+assert.ok(!('batats.aiModel' in manifest.contributes.configuration.properties), 'Obsolete AI model setting must not be exposed.');
 const releaseRef = process.env.GITHUB_REF_NAME ?? process.env.GITHUB_REF?.split('/').pop();
 if (releaseRef && /^v\d+\.\d+\.\d+/.test(releaseRef)) {
   assert.equal(releaseRef.slice(1), manifest.version, 'Release tag must match package.json version exactly.');
@@ -74,7 +76,7 @@ for (const [rulePath, expectedCount] of [
   }
 }
 for (const required of [
-  'README.md','CHANGELOG.md','docs/PHASE_15_1_ACCEPTANCE.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
+  'README.md','CHANGELOG.md','docs/USER_GUIDE.md','docs/PHASE_15_1_ACCEPTANCE.md','docs/AI_COPILOT.md','docs/AI_SECURITY_COPILOT_V2.md',
   'docs/ADVANCED_SECURITY_INTELLIGENCE.md','docs/SECURITY_PACKS.md','docs/REPORTING_AND_CI.md',
   'docs/V2_ACCEPTANCE.md','docs/RELEASE_V2.0.0.md','website/index.html','website/styles.css',
   'website/script.js','website/site-config.js','scripts/test-website.mjs','scripts/test-vsix-install.mjs',
@@ -97,6 +99,11 @@ for (const required of [
   'schemas/cyclonedx/bom-1.7.schema.json','scripts/test-cyclonedx-schema.py','docs/PHASE_16_6_ACCEPTANCE.md',
 ]) { await read(required); }
 assert.ok((await read('CHANGELOG.md')).includes('## [Unreleased]'));
+const readme = await read('README.md');
+assert.ok(readme.includes('[Read the complete BATATS User Guide](docs/USER_GUIDE.md)'), 'README must link the full user guide.');
+assert.ok(readme.includes('CycloneDX 1.7'), 'README must describe the currently exported CycloneDX version.');
+assert.doesNotMatch(readme, /CycloneDX 1\\.5/, 'README must not describe the current SBOM as CycloneDX 1.5.');
+
 const dependencyLock = JSON.parse(await read('package-lock.json'));
 assert.equal(dependencyLock.packages[''].version, manifest.version, 'package.json and package-lock root versions must match.');
 assert.equal(dependencyLock.packages['node_modules/cross-spawn']?.version, '7.1.2', 'Cross-spawn must remain on the patched 7.1.2 release.');

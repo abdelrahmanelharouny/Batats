@@ -32,7 +32,7 @@ No package manager, build script or workspace source file is executed to discove
 ### 16.2 — Vulnerability intelligence enrichment
 
 - OSV remains the package vulnerability source and continues to receive only exact package name, ecosystem and version triples after a separate modal confirmation.
-- A second explicit confirmation is required before BATATS sends CVE identifiers to CISA KEV and FIRST EPSS.
+- A second explicit confirmation is required before BATATS downloads the public CISA KEV catalog and queries FIRST EPSS with the CVE identifiers from current OSV findings. Project-specific identifiers are not sent to CISA.
 - KEV and EPSS are fetched independently. Their statuses are available, partial or unavailable; a failed or truncated source is unknown, never a negative result.
 - EPSS responses are validated for CVE identifier, score, percentile and date. Only scores for identifiers actually requested are accepted.
 - The CISA catalog and per-CVE EPSS scores are stored in VS Code global state with a configurable bounded TTL. Cache failures do not fail a risk review.
@@ -70,7 +70,7 @@ This workflow is proposal-only. BATATS does not edit manifests or lockfiles, run
 ## Commands
 
 - BATATS: Scan Dependency Vulnerabilities (OSV) — explicit consent; package coordinates and exact versions only.
-- BATATS: Review Supply-Chain Risk Intelligence — separate explicit consent; CVE identifiers only to CISA KEV and FIRST EPSS.
+- BATATS: Review Supply-Chain Risk Intelligence — separate explicit consent; public CISA KEV catalog download plus FIRST EPSS lookup using CVE identifiers only.
 - BATATS: Plan Safe Dependency Remediation — offline report from stored OSV findings.
 - BATATS: Export CycloneDX SBOM — offline CycloneDX 1.7 export.
 - BATATS: Review Dependency Licenses — offline metadata-only review.

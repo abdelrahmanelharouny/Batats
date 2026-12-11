@@ -49,6 +49,12 @@ export class FindingsStore implements vscode.Disposable {
 
 	get lastScan(): ScanSummary | undefined { return this._lastScan; }
 	get recentScans(): readonly ScanSummary[] { return this._recentScans; }
+	clearScanHistory(): void {
+		this._lastScan = undefined;
+		this._recentScans = [];
+		this._lastDelta = { added: 0, resolved: 0 };
+		this.emitter.fire();
+	}
 
 	recordUnifiedScan(startedAt: string, packResults: readonly PackScanOutcome[]): void {
 		const results = packResults.map((result) => ({ ...result }));
