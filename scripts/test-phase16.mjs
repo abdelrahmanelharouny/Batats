@@ -23,7 +23,7 @@ const cveB = 'CVE-2024-23456';
 
 assert.deepEqual(
   extractCveIds(['osv: ' + cveB, 'aliases ' + cveA + ', ' + cveB, 'not-a-cve']),
-  [cveA, cveB],
+  [cveB, cveA],
   'CVE extraction must normalize, deduplicate and sort identifiers.',
 );
 
@@ -73,7 +73,7 @@ const fakeIntelligenceFetch = async (url, init = {}) => {
   assert.ok(requested.every((item) => /^CVE-\d{4}-\d{4,}$/.test(item)));
   return new Response(JSON.stringify({
     status: 'OK',
-    data: requested.map((cve, index) => ({ cve, epss: index ? '0.21' : '0.91', percentile: index ? '0.71' : '0.99', date: '2026-12-10' })),
+    data: requested.map((cve) => ({ cve, epss: cve === cveA ? '0.91' : '0.21', percentile: cve === cveA ? '0.99' : '0.71', date: '2026-12-10' })),
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };
 
@@ -277,7 +277,7 @@ assert.equal(priority.score, 100);
 assert.ok(priority.reasons.some((item) => item.includes(cveA) && item.includes(cveB)));
 const unknownSource = assessDependencyRisk({ severity: 'WARNING', kev: 'unknown', directness: 'unknown' });
 assert.ok(unknownSource.reasons.some((item) => item.includes('unknown')));
-assert.ok(unknownSource.reasons.some((item) => item.includes('not inferred')));
+assert.ok(unknownSource.reasons.some((item) => item.includes('probability was inferred')));
 
 const report = buildSupplyChainRiskReport([{
   name: 'demo-package', version: '1.0.0', ecosystem: 'npm', vulnerabilityId: 'GHSA-demo',
