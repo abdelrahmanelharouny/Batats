@@ -557,14 +557,15 @@ export function activate(context: vscode.ExtensionContext): void {
 		const reportItems: RiskReportItem[] = findings.map((finding) => {
 			const dependency = finding.supplyChainDependency!;
 			const cveIds = extractCveIds([finding.vulnerabilityId ?? '', ...(finding.vulnerabilityAliases ?? []), ...(finding.references ?? [])]);
-			const cveId = cveIds[0];
-			const kevEntry = cveId ? intelligence.kev[cveId] : undefined;
-			const kev = !cveId || intelligence.kevStatus !== 'available' ? 'unknown'
+			const kevMatches = cveIds.map((id) => intelligence.kev[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+			const kevEntry = kevMatches.sort((a, b) => (a.dateAdded ?? '').localeCompare(b.dateAdded ?? ''))[0];
+			const kev = cveIds.length === 0 || intelligence.kevStatus !== 'available' ? 'unknown'
 				: kevEntry ? 'yes' : 'no';
-			const epss = cveId ? intelligence.epss[cveId] : undefined;
+			const epss = cveIds.map((id) => intelligence.epss[id]).filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+				.sort((a, b) => b.epss - a.epss)[0];
 			const assessment = assessDependencyRisk({
 				severity: finding.severity,
-				cveIds: cveId ? [cveId] : [],
+				cveIds,
 				kev,
 				...(epss ? { epss: epss.epss, epssDate: epss.date } : {}),
 				directness: dependency.directness,
