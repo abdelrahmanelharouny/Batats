@@ -556,7 +556,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			return;
 		}
 		const accepted = await vscode.window.showWarningMessage(
-			'BATATS will send only ' + cveIds.length + ' CVE identifier(s) to CISA KEV and FIRST EPSS for risk enrichment. No source code, package coordinates, manifest contents, API keys or workspace paths are sent. Continue?',
+			'BATATS will download the public CISA KEV catalog and send only ' + cveIds.length + ' CVE identifier(s) to FIRST EPSS. No per-project CVE identifiers are sent to CISA. No source code, package coordinates, manifest contents, API keys or workspace paths are sent. Continue?',
 			{ modal: true },
 			'Enrich CVE Intelligence',
 		);
@@ -573,7 +573,7 @@ export function activate(context: vscode.ExtensionContext): void {
 					const timeoutMs = configuration.get<number>('intelligenceRequestTimeoutMs', 12000);
 					const maxCves = configuration.get<number>('intelligenceMaxCves', 500);
 					const cacheTtlMs = configuration.get<number>('intelligenceCacheTtlMs', 43200000);
-					progress.report({ message: 'Querying CISA KEV and FIRST EPSS using CVE identifiers only.' });
+					progress.report({ message: 'Downloading the public CISA KEV catalog and querying FIRST EPSS with CVE identifiers.' });
 					intelligence = await enrichSupplyChainIntelligence(cveIds, {
 						signal: controller.signal, requestTimeoutMs: timeoutMs, maxCves, cacheTtlMs,
 						cache: {
