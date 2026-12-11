@@ -66,6 +66,23 @@ Findings are also published to VS Code's Diagnostics collection. Depending on th
 
 The status bar shows BATATS readiness or the current finding counts. Selecting the status item starts the configured scan profile.
 
+### Findings and maintenance commands
+
+These commands are available from the Command Palette:
+
+| Command | What it does |
+|---|---|
+| **BATATS: Open Security Dashboard** | Focuses the BATATS Activity Bar container. |
+| **BATATS: Refresh Findings** | Refreshes the native Findings tree from the current Findings Store. |
+| **BATATS: Filter Findings** | Filters the current finding inventory by ERROR, WARNING, INFO or security category; choose Clear filters to remove the filter. |
+| **BATATS: Open Finding** | Opens the source location for a selected tree finding. |
+| **BATATS: Show Finding Details** | Opens a Markdown view with the selected finding's rule, message, severity, CWE, confidence and location. |
+| **BATATS: Clear Current File Findings** | Removes findings and diagnostics for the active file from the current extension session. |
+| **BATATS: Clear All Findings** | Removes the current in-memory findings and BATATS diagnostics for this session. It does not modify source code, saved baselines, exported reports or archived reports. |
+| **BATATS: Clear Security History** | Clears the recent scan timeline and latest scan summary shown in the Dashboard. It does not delete findings, baselines or report files. |
+
+Clearing findings is not the same as fixing code or suppressing a finding. A later scan can rediscover the same issue. Suppressions and baselines are separate workflows described below.
+
 ## 4. Running scans
 
 ### Scan the active file
@@ -343,9 +360,9 @@ For secret-detection findings, BATATS withholds the source excerpt. Best-effort 
 
 ### Generate and apply a secure fix
 
-For eligible Python, JavaScript/TypeScript, Java and Go SAST findings:
+For eligible Python, JavaScript/TypeScript, Java and Go SAST findings, run **BATATS: Generate Secure Fix** from the selected finding, or select **Suggest Fix** from its Quick Fix / CodeLens / Dashboard actions:
 
-1. Save the file and select **Suggest Fix**.
+1. Save the file and select the fix action.
 2. BATATS re-scans the current file and confirms that the selected finding still exists.
 3. BATATS checks the selected source range for secret material and requests explicit consent before sending the bounded finding context to the selected AI provider.
 4. The model returns a narrow replacement proposal. BATATS checks the response format and ensures its original text exactly matches the selected source range.
