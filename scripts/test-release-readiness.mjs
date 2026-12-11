@@ -19,6 +19,7 @@ const sourceVersion = /BATATS_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(versionSource
 assert.equal(sourceVersion, manifest.version, 'JSON/SARIF report version must match package.json.');
 assert.ok(manifest.icon && await read(manifest.icon), 'Marketplace icon must exist.');
 assert.equal(manifest.scripts?.['vscode:prepublish'], 'npm run compile');
+assert.equal(manifest.contributes.configuration.properties['batats.fixValidationTimeoutMs']?.default, 20000, 'Language-specific syntax validation must allow the tested 20-second default process budget.');
 const releaseRef = process.env.GITHUB_REF_NAME ?? process.env.GITHUB_REF?.split('/').pop();
 if (releaseRef && /^v\d+\.\d+\.\d+/.test(releaseRef)) {
   assert.equal(releaseRef.slice(1), manifest.version, 'Release tag must match package.json version exactly.');
