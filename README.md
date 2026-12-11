@@ -142,7 +142,7 @@ The V2.0.0 release combines four-language SAST, Secret Detection, opt-in exact-v
 
 BATATS now carries dependency evidence from local manifest parsing through OSV findings and risk reports. Exact-version inventory covers Python, npm, pnpm, Yarn, Maven, Gradle, Go, registry-sourced Cargo, NuGet and Packagist inputs. Relationship confidence is explicit: direct/transitive status is inferred only from observed graph evidence, and ambiguous lockfiles remain marked unknown or partial.
 
-**Review Supply-Chain Risk Intelligence** requires a separate confirmation and sends only CVE identifiers to CISA KEV and FIRST EPSS. Source availability, catalog/score dates, cache state and truncation are reported independently. The explainable P0/P1/P2/P3 score is a triage aid, not an exploitability probability or proof that vulnerable code is reachable.
+**Review Supply-Chain Risk Intelligence** requires a separate confirmation: BATATS downloads the public CISA KEV catalog and queries FIRST EPSS using CVE identifiers from current OSV findings. No project-specific CVE identifiers are sent to CISA. Source availability, catalog/score dates, cache state and truncation are reported independently. The explainable P0/P1/P2/P3 score is a triage aid, not an exploitability probability or proof that vulnerable code is reachable.
 
 **Plan Safe Dependency Remediation** creates an offline, source-backed review plan. It does not change manifests or lockfiles, execute package managers or run project scripts; conflicting or missing fixed-version evidence never produces an invented target.
 
