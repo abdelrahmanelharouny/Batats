@@ -34,6 +34,7 @@ function bounded(value: number, min: number, max: number): number {
 export function assessDependencyRisk(input: DependencyRiskInput): DependencyRiskAssessment {
   let score = input.severity === 'ERROR' ? 25 : input.severity === 'WARNING' ? 14 : 5;
   const reasons = ['OSV severity signal: ' + input.severity + ' (+' + score + ')'];
+	if (input.cveIds?.length) { reasons.push('CVE identifiers considered: ' + [...new Set(input.cveIds)].join(', ') + '.'); }
   if (input.kev === 'yes') {
     score += 45;
     reasons.push('Listed in CISA Known Exploited Vulnerabilities catalog (+45; priority override).');
