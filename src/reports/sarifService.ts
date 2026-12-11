@@ -88,6 +88,10 @@ export function createSarifLog(
 				sourceType: finding.sourceType,
 				sinkType: finding.sinkType,
 				cwe: finding.cwe,
+				vulnerabilityId: finding.vulnerabilityId,
+				vulnerabilityAliases: finding.vulnerabilityAliases,
+				vulnerabilityCvssVectors: finding.vulnerabilityCvssVectors,
+				fixedVersion: finding.fixedVersion,
 			},
 		};
 	});
@@ -154,6 +158,19 @@ export function createSarifLog(
 					intermediateSteps: finding.dataflow.intermediate.length,
 				} : undefined,
 				references: finding.references,
+				vulnerabilityId: finding.vulnerabilityId,
+				vulnerabilityAliases: finding.vulnerabilityAliases,
+				vulnerabilityCvssVectors: finding.vulnerabilityCvssVectors,
+				fixedVersion: finding.fixedVersion,
+				fixedVersions: finding.fixedVersions,
+				supplyChainDependency: finding.supplyChainDependency ? {
+					name: finding.supplyChainDependency.name,
+					version: finding.supplyChainDependency.version,
+					ecosystem: finding.supplyChainDependency.ecosystem,
+					directness: finding.supplyChainDependency.directness,
+					dependencyPath: finding.supplyChainDependency.dependencyPath,
+					scope: finding.supplyChainDependency.scope,
+				} : undefined,
 			},
 		};
 	});
